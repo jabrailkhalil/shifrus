@@ -221,6 +221,18 @@ func (p *nativePanel) bind(v *webObject) bool {
 		// Never run a modal drag loop or destroy the control inside a COM callback.
 		message := a.text(5)
 		switch message {
+		case "smoke:home", "smoke:settings", "smoke:error":
+			if !smokeUI {
+				return
+			}
+			switch message {
+			case "smoke:home":
+				p.post(panelSmokeHome)
+			case "smoke:settings":
+				p.post(panelSmokeSettings)
+			case "smoke:error":
+				panelSmokeFailed("JavaScript error")
+			}
 		case "park":
 			p.idleOK = true
 		case "minimize":

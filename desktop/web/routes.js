@@ -190,8 +190,8 @@ function showReport(r,site){
  }
  const count=r.trackerCount;
  el("routeDNS").hidden=count<0;
- el("routeDNS").textContent=count===0?word("Windows tracker filter is off.","Фильтр Windows выключен."):
-  word("Windows rules · ","Правил Windows · ")+count+". "+(r.hosts==="enabled"?word("System hosts enabled. Remote DNS can bypass it.","Учтён hosts. Удалённый DNS может обойти фильтр."):
+ el("routeDNS").textContent=count===0?osWord("Windows tracker filter is off.","Фильтр Windows выключен."):
+  osWord("Windows rules · ","Правил Windows · ")+count+". "+(r.hosts==="enabled"?word("System hosts enabled. Remote DNS can bypass it.","Учтён hosts. Удалённый DNS может обойти фильтр."):
     r.hosts==="disabled"?word("The client ignores hosts. Some trackers may get through.","Клиент игнорирует hosts. Часть трекеров может пройти."):
     word("The client’s DNS behavior is unknown.","Учёт hosts клиентом не подтверждён."));
  el("routeStatus").textContent=assessment[r.status];

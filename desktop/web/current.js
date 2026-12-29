@@ -24,8 +24,8 @@ function openFirefoxSetup(){
 }
 function bridgeError(code){
   if(code==="conflict")return word("Another registration is using this name. Nothing was overwritten.","Имя занято другой программой. Её настройки сохранены.");
-  if(code==="write")return word("Windows could not save the connection. Check access and try again.","Windows не удалось сохранить подключение. Проверьте права и повторите.");
-  if(code==="unsupported")return word("Connecting is available on Windows.","Подключение доступно в Windows.");
+  if(code==="write")return osWord("Windows could not save the connection. Check access and try again.","Windows не удалось сохранить подключение. Проверьте права и повторите.");
+  if(code==="unsupported")return osWord("Connecting is available on Windows.","Подключение доступно в Windows.");
   return errors.network;
 }
 async function requestLink(action){
@@ -99,6 +99,17 @@ debugPath.onclick=async()=>{
     selection.addRange(range);
   }
 };
+const revealPackage=pcBtn(onMac?word("Show ZIP in Finder","Показать ZIP в Finder"):word("Show ZIP in Explorer","Показать ZIP в Проводнике"),"link-button");
+revealPackage.hidden=true;
+prepare.after(revealPackage);
+revealPackage.onclick=async()=>{
+  revealPackage.disabled=true;
+  if(!await openSetup("extension-folder")){
+    el("exportError").textContent=word("Could not reveal the ZIP. Prepare it again.","Не удалось показать ZIP. Подготовьте его заново.");
+    el("exportError").hidden=false;
+  }
+  revealPackage.disabled=false;
+};
 function renderLinkSetup(){
   const live=isLiveSetup(),note=el("bridgeNote"),unlink=el("disconnectFirefox");
   const paired=live&&linkState.connected&&!linkState.stale;
@@ -106,18 +117,19 @@ function renderLinkSetup(){
   el("tabSetup").querySelector("ol").hidden=paired;
   prepare.hidden=paired;
   pathField.hidden=paired||!pathField.value;
+  revealPackage.hidden=!live||paired||!pathField.value;
   unlink.hidden=!live||!(linkState.registered||linkState.stale);
   if(!live)return;
   const ready=linkState.registered&&!linkState.stale;
   el("step1").textContent=word("In Firefox, click “Load Temporary Add-on”.","В Firefox нажмите «Загрузить временное дополнение».");
-  el("step2").textContent=word("In “File name”, press Ctrl+V, then Enter.","В поле «Имя файла» нажмите Ctrl+V, затем Enter.");
+  el("step2").textContent=onMac?word("Press ⇧⌘G, paste with ⌘V and press Return.","Нажмите ⇧⌘G, вставьте путь через ⌘V и нажмите Return."):word("In “File name”, press Ctrl+V, then Enter.","В поле «Имя файла» нажмите Ctrl+V, затем Enter.");
   note.textContent=linkState.error?bridgeError(linkState.error):
     linkState.stale?word("Shifrus was moved. Update the connection.","Путь к Shifrus изменился. Обновите связь."):
     linkState.connected?(firefoxFeatures(basicData).some(key=>linkState[key]==="blocked")?
         word("Firefox could not apply the settings. Check for another extension or a browser policy.","Не удалось изменить настройки Firefox. Проверьте, не управляет ли ими другое расширение или политика браузера."):
         word("Firefox is connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
     ready?word("Until Firefox restarts. Already loaded? Click Shifrus in Firefox.","До перезапуска Firefox. Уже загрузили? Нажмите значок Shifrus в браузере."):
-    word("Connect this Windows account. Firefox will receive the settings you choose.","Подключение для вашей учётной записи Windows. Firefox получит выбранные настройки.");
+    osWord("Connect this Windows account. Firefox will receive the settings you choose.","Подключение для вашей учётной записи Windows. Firefox получит выбранные настройки.");
   note.classList.toggle("linked",!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
   if(!pathField.value)prepare.textContent=linkState.stale?word("Update connection","Обновить связь"):
     ready?word("Show add-on path","Показать путь к дополнению"):word("Set up connection","Настроить связь");
@@ -148,9 +160,9 @@ function renderCurrent(){
   const blocked=connected&&linkState.state==="blocked";
   title.textContent=ff?word("Keep your sign-ins","Без повторного входа"):word("In your open tabs","В открытых вкладках");
   info.textContent=ff?word("The add-on works in your current Firefox profile and keeps sign-ins.","Дополнение работает в вашем профиле Firefox и сохраняет входы на сайтах."):
-    word("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
+    osWord("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
   status.classList.toggle("linked",ff?bridgeOn():limited(basicData?.filter));
-  status.textContent=!ff?(limited(basicData?.filter)?word("Windows filter active","Фильтр Windows работает"):word("System filter off","Фильтр Windows выключен")):
+  status.textContent=!ff?(limited(basicData?.filter)?osWord("Windows filter active","Фильтр Windows работает"):word("System filter off","Фильтр Windows выключен")):
     linkState.error?bridgeError(linkState.error):
     !enabled?word("Excluded in protection options","Отключено в составе защиты"):
     blocked?word("Firefox settings are managed elsewhere","Настройки Firefox недоступны для изменения"):
@@ -174,7 +186,7 @@ function renderCurrent(){
 }
 
 const loginSwitch=el("startWindows");
-el("loginTitle").textContent=word("Start in tray with Windows","Запускать с Windows в трее");
+el("loginTitle").textContent=onMac?word("Open in menu bar at login","Запускать в строке меню при входе"):word("Start in tray with Windows","Запускать с Windows в трее");
 el("loginRow").title=word("Start Shifrus at sign-in without opening a window. The shield stays off after an explicit exit.","При входе в Windows запустится только значок в трее. После выхода защиту нужно включить заново.");
 let loginBusy=false;
 async function loginAction(action){
@@ -193,7 +205,7 @@ async function loginAction(action){
       conflict:word("Another app uses this entry.","Запись автозапуска занята."),
       location:word("Move the EXE to a permanent local folder.","Перенесите EXE в постоянную папку на ПК.")
     };
-    label.textContent=data.error?problems[data.error]||word("Check Windows startup apps.","Проверьте автозагрузку Windows."):"";
+    label.textContent=data.error?problems[data.error]||osWord("Check Windows startup apps.","Проверьте автозагрузку Windows."):"";
     loginSwitch.disabled=["conflict","location","read"].includes(data.error);
   }catch{
     if(action!=="status")loginSwitch.checked=!loginSwitch.checked;
@@ -206,10 +218,12 @@ let choiceSeq=0,choiceData=null;
 const controlsToFollow={
   browser:[word("Block tracking cookies","Блокировать cookie трекеров"),word("Firefox keeps the cookies needed to sign in.","В Firefox останутся cookie для входа на сайты.")],
   claude:[word("Filter trackers on Claude","Фильтр при открытии Claude"),word("Block known third-party trackers on claude.ai in Firefox.","Блокировать известные сторонние трекеры на claude.ai в Firefox.")],
-  ads:[word("Hide advertising ID","Скрыть рекламный ID"),word("Limit ad personalization in Windows apps.","Ограничить подбор рекламы в приложениях Windows.")],
+  ...(onMac?macOptions:{
+  ads:[word("Hide advertising ID","Скрыть рекламный ID"),osWord("Limit ad personalization in Windows apps.","Ограничить подбор рекламы в приложениях Windows.")],
   offers:[word("Limit personalized tips","Ограничить подбор советов"),word("Keep diagnostics out of suggestions.","Не использовать данные диагностики для советов Windows.")],
-  language:[word("Hide language list","Скрыть список языков"),word("Hide preferred languages from sites that use the Windows setting.","Скрыть языки от сайтов, которые используют этот параметр Windows.")],
+  language:[word("Hide language list","Скрыть список языков"),osWord("Hide preferred languages from sites that use the Windows setting.","Скрыть языки от сайтов, которые используют этот параметр Windows.")],
   usage:[word("Stop counting app launches","Не учитывать запуски программ"),word("Fewer personalized suggestions in Start and Search.","В «Пуске» и поиске будет меньше личных рекомендаций.")]
+  })
 };
 function openChoices(){
   if(state.busy||!state.hasBasic)return;
@@ -255,7 +269,7 @@ function choiceSummary(){
   if(!choiceData.error&&(connect||blocked)){
     const link=pcBtn(connect?connectPrompt:word("Check Firefox","Проверить Firefox"),"link-button");
     link.id="choiceConnect";
-    link.title=connect?word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows"):link.textContent;
+    link.title=connect?osWord("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows"):link.textContent;
     link.onclick=openFirefoxSetup;
     label.replaceChildren(link);
   }

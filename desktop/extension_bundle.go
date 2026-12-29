@@ -3,10 +3,13 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sync"
 
 	"shifrus/extension"
@@ -15,6 +18,34 @@ import (
 
 var tabExtension = extension.Files
 var exportLock sync.Mutex
+
+const (
+	firefoxHostName  = "dev.clickn.shifrus"
+	firefoxExtension = "shifrus@clickn.dev"
+)
+
+var bundleVersion = regexp.MustCompile("^[0-9]+([.][0-9]+){1,3}$")
+
+// Keep export paths stable per version, and reject a mismatched native
+// messaging client before showing a folder to the user.
+func checkBundledManifest(data []byte, firefox bool) (string, error) {
+	var m struct {
+		Manifest    int `json:"manifest_version"`
+		Name        string
+		Version     string
+		Permissions []string
+		Browser     struct {
+			Gecko struct{ ID string }
+		} `json:"browser_specific_settings"`
+	}
+	if json.Unmarshal(data, &m) != nil || m.Manifest != 3 || m.Name != "Shifrus" ||
+		len(m.Version) > 32 || !bundleVersion.MatchString(m.Version) ||
+		slices.Contains(m.Permissions, "nativeMessaging") != firefox ||
+		firefox && (m.Browser.Gecko.ID != firefoxExtension || !slices.Contains(m.Permissions, "privacy")) {
+		return "", os.ErrInvalid
+	}
+	return m.Version, nil
+}
 
 // Use a stable path so reloading the same unpacked add-on retains its ID.
 // A modified folder may be in use. Do not silently overwrite it or ask the
@@ -53,13 +84,30 @@ func firefoxPickerZip(names []string) ([]byte, error) {
 }
 
 func prepareFor(root, format string) (string, error) {
-	if format != "" && format != "chromium" && format != "firefox" && format != "firefox-zip" {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root ||
+		(format != "" && format != "chromium" && format != "firefox" && format != "firefox-zip") {
 		return "", os.ErrInvalid
+	}
+	firefox := format == "firefox" || format == "firefox-zip"
+	target := "chromium"
+	if firefox {
+		target = "firefox"
+	}
+	manifest, err := tabExtension.ReadFile(bundlePath("manifest.json", target))
+	if err != nil {
+		return "", err
+	}
+	version, err := checkBundledManifest(manifest, firefox)
+	if err != nil {
+		return "", err
 	}
 	exportLock.Lock()
 	defer exportLock.Unlock()
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
+	}
+	if st, e := os.Lstat(root); e != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return "", os.ErrInvalid
 	}
 	entries, err := tabExtension.ReadDir("src")
 	if err != nil {
@@ -70,11 +118,11 @@ func prepareFor(root, format string) (string, error) {
 		names = append(names, entry.Name())
 	}
 	read := func(name string) ([]byte, error) { return tabExtension.ReadFile(bundlePath(name, format)) }
-	folder := "extension-1.4.7"
+	folder := "extension-" + version
 	if format == "firefox" {
-		folder = "extension-firefox-1.4.7"
+		folder = "extension-firefox-" + version
 	} else if format == "firefox-zip" {
-		folder = "Firefox-1.4.7"
+		folder = "Firefox-" + version
 		payload, err := firefoxPickerZip(names)
 		if err != nil {
 			return "", err

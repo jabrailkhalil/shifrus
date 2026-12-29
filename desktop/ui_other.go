@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -101,6 +102,13 @@ func preflightUI() bool {
 }
 
 func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url, token string) {
+	if smokeUI {
+		if err := runPanelSmoke(ctx, url); err != nil {
+			log.Fatalf("Windows smoke: %v", err)
+		}
+		cancel()
+		return
+	}
 	_ = writeInstanceFile(url, token)
 	defer os.Remove(instanceFilePath())
 

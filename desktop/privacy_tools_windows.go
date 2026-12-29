@@ -64,7 +64,7 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, controls: settings}
 	gate := &exitGate{}
 	login := loginForCurrentUser()
-	if app.basicAvailable && !app.startInTray {
+	if app.basicAvailable && !app.startInTray && !smokeUI {
 		login.run("first")
 	}
 	mux.Handle("/api/login", gate.guard(login))
@@ -76,6 +76,9 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	mux.Handle("/api/privacy/shield", gate.guard(shield))
 	mux.Handle("/api/privacy/audit", gate.guard(http.HandlerFunc(shield.audit)))
 	mux.Handle("/api/privacy/basic", gate.guard(basic))
+	if smokeUI {
+		return cancel
+	}
 	stopBrowser := beginFirefoxSession()
 	app.quitProtection = func(ctx context.Context) bool {
 		if !gate.finish(ctx, basic, confirmExitFailure) {

@@ -10,7 +10,7 @@ const shieldErrors={
   changed:word("Another app changed the file. Check the current rules and try again.","Файл изменён другой программой. Проверьте обновлённый список."),
   modified:word("The filter section was edited. Restore it before applying changes.","Блок Shifrus в hosts изменён вручную. Проверьте файл перед повторной попыткой."),
   format:word("The hosts file is too large or uses an unsupported format.","Файл hosts слишком большой или имеет неподдерживаемый формат."),
-  denied:word("Windows could not read or replace hosts. Check permissions.","Windows не удалось прочитать или заменить hosts. Проверьте права доступа."),
+  denied:osWord("Windows could not read or replace hosts. Check permissions.","Windows не удалось прочитать или заменить hosts. Проверьте права доступа."),
   elevation:word("Administrator approval was not granted.","Изменения не подтверждены администратором."),
   verify:word("Could not verify the file. Check the status again.","Проверка результата не прошла. Обновите статус."),
   busy:word("A change is in progress. Refresh in a moment.","Изменения сохраняются. Обновите статус чуть позже.")

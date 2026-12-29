@@ -64,7 +64,7 @@ let basicData=null, basicSeq=0, basicWriting=false, lastCheck=0;
 const limited=status=>status==="limited"||status==="reversible";
 const available=status=>status==="available"||status==="default";
 
-const basicReasons={
+const basicReasons=onMac?Object.fromEntries(Object.entries(macOptions).map(([id,labels])=>[id,labels[1]])):{
   ads:word("Limits ad tracking across apps.","Скрывает общий ID от приложений."),
   offers:word("Excludes diagnostics from tips.","Советы без учёта данных диагностики."),
   language:word("Sites may use another language.","Сайт может открыться на другом языке."),
@@ -74,7 +74,7 @@ const turnOn=word("Turn on","Включить"),turnOff=word("Turn off","Вык�
 const finishSetup=word("Apply remaining settings","Включить остальное");
 function basicError(key){
   if(key==="changed")return word("Settings changed. Review them and try again.","Настройки изменились. Проверьте их и повторите.");
-  if(key==="elevation")return word("Windows needs permission to change the filter.","Для изменения фильтра нужно разрешение Windows.");
+  if(key==="elevation")return osWord("Windows needs permission to change the filter.","Для изменения фильтра нужно разрешение Windows.");
   return shieldErrors[key]||pcErrors[key]||errors.network;
 }
 // Check the local cache and local routing rules only on the details page.
@@ -101,7 +101,8 @@ async function inspectLocalProtection(d){
     const count=checked?result.verified+" / "+result.active:"";
     const warning=!checked||result.active!==result.verified;
     el("basicNote").classList.toggle("warning",warning);
-    if(!checked)items.push(word("DNS cache not verified","Кэш DNS не проверен"));
+    if(onMac)items.push(checked&&result.source==="hosts"?word("Verified in hosts","Проверено в hosts")+" · "+count:word("Could not verify hosts","Не удалось проверить hosts"));
+    else if(!checked)items.push(word("DNS cache not verified","Кэш DNS не проверен"));
     else if(result.conflict)items.push(word("Conflicting DNS entries","Конфликты DNS")+" · "+result.conflict);
     else if(result.unknown)items.push(word("DNS verified","Проверено в DNS")+" · "+count);
     else items.push(word("DNS cache","Кэш DNS")+" · "+count);
@@ -130,8 +131,8 @@ function basicRows(d){
   const count=enabled&&d.domains&&d.filter==="reversible"?" · "+d.domains:"";
   add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.filter==="empty"?
     word("Select categories in Settings.","Категории можно выбрать в настройках."):
-    d.filter==="unavailable"?word("Could not check the Windows filter.","Не удаётся проверить фильтр Windows."):
-    word("Tracker domains for this PC","Домены для блокировки на всём ПК")+" · "+d.domains,enabled);
+    d.filter==="unavailable"?osWord("Could not check the Windows filter.","Не удаётся проверить фильтр Windows."):
+    word("System-wide tracker domains","Домены для блокировки во всей системе")+" · "+d.domains,enabled);
   for(const item of d.items){
     const status=available(item.status)?word("Standard","Стандартно"):
       item.status==="reversible"?word("Limited","Ограничено"):
@@ -164,7 +165,7 @@ function basicText(title,description,button,extra=""){
     const action=pcBtn(connectPrompt,"link-button");
     action.id="connectFromShield";
     copy.textContent=description.slice(0,-connectPrompt.length);
-    action.title=word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows");
+    action.title=osWord("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows");
     action.onclick=openFirefoxSetup;
     copy.append(action);
   }
@@ -195,7 +196,7 @@ function basicStatus(d){
     title=word("Partial protection","Частичная защита");
     detail=word("See details","Проверьте подробности");
   }else if(features.length&&(!linkState.connected||pending)){
-    title=word("Windows protection","Защита Windows");
+    title=osWord("Windows protection","Защита Windows");
     detail=!linkState.connected?connectPrompt:features.some(key=>linkState[key]==="blocked")?
       word("Firefox settings blocked","Firefox не применил настройки"):
       word("Waiting for Firefox…","Ждём ответ Firefox…");
@@ -225,6 +226,7 @@ function showBasic(d){
     el("undoBasic").hidden=el("applyBasic").hidden=true;
     return;
   }
+  document.documentElement.dataset.ready="yes";
   el("protect").setAttribute("aria-pressed",String(d.enabled));
   basicRows(d);
   const labels=basicStatus(d);
@@ -260,8 +262,8 @@ async function updateBasic(action){
     if(writing)el("protection").classList.add(undo?"emptying":"filling");
     const prompt=writing&&!basicData.alwaysOn&&(undo?limited(basicData.filter):basicData.filter==="available");
     const progress=undo?word("Turning off…","Выключаем…"):writing?word("Turning on…","Включаем…"):word("Checking…","Проверяем…");
-    const message=prompt?word("Windows may ask you to approve the filter change.","Windows может запросить разрешение на изменение фильтра."):
-      word("Checking Windows settings.","Проверяем настройки Windows.");
+    const message=prompt?osWord("Windows may ask you to approve the filter change.","Windows может запросить разрешение на изменение фильтра."):
+      osWord("Checking Windows settings.","Проверяем настройки Windows.");
     basicText(word("Protection","Защита"),prompt?message:"",progress);
     if(writing){
       el(undo?"undoBasic":"applyBasic").textContent=progress;

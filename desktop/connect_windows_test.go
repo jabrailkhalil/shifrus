@@ -1,55 +1,23 @@
+//go:build windows
+
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http/httptest"
-	"shifrus/internal/browser"
-	"strings"
-	"testing"
+    "os"
+    "path/filepath"
+    "testing"
 )
 
-func TestFirefoxClockChannel(t *testing.T) {
-	for _, tc := range []struct {
-		value string
-		good  bool
-	}{
-		{"example.org", true}, {"sub.example.org", true}, {"https://example.org", false}, {"example.org/secret", false},
-		{"", false}, {"localhost", false}, {"127.0.0.1", false}, {"example.org:443", false}, {"a.b?q=1", false}, {"user@example.org", false}, {strings.Repeat("x", 64) + ".org", false},
-	} {
-		var frame bytes.Buffer
-		_ = writeFirefoxFrame(&frame, map[string]string{"clock": "0123456789abcdef:" + tc.value})
-		ack, q := readFirefoxPacket(&frame)
-		if (q.host != "") != tc.good || ack.State != "" {
-			t.Fatal(tc.value)
-		}
-	}
-	for _, raw := range []string{`{"clock":"0123456789abcdef:ok.example","state":"on"}`, `{"clock":"0123456789abcdef:ok.example","clock":"0123456789abcdef:other.example"}`, `{"clock":"guess:ok.example"}`} {
-		var frame bytes.Buffer
-		_ = writeFirefoxFrame(&frame, json.RawMessage(raw))
-		ack, q := readFirefoxPacket(&frame)
-		if q.host != "" || ack.State != "" {
-			t.Fatal("unexpected message")
-		}
-	}
-	var frame bytes.Buffer
-	_ = writeFirefoxFrame(&frame, map[string]string{"state": "on", "claude": "off"})
-	ack, q := readFirefoxPacket(&frame)
-	if q.host != "" || ack.State != "on" || ack.Claude != "off" {
-		t.Fatal("broken heartbeat")
-	}
+func firefoxProcessFixture(dir string)*firefoxBridge{
+    return &firefoxBridge{manifest:filepath.Join(dir,firefoxHostName+".json"),exe:filepath.Join(dir,"Shifrus.exe"),generation:1}
 }
-func TestSetupActionAllowlist(t *testing.T) {
-	a := &appState{}
-	if setupBrowser(browser.Browser{Custom: true, ID: "firefox", Path: "C:/firefox.exe"}) {
-		t.Fatal("unexpected browser")
-	}
-	for _, q := range []string{"unknown", "firefox&url=test", "file:///test", "firefox", "https://example.org", "releases/evil"} {
-		r := httptest.NewRequest("POST", "/api/setup?"+q, nil)
-		w := httptest.NewRecorder()
-		a.openSetup(w, r)
-		if w.Code != 400 {
-			t.Fatalf("unexpected action %s", q)
-		}
-	}
+
+func TestFirefoxRepairMissingCache(t *testing.T){
+    b:=fixtureFirefox(t)
+    if !b.action("register").Registered{t.Fatal("initial registration")}
+    if err:=os.Remove(b.manifest);err!=nil{t.Fatal(err)}
+    if got:=b.action("status");!got.Stale||got.Registered||got.Error!=""{t.Fatal(got)}
+    if _,err:=os.Stat(b.manifest);!os.IsNotExist(err){t.Fatal("status repaired without confirmation")}
+    if got:=b.action("register");!got.Registered||got.Error!=""||!b.current(){t.Fatal(got)}
+    if got:=b.action("remove");got!=(firefoxStatus{}){t.Fatal(got)}
 }

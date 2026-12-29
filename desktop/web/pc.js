@@ -21,8 +21,8 @@ let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
   Choice:[pcName,word("Choose what turns on with the shield","Что включать вместе со щитом"),"M9 5h11M9 12h11M9 19h11M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5"],
-  Shield:[word("Tracker filter","Фильтр трекеров"),word("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
-  Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
+  Shield:[word("Tracker filter","Фильтр трекеров"),osWord("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
+  Options:[osWord("Windows privacy","Приватность Windows"),onMac?word("Finder, Dock and saving files","Finder, Dock и сохранение файлов"):word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
   Links:[word("App permissions","Разрешения"),word("Camera, mic and more","Камера и микрофон"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
   Net:[word("Connections","Подключения"),word("Apps using the web","Какие приложения в сети"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
@@ -97,6 +97,8 @@ function showPrivacy(id){
   el("pcTitle").textContent=id==="hub"?(state.hasBasic?word("Tools","Инструменты"):pcName):pcScreens[id][0];
   el("privacyHub").hidden=id!=="hub";
   el("navChoice").hidden=true;
+  el("navOffline").hidden=onMac;
+  if(onMac)el("tabHistory").parentElement.hidden=true;
   el("navShield").hidden=state.hasBasic;
   el("navWeb").hidden=false;
   if(state.hasBasic) {
@@ -118,38 +120,44 @@ function showPrivacy(id){
     toggleSandbox(false);
     el("features").hidden=!!state.data.sandboxLauncher;
     el("offlineTip").textContent=state.data.sandboxLauncher
-      ?word("Open the folder in Windows Sandbox. The configuration only applies to this session.","Для запуска нужна Песочница Windows. Ограничения действуют только внутри неё.")
-      :word("Windows Sandbox was not found. On supported PCs, enable Windows Sandbox under Windows Features and restart if asked.","Песочница Windows не найдена. Если она доступна, включите её в компонентах Windows. Может потребоваться перезагрузка.");
+      ?osWord("Open the folder in Windows Sandbox. The configuration only applies to this session.","Для запуска нужна Песочница Windows. Ограничения действуют только внутри неё.")
+      :osWord("Windows Sandbox was not found. On supported PCs, enable Windows Sandbox under Windows Features and restart if asked.","Песочница Windows не найдена. Если она доступна, включите её в компонентах Windows. Может потребоваться перезагрузка.");
   }
   if(id==="hub" && previous!=="hub" && document.activeElement.matches(":focus-visible"))el("nav"+previous).focus({preventScroll:true});
   else el("pcTitle").focus({preventScroll:true});
 }
 
-const optionText={
-  ads:[word("Advertising ID","Рекламный ID"),word("Apps can use the same Windows ID to personalize ads. Blocking it won’t remove ads.","Приложения используют общий идентификатор для подбора рекламы. После ограничения сама реклама останется.")],
-  offers:[word("Windows suggestions","Советы Windows"),word("Stop using diagnostic data for personalized tips. Diagnostic uploads have separate controls.","Windows может подбирать советы по данным диагностики. Ограничение касается только подбора советов.")],
-  language:[word("Site languages","Язык сайтов"),word("Sites can read your preferred Windows languages. Restricting this may change their language.","Сайты могут узнать, какие языки вы выбрали в Windows. Если закрыть доступ, язык сайта иногда придётся выбирать вручную.")],
-  usage:[word("App launch history","Запуски программ"),word("Windows learns which apps you open often. Restricting this can mean fewer suggestions in Start.","Windows запоминает, что вы часто открываете. После ограничения в «Пуске» может быть меньше подсказок.")]
+const macOptions={
+  recents:[word("Hide recent apps","Скрыть недавние приложения"),word("Hide recent apps in the Dock after your next login.","После следующего входа Dock скроет недавние приложения.")],
+  network:[word("Network folders","Сетевые папки"),word("Ask Finder to skip new .DS_Store files on network shares.","Finder пропустит создание .DS_Store на сетевых дисках.")],
+  usb:[word("USB drives","USB-накопители"),word("Skip new Finder .DS_Store files on removable USB drives.","Пропускать новые файлы .DS_Store на USB-накопителях.")],
+  cloud:[word("Save locally by default","Сохранять на Mac"),word("Prefer this Mac in compatible save dialogs. Existing iCloud files stay in place.","По умолчанию сохранять на Mac в поддерживаемых приложениях. Файлы в iCloud останутся на месте.")]
+};
+const optionText=onMac?macOptions:{
+  ads:[word("Advertising ID","Рекламный ID"),osWord("Apps can use the same Windows ID to personalize ads. Blocking it won’t remove ads.","Приложения используют общий идентификатор для подбора рекламы. После ограничения сама реклама останется.")],
+  offers:[osWord("Windows suggestions","Советы Windows"),word("Stop using diagnostic data for personalized tips. Diagnostic uploads have separate controls.","Windows может подбирать советы по данным диагностики. Ограничение касается только подбора советов.")],
+  language:[word("Site languages","Язык сайтов"),osWord("Sites can read your preferred Windows languages. Restricting this may change their language.","Сайты могут узнать, какие языки вы выбрали в Windows. Если закрыть доступ, язык сайта иногда придётся выбирать вручную.")],
+  usage:[word("App launch history","Запуски программ"),osWord("Windows learns which apps you open often. Restricting this can mean fewer suggestions in Start.","Windows запоминает, что вы часто открываете. После ограничения в «Пуске» может быть меньше подсказок.")]
 };
 const optionStatus={
   external:word("Changed outside Shifrus","Изменено вне Shifrus"),
   managed:word("Managed by policy","Задано политикой"),
-  limited:word("Previously set in Windows","Настроено ранее в Windows"),
+  limited:osWord("Previously set in Windows","Настроено ранее в Windows"),
   reversible:word("Limited by Shifrus","Ограничено в Shifrus"),
   available:word("Allowed","Разрешено"),
-  default:word("Windows default","Как в Windows"),
+  default:osWord("Windows default","Как в Windows"),
   unavailable:word("Unavailable","Недоступно")
 };
 const pcErrors={
   history:word("Undo data is unavailable. Check file access and refresh.","Не удалось прочитать или сохранить откат. Проверьте доступ к файлам и обновите список."),
-  write:word("Windows did not allow the change.","Windows не разрешила изменить настройку."),
+  write:osWord("Windows did not allow the change.","Windows не разрешила изменить настройку."),
   changed:word("The setting changed. Check the refreshed value.","Значение изменилось. Проверьте обновлённый статус."),
   verify:word("Could not verify the new value. Refresh to check.","Не удалось подтвердить результат. Обновите список."),
   missing:word("Browser unavailable. Refresh the browser list.","Браузер недоступен. Обновите список браузеров."),
   launch:word("Could not start this browser. Check for an open profile.","Не удалось запустить браузер. Возможно, профиль уже открыт.")
 };
 const pcUnavailable=word("Action unavailable. Please try again.","Действие недоступно. Повторите попытку.");
-el("pcTip").textContent=word("Only your Windows account. You can undo each change.","Только ваша учётная запись. Каждое изменение можно отменить.");
+el("pcTip").textContent=onMac?word("Applies to your account. Sign in again to refresh Finder and Dock.","Для вашей учётной записи. Чтобы обновить Finder и Dock, войдите в систему заново."):osWord("Only your Windows account. You can undo each change.","Только ваша учётная запись. Каждое изменение можно отменить.");
 el("recheck").textContent=word("Refresh status","Обновить статус");
 el("recheck").addEventListener("click",()=>loadOptions());
 let changing=false;
@@ -171,7 +179,7 @@ function renderOptions(items){
       const label=action==="limit"?word("Restrict","Ограничить"):action==="restore"?word("Undo","Вернуть"):word("Forget undo","Забыть откат");
       const button=pcBtn(label);
       button.id="protect-"+item.id;
-      button.title=action==="discard"?word("Remove the old undo entry without changing Windows.","Удалить старую запись отката. Windows останется без изменений."):labels[0]+" · "+label;
+      button.title=action==="discard"?osWord("Remove the old undo entry without changing Windows.","Удалить старую запись отката. Windows останется без изменений."):labels[0]+" · "+label;
       button.setAttribute("aria-label",labels[0]+" · "+label);
       button.addEventListener("click",()=>loadOptions({action,id:item.id,expected:item.value}));
       row.append(button);
@@ -183,7 +191,7 @@ function renderOptions(items){
 }
 async function loadOptions(payload={action:"read"}){
   if(changing){
-    el("pcTip").textContent=word("Waiting for Windows…","Ожидание Windows…");
+    el("pcTip").textContent=osWord("Waiting for Windows…","Ожидание Windows…");
     return;
   }
   const seq=++pcRequest;
@@ -259,10 +267,10 @@ versionCheck.onclick=async()=>{
   }catch{versionNote.textContent=word("Could not check. Open Releases to check manually.","Не удалось проверить. Откройте релизы на GitHub.")}
   finally{versionBusy=false;versionNote.hidden=!versionNote.textContent;render()}
 };
-setupAction("features","features",word("Open Windows Features","Открыть компоненты Windows"));
+setupAction("features","features",osWord("Open Windows Features","Открыть компоненты Windows"));
 setupAction("modelChoice","claude",word("Privacy settings on claude.ai","Приватность на claude.ai"));
 el("modelTip").textContent=word("To opt out of model training on a personal account, turn off model improvement in Claude.","В личном аккаунте Claude можно отключить использование чатов для улучшения моделей.");
-el("scopeLimit").textContent=word("Windows filters listed analytics domains. Claude's own servers stay reachable for chats and may also receive diagnostics.","Windows блокирует домены из списка. Серверы Claude доступны для чатов и могут принимать диагностику.");
+el("scopeLimit").textContent=osWord("Windows filters listed analytics domains. Claude's own servers stay reachable for chats and may also receive diagnostics.","Windows блокирует домены из списка. Серверы Claude доступны для чатов и могут принимать диагностику.");
 el("appFilter").textContent=word("Review app analytics rules","Проверить правила аналитики");
 el("appFilter").onclick=()=>showPrivacy("Shield");
 async function showAppScope(){
@@ -367,20 +375,25 @@ function clearPCResults(){
 }
 
 
-for(const [id,en,ru] of [
+for(const [id,en,ru] of (onMac ? [
+  ["camera","Camera","Камера"],["mic","Microphone","Микрофон"],
+  ["location","Location Services","Геолокация"],["diagnostics","Analytics","Аналитика"],
+  ["files","Files and Folders","Файлы и папки"],["capture","Screen Recording","Запись экрана"],
+  ["general","Apple Advertising","Реклама Apple"],["security","Privacy & Security","Конфиденциальность"]
+] : [
   ["camera","Camera","Камера"],["mic","Microphone","Микрофон"],
   ["location","Location","Геопозиция"],["diagnostics","Diagnostics","Диагностика"],
   ["files","File system","Доступ к файлам"],["capture","Screen capture","Захват экрана"],
   ["clipboard","Clipboard","Буфер обмена"],["startup","Startup apps","Автозагрузка"],
   ["appinfo","App diagnostics","Диагностика приложений"],["account","Account info","Данные профиля"],
   ["general","Recommendations","Рекомендации"],["security","Windows Security","Безопасность Windows"]
-]){
+])){
   const btn=document.createElement("button");
   btn.type="button";
   btn.className="sub-btn";
   btn.id="setting-"+id;
   btn.textContent=word(en,ru);
-  btn.title=word("Open Windows settings for ","Открыть в параметрах Windows — ")+btn.textContent;
+  btn.title=osWord("Open Windows settings for ","Открыть в параметрах Windows — ")+btn.textContent;
   btn.addEventListener("click",async()=>{
     if(state.view!=="privacy")return;
     btn.disabled=true;
@@ -389,7 +402,7 @@ for(const [id,en,ru] of [
       const result=await fetch("/api/privacy/"+id,{method:"POST",headers:apiHeaders()});
       if(!result.ok)throw Error();
     }catch{
-      if(seq===pcRequest)pcStatus(word("Open Settings in Windows to review this permission.","Проверьте этот раздел в параметрах Windows."));
+      if(seq===pcRequest)pcStatus(osWord("Open Settings in Windows to review this permission.","Проверьте этот раздел в параметрах Windows."));
     }finally{btn.disabled=false;}
   });
   el("pcActions").append(btn);
@@ -437,7 +450,7 @@ el("checkTCP").addEventListener("click",async()=>{
   }catch{
     if(seq!==pcRequest)return;
     btn.textContent=tcpLabel;
-    pcStatus(word("Windows could not provide this list.","Не удалось прочитать список подключений Windows."));
+    pcStatus(osWord("Windows could not provide this list.","Не удалось прочитать список подключений Windows."));
   }finally{if(seq===pcRequest)btn.disabled=false;}
 });
 window.addEventListener("pagehide",closePrivacy);

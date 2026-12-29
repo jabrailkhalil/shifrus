@@ -101,7 +101,7 @@ func shieldParse(data []byte) (shieldFile, error) {
 	taken := make(map[string]bool)
 	for _, line := range parsed {
 		for _, name := range line.Hostnames {
-			taken[strings.TrimSuffix(name, ".")] = true
+			taken[strings.TrimSuffix(strings.ToLower(name), ".")] = true
 		}
 	}
 	for _, r := range shieldRules {

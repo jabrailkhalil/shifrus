@@ -32,6 +32,9 @@ import (
 )
 
 var appVersion = "dev"
+var smokeUI bool
+
+func hasDesktopPrivacy() bool { return runtime.GOOS == "windows" || runtime.GOOS == "darwin" }
 
 const (
 	geoPollRunningInterval = 15 * time.Second
@@ -130,7 +133,7 @@ func (a *appState) snapshot() stateResponse {
 		AutoBrowser:       a.canPick && !a.choice.Pinned,
 		ActiveBrowsers:    append([]string{}, a.activeBrowsers...),
 		CanPick:           a.canPick,
-		HasPCPrivacy:      runtime.GOOS == "windows",
+		HasPCPrivacy:      hasDesktopPrivacy(),
 		BasicAvailable:    a.basicAvailable,
 		SandboxLauncher:   sandboxLauncher(),
 		HasManual:         a.choice.ManualPath != "",
@@ -779,6 +782,7 @@ func withSecurityMiddleware(next http.Handler, expectedHost, expectedOrigin, api
 }
 
 func main() {
+	configurePlatform()
 	if firefoxNativeEntry(os.Args[1:]) {
 		return
 	}
@@ -788,10 +792,19 @@ func main() {
 	}
 
 	noUI := flag.Bool("no-ui", false, "run HTTP API without opening the app window")
-	startInTray := flag.Bool("tray", false, "start in the Windows notification area and load the panel on first click")
+	startInTray := flag.Bool("tray", false, "start in the notification area or menu bar")
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")
 	after := flag.Int("after-update", 0, "wait for the previous Shifrus instance to exit")
+	flag.BoolVar(&smokeUI, "smoke", false, "verify the macOS panel without applying protection")
 	flag.Parse()
+	if smokeUI {
+		if err := validatePanelSmoke(); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if smokeUI && (!hasDesktopPrivacy() || *noUI || *startInTray) {
+		log.Fatal("smoke requires the native desktop panel")
+	}
 	// Do not hand activation back to the instance that just installed us.
 	if runtime.GOOS == "windows" && *after > 0 && *after != os.Getpid() {
 		if previous, err := os.FindProcess(*after); err == nil {
@@ -830,8 +843,8 @@ func main() {
 
 	state := &appState{
 		upd:            upd,
-		basicAvailable: runtime.GOOS == "windows" && !*noUI,
-		startInTray:    runtime.GOOS == "windows" && *startInTray && !*noUI,
+		basicAvailable: hasDesktopPrivacy() && !*noUI,
+		startInTray:    hasDesktopPrivacy() && *startInTray && !*noUI,
 	}
 	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
 
@@ -864,15 +877,21 @@ func main() {
 	if err != nil {
 		log.Fatalf("read embedded index.html: %v", err)
 	}
+	rawIndex = bytes.ReplaceAll(rawIndex, []byte("__PLATFORM__"), []byte(runtime.GOOS))
 	renderedIndex := bytes.ReplaceAll(rawIndex, []byte("__APP_TOKEN__"), []byte(apiToken))
 
 	mux := http.NewServeMux()
+	if smokeUI {
+		renderedIndex = addPanelSmokeProbe(mux, renderedIndex)
+	}
 	mux.HandleFunc("/api/local", state.serveLocal)
-	if runtime.GOOS == "windows" {
+	if hasDesktopPrivacy() {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
 		if !*noUI {
 			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
-			mux.Handle("/api/privacy/offline", &offlineFolder{})
+			if runtime.GOOS == "windows" {
+				mux.Handle("/api/privacy/offline", &offlineFolder{})
+			}
 			defer registerPrivacyTools(ctx, mux, state)()
 		}
 	}

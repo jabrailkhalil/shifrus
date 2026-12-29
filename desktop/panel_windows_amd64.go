@@ -23,6 +23,9 @@ const (
 	panelMove
 	panelRelease
 	panelExit
+	panelSmokeHome
+	panelSmokeSettings
+	panelSmokeRestore
 	wmPanelClose = 0x10
 	panelTimer   = 73
 	panelIdle    = 74
@@ -57,6 +60,7 @@ type nativePanel struct {
 	shown, closed            bool
 	waking, activate, idleOK bool
 	drag                     *panelDragState
+	smokePhase               int
 }
 type panelPoint struct{ x, y int32 }
 type panelDragState struct {
@@ -116,6 +120,9 @@ func (p *nativePanel) failed(stage string) {
 		return
 	}
 	log.Printf("WebView2 panel unavailable (%s)", stage)
+	if smokeUI {
+		panelSmokeFailed(stage)
+	}
 	p.post(panelExit)
 }
 func (p *nativePanel) run() {
@@ -342,7 +349,8 @@ func (p *nativePanel) restore(activate bool) {
 		p.waking, p.activate = true, activate
 		dir := filepath.Join(panelFolder(), "panel")
 		timer, _, _ := user32.NewProc("SetTimer").Call(p.hwnd, panelTimer, 12000, 0)
-		if timer == 0 || !localPanelDir(dir) || !p.createView(createPanelEnvironment(), dir) {
+		loader := createPanelEnvironment()
+		if timer == 0 || loader == 0 || !localPanelDir(dir) || !p.createView(loader, dir) {
 			p.failed("resume")
 		}
 		return
@@ -401,6 +409,11 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 	p := activePanel.Load()
 	if p != nil && p.hwnd == hwnd && !p.closed {
 		switch msg {
+		case panelSmokeHome, panelSmokeSettings, panelSmokeRestore:
+			if smokeUI {
+				p.onSmokeMessage(msg)
+			}
+			return 0
 		case panelShow:
 			if (!p.shown || p.waking) && p.controller != nil {
 				first := !p.shown

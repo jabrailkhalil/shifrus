@@ -3,185 +3,396 @@
 package main
 
 /*
-#cgo darwin CFLAGS: -x objective-c -fobjc-arc
+#cgo darwin CFLAGS: -x objective-c -fobjc-arc -fblocks
 #cgo darwin LDFLAGS: -framework Cocoa -framework WebKit
-
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <stdatomic.h>
+#include <stdlib.h>
+#include <stdio.h>
 
 static _Atomic bool gStopRequested = false;
-static BOOL gRunLoopActive = NO;
+static _Atomic bool gTrayReady = false;
+static dispatch_semaphore_t gQuitRequest;
+static BOOL gRunning = NO;
+static NSString *const activationName = @"app.shifrus.show-panel";
 
-static void stopMainRunLoop(void) {
-	NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
-										location:NSZeroPoint
-								   modifierFlags:0
-									   timestamp:0
-									windowNumber:0
-										 context:nil
-										 subtype:0
-										   data1:0
-										   data2:0];
-	[NSApp stop:nil];
-	if (event != nil) {
-		[NSApp postEvent:event atStart:YES];
-	}
+static BOOL prefersRussian(void) {
+    return [NSLocale.preferredLanguages.firstObject hasPrefix:@"ru"];
 }
 
-@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate>
-@property (nonatomic, weak) NSWindow *mainWindow;
-@property (nonatomic, copy) NSString *allowedHost;
-@property (nonatomic, copy) NSNumber *allowedPort;
+static void stopMainRunLoop(void) {
+    [NSApp stop:nil];
+    NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                 location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
+                 context:nil subtype:0 data1:0 data2:0];
+    if (event) [NSApp postEvent:event atStart:YES];
+}
+
+@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate>
+@property (nonatomic, strong) NSWindow *window;
+@property (nonatomic, strong) NSStatusItem *status;
+@property (nonatomic, strong) WKWebView *web;
+@property (nonatomic, strong) NSURL *startURL;
+@property (nonatomic) BOOL closing;
+@property (nonatomic) BOOL requestedTray;
+@property (nonatomic) BOOL smoke;
+@property (nonatomic) BOOL smokeDone;
+@property (nonatomic) BOOL smokeStarted;
 @end
 
+static AppWindowDelegate *owner;
+
 @implementation AppWindowDelegate
-- (void)windowWillClose:(NSNotification *)notification {
-	stopMainRunLoop();
+
+- (void)showPanel:(id)sender {
+    if (self.closing) return;
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    if (!self.web.URL && !self.web.loading)
+        [self.web loadRequest:[NSURLRequest requestWithURL:self.startURL]];
+    if (self.window.miniaturized) [self.window deminiaturize:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+    [self.window makeKeyAndOrderFront:nil];
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    if (!atomic_load(&gTrayReady)) {
+        [NSApp terminate:nil];
+    } else {
+        [window orderOut:nil];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    }
+    return NO;
+}
+
+- (void)windowDidMiniaturize:(NSNotification *)notification {
+    if (atomic_load(&gTrayReady)) [self.window orderOut:nil];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
-	return YES;
+    return NO;
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
-	stopMainRunLoop();
-	return NSTerminateCancel;
+    if (!self.closing) {
+        self.closing = YES;
+        dispatch_semaphore_signal(gQuitRequest);
+    }
+    // Go restores the recorded settings outside the main queue. A cancelled
+    // restore leaves this same window and controller available for another try.
+    return NSTerminateCancel;
 }
 
-- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
-	NSWindow *win = self.mainWindow;
-	if (!flag && win != nil) {
-		[win makeKeyAndOrderFront:nil];
-	}
-	return YES;
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
+    [self showPanel:nil];
+    return YES;
 }
 
-- (void)webView:(WKWebView *)webView
-decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
-decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
-	NSURL *targetURL = navigationAction.request.URL;
-	BOOL allowed = targetURL != nil &&
-				   [targetURL.scheme isEqualToString:@"http"] &&
-				   [targetURL.host isEqualToString:self.allowedHost] &&
-				   (self.allowedPort == nil ? targetURL.port == nil : [targetURL.port isEqualToNumber:self.allowedPort]);
-	if (allowed) {
-		decisionHandler(WKNavigationActionPolicyAllow);
-	} else {
-		decisionHandler(WKNavigationActionPolicyCancel);
-	}
+- (void)statusClick:(id)sender {
+    NSEvent *event = NSApp.currentEvent;
+    if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl)) {
+        NSMenu *menu = [[NSMenu alloc] init];
+        NSMenuItem *show = [menu addItemWithTitle:prefersRussian()?@"Открыть Shifrus":@"Show Shifrus"
+                                      action:@selector(showPanel:) keyEquivalent:@""];
+        show.target = self;
+        [menu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *quit = [menu addItemWithTitle:prefersRussian()?@"Выйти из Shifrus":@"Quit Shifrus"
+                                      action:@selector(terminate:) keyEquivalent:@""];
+        quit.target = NSApp;
+        self.status.menu = menu;
+        [self.status.button performClick:nil];
+        self.status.menu = nil;
+    } else {
+        [self showPanel:sender];
+    }
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    self.status = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    NSStatusBarButton *button = self.status.button;
+    if (button) {
+        if (@available(macOS 11.0, *)) {
+            button.image = [NSImage imageWithSystemSymbolName:@"shield.lefthalf.filled"
+                                      accessibilityDescription:@"Shifrus"];
+        }
+        if (!button.image) button.title = @"S";
+        button.toolTip = prefersRussian()?@"Shifrus · Правая кнопка открывает меню":@"Shifrus · Right-click for menu";
+        button.target = self;
+        button.action = @selector(statusClick:);
+        [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+        atomic_store(&gTrayReady, true);
+    }
+    [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(showPanel:)
+                                            name:activationName object:nil];
+    if (!self.requestedTray || !button || self.smoke) [self showPanel:nil];
+    if (self.smoke) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30*NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (!self.smokeDone) {
+                fprintf(stderr, "Shifrus smoke timed out waiting for the WKWebView\n");
+                stopMainRunLoop();
+            }
+        });
+    }
+}
+
+- (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action
+       decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
+    NSURL *url = action.request.URL;
+    BOOL allowed = action.targetFrame.mainFrame && [url.scheme isEqualToString:@"http"] &&
+        [url.host isEqualToString:@"127.0.0.1"] && [url.port isEqualToNumber:self.startURL.port] &&
+        !url.user && !url.password && !url.query &&
+        ([url.path isEqualToString:@"/"] || [url.path isEqualToString:@"/index.html"] || url.path.length==0);
+    handler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+
+- (void)webView:(WKWebView *)web runJavaScriptConfirmPanelWithMessage:(NSString *)message
+       initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))handler {
+    if (!frame.mainFrame || self.smoke) {handler(NO); return;}
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Shifrus";
+    alert.informativeText = message;
+    [alert addButtonWithTitle:prefersRussian()?@"Отмена":@"Cancel"];
+    [alert addButtonWithTitle:prefersRussian()?@"Продолжить":@"Continue"];
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        handler(result == NSAlertSecondButtonReturn);
+    }];
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+    if (self.smoke) {stopMainRunLoop();return;}
+    [web reload];
+}
+
+- (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
+    if (!self.smoke || self.smokeStarted) return;
+    self.smokeStarted = YES;
+    [self smokePage:NO];
+}
+
+- (void)smokePage:(BOOL)settings {
+    NSString *test = settings ?
+        @"(()=>{const e=document.querySelector('#follow-network');return !!e && !e.disabled && e.getBoundingClientRect().width>0})()" :
+        @"(()=>{const d=document.documentElement.dataset;return d.platform==='darwin' && d.ready==='yes' && !document.querySelector('#protection').hidden && document.querySelector('#protect').getBoundingClientRect().width>0 && document.querySelector('#basicTitle').textContent.trim().length>0 && !document.querySelector('#pcButton').disabled})()";
+    [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
+        if (error || ![value boolValue]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                [self smokePage:settings];
+            });
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *problem) {
+                NSBitmapImageRep *bits = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
+                NSData *png = [bits representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                NSString *path = settings ? @"shifrus-settings.png" : @"shifrus-smoke.png";
+                if (problem || !png || bits.pixelsWide < 300 || bits.pixelsHigh < 350 ||
+                     ![png writeToFile:path options:NSDataWritingAtomic error:NULL]) {
+                    fprintf(stderr, "Shifrus WKWebView screenshot failed\n");
+                    stopMainRunLoop();
+                    return;
+                }
+                if (settings) {
+                    self.smokeDone = YES;
+                    stopMainRunLoop();
+                } else {
+                    [self.web evaluateJavaScript:@"document.querySelector('#pcButton').click();void 0"
+                            completionHandler:^(id unused, NSError *clickError) {
+                        if (clickError) {stopMainRunLoop();return;}
+                        [self smokePage:YES];
+                    }];
+                }
+            }];
+        });
+    }];
 }
 @end
 
-static void runNativeWebView(const char *urlCStr) {
-	@autoreleasepool {
-		NSApplication *app = [NSApplication sharedApplication];
-		[app setActivationPolicy:NSApplicationActivationPolicyRegular];
-		[app setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]];
+static void prepareNativeUI(void) {
+    atomic_store(&gStopRequested, false);
+    gQuitRequest = dispatch_semaphore_create(0);
+}
 
-		NSMenu *menubar = [[NSMenu alloc] init];
-		NSMenuItem *appMenuItem = [[NSMenuItem alloc] init];
-		[menubar addItem:appMenuItem];
-		[app setMainMenu:menubar];
-		NSMenu *appMenu = [[NSMenu alloc] init];
-		NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"Quit Shifrus"
-														  action:@selector(terminate:)
-												   keyEquivalent:@"q"];
-		[appMenu addItem:quitItem];
-		[appMenuItem setSubmenu:appMenu];
+static void waitForQuitRequest(void) {
+    dispatch_semaphore_wait(gQuitRequest, DISPATCH_TIME_FOREVER);
+}
 
-		NSRect frame = NSMakeRect(0, 0, 380, 440);
-		NSWindowStyleMask style = NSWindowStyleMaskTitled |
-								  NSWindowStyleMaskClosable |
-								  NSWindowStyleMaskMiniaturizable;
+static int nativeTrayReady(void) {return atomic_load(&gTrayReady) ? 1 : 0;}
 
-		NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
-													   styleMask:style
-														 backing:NSBackingStoreBuffered
-														   defer:NO];
-		[window setReleasedWhenClosed:NO];
-		[window setTitle:@"Shifrus"];
-		[window setLevel:NSFloatingWindowLevel];
-		[window setTitlebarAppearsTransparent:YES];
-		[window setBackgroundColor:[NSColor colorWithSRGBRed:13.0/255.0
-													   green:13.0/255.0
-														blue:15.0/255.0
-													   alpha:1.0]];
-		[window center];
+static int runNativeWebView(const char *urlText, int tray, int smoke) {
+    @autoreleasepool {
+        NSApplication *app = NSApplication.sharedApplication;
+        [app setActivationPolicy:tray ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
+        app.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        NSMenu *bar = [NSMenu new];
+        NSMenuItem *appItem = [NSMenuItem new];
+        [bar addItem:appItem];
+        NSMenu *menu = [NSMenu new];
+        appItem.submenu = menu;
+        [menu addItemWithTitle:prefersRussian()?@"Закрыть окно":@"Close Window"
+                    action:@selector(performClose:) keyEquivalent:@"w"];
+        [menu addItemWithTitle:prefersRussian()?@"Скрыть Shifrus":@"Hide Shifrus"
+                    action:@selector(hide:) keyEquivalent:@"h"];
+        [menu addItem:[NSMenuItem separatorItem]];
+        [menu addItemWithTitle:prefersRussian()?@"Выйти из Shifrus":@"Quit Shifrus"
+                    action:@selector(terminate:) keyEquivalent:@"q"];
+        NSMenuItem *editItem = [NSMenuItem new];
+        [bar addItem:editItem];
+        NSMenu *edit = [[NSMenu alloc] initWithTitle:prefersRussian()?@"Правка":@"Edit"];
+        editItem.submenu = edit;
+        [edit addItemWithTitle:prefersRussian()?@"Отменить":@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+        [edit addItemWithTitle:prefersRussian()?@"Вырезать":@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+        [edit addItemWithTitle:prefersRussian()?@"Скопировать":@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+        [edit addItemWithTitle:prefersRussian()?@"Вставить":@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+        [edit addItemWithTitle:prefersRussian()?@"Выбрать всё":@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+        app.mainMenu = bar;
 
-		WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
-		WKWebView *webView = [[WKWebView alloc] initWithFrame:[[window contentView] bounds]
-												configuration:config];
-		[webView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
-		[webView setValue:@NO forKey:@"drawsBackground"];
+        NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:urlText]];
+        if (![url.scheme isEqualToString:@"http"] || ![url.host isEqualToString:@"127.0.0.1"] || !url.port) return 2;
+        NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
+        NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,380,500)
+                      styleMask:style backing:NSBackingStoreBuffered defer:NO];
+        window.releasedWhenClosed = NO;
+        window.title = @"Shifrus";
+        window.level = NSFloatingWindowLevel;
+        window.titlebarAppearsTransparent = YES;
+        window.backgroundColor = [NSColor colorWithSRGBRed:13.0/255 green:13.0/255 blue:15.0/255 alpha:1];
+        [window center];
+        WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+        config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+        WKWebView *web = [[WKWebView alloc] initWithFrame:window.contentView.bounds configuration:config];
+        web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [window.contentView addSubview:web];
+        owner = [AppWindowDelegate new];
+        owner.window = window;
+        owner.web = web;
+        owner.startURL = url;
+        owner.requestedTray = tray != 0;
+        owner.smoke = smoke != 0;
+        web.navigationDelegate = owner;
+        web.UIDelegate = owner;
+        window.delegate = owner;
+        app.delegate = owner;
 
-		NSString *urlStr = [NSString stringWithUTF8String:urlCStr];
-		NSURL *url = [NSURL URLWithString:urlStr];
+        if (!atomic_load(&gStopRequested)) {
+            gRunning = YES;
+            [app run];
+            gRunning = NO;
+        }
+        int status = smoke && !owner.smokeDone ? 1 : 0;
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:owner];
+        if (owner.status) [NSStatusBar.systemStatusBar removeStatusItem:owner.status];
+        atomic_store(&gTrayReady, false);
+        web.navigationDelegate = nil;
+        web.UIDelegate = nil;
+        window.delegate = nil;
+        app.delegate = nil;
+        owner = nil;
+        return status;
+    }
+}
 
-		AppWindowDelegate *delegate = [[AppWindowDelegate alloc] init];
-		delegate.mainWindow = window;
-		delegate.allowedHost = url.host;
-		delegate.allowedPort = url.port;
-		[webView setNavigationDelegate:delegate];
-		[window setDelegate:delegate];
-		[app setDelegate:delegate];
+static void showNativePanel(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [owner showPanel:nil]; });
+}
 
-		if (url != nil) {
-			NSURLRequest *req = [NSURLRequest requestWithURL:url];
-			[webView loadRequest:req];
-		}
+static void notifyNativeInstance(void) {
+    @autoreleasepool {
+        [NSDistributedNotificationCenter.defaultCenter postNotificationName:activationName object:nil
+                                               userInfo:nil deliverImmediately:YES];
+    }
+}
 
-		[[window contentView] addSubview:webView];
+static void cancelNativeQuit(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        owner.closing = NO;
+        [owner showPanel:nil];
+    });
+}
 
-		[window makeKeyAndOrderFront:nil];
-		[app activateIgnoringOtherApps:YES];
-
-		if (!atomic_load(&gStopRequested)) {
-			gRunLoopActive = YES;
-			[app run];
-			gRunLoopActive = NO;
-		}
-
-		[webView setNavigationDelegate:nil];
-		[window setDelegate:nil];
-		[app setDelegate:nil];
-	}
+static int confirmNativeExit(void) {
+    __block int approved = 0;
+    void (^ask)(void) = ^{
+        if (!gRunning) return;
+        NSAlert *alert = [NSAlert new];
+        alert.alertStyle = NSAlertStyleWarning;
+        alert.messageText = prefersRussian()?@"Не все настройки удалось вернуть":@"Some settings could not be restored";
+        alert.informativeText = prefersRussian()?@"Оставьте Shifrus открытым, чтобы повторить попытку. При выходе часть изменений сохранится.":@"Keep Shifrus open to retry. Some changes will remain in place if you quit now.";
+        [alert addButtonWithTitle:prefersRussian()?@"Остаться":@"Stay Open"];
+        [alert addButtonWithTitle:prefersRussian()?@"Всё равно выйти":@"Quit Anyway"];
+        [NSApp activateIgnoringOtherApps:YES];
+        approved = [alert runModal] == NSAlertSecondButtonReturn;
+    };
+    if (NSThread.isMainThread) ask();
+    else dispatch_sync(dispatch_get_main_queue(), ask);
+    return approved;
 }
 
 static void stopNativeWebView(void) {
-	atomic_store(&gStopRequested, true);
-	dispatch_async(dispatch_get_main_queue(), ^{
-		if (gRunLoopActive && NSApp != nil) {
-			stopMainRunLoop();
-		}
-	});
+    atomic_store(&gStopRequested,true);
+    dispatch_semaphore_signal(gQuitRequest);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (gRunning) stopMainRunLoop();
+    });
 }
 */
 import "C"
 
 import (
 	"context"
+	"log"
+	"runtime"
 	"unsafe"
 )
 
-func preflightUI() bool {
-	return false
+func init() {
+	// Cocoa must be entered on the process's original main thread.
+	runtime.LockOSThread()
 }
 
-func runUI(ctx context.Context, cancel context.CancelFunc, _ *appState, url, _ string) {
-	stopDone := make(chan struct{})
+func notifyMacInstance()  { C.notifyNativeInstance() }
+func showMacPanel()       { C.showNativePanel() }
+func trayAvailable() bool { return C.nativeTrayReady() != 0 }
+
+func confirmExitFailure(_ string) bool {
+	return !smokeUI && C.confirmNativeExit() != 0
+}
+
+func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url, _ string) {
+	C.prepareNativeUI()
+	done := make(chan struct{})
 	go func() {
-		select {
-		case <-ctx.Done():
-			C.stopNativeWebView()
-		case <-stopDone:
+		defer close(done)
+		for {
+			C.waitForQuitRequest()
+			if ctx.Err() != nil {
+				return
+			}
+			if !smokeUI && state.quitProtection != nil && !state.quitProtection(ctx) {
+				C.cancelNativeQuit()
+				continue
+			}
+			cancel()
+			return
 		}
 	}()
+	go func() {
+		<-ctx.Done()
+		C.stopNativeWebView()
+	}()
 
-	cURL := C.CString(url)
-	defer C.free(unsafe.Pointer(cURL))
-	C.runNativeWebView(cURL)
-
-	close(stopDone)
+	nativeURL := C.CString(url)
+	defer C.free(unsafe.Pointer(nativeURL))
+	tray, smoke := C.int(0), C.int(0)
+	if state.startInTray {
+		tray = 1
+	}
+	if smokeUI {
+		smoke = 1
+	}
+	result := C.runNativeWebView(nativeURL, tray, smoke)
 	cancel()
+	<-done
+	if result != 0 {
+		log.Fatalf("native Shifrus panel failed (status %d)", int(result))
+	}
 }

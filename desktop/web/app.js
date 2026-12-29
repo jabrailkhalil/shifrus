@@ -22,7 +22,9 @@ const ctaLabel = document.getElementById("ctaLabel");
 const errorText = document.getElementById("errorText");
 
 const langRU = navigator.language.toLowerCase().startsWith("ru");
+const onMac = document.documentElement.dataset.platform === "darwin";
 const word = (en, ru) => langRU ? ru : en;
+const osWord = (en, ru) => onMac ? word(en,ru).replaceAll("Windows","macOS") : word(en,ru);
 document.documentElement.lang = langRU ? "ru" : "en";
 const el = id => document.getElementById(id);
 const setup = el("tabSetup");
@@ -746,7 +748,7 @@ window.addEventListener("beforeunload", closeEvents);
 document.addEventListener("DOMContentLoaded",()=>{
   updateClocks();
   // A hidden tray panel should not poll the local service every two seconds.
-  const inTray=()=>document.body.classList.contains("nativeFrame")&&document.hidden;
+  const inTray=()=>(onMac||document.body.classList.contains("nativeFrame"))&&document.hidden;
   setInterval(()=>{if(!inTray())updateClocks()},1000);
   fetchState();
   setInterval(()=>{if(!inTray())fetchState()},2000);

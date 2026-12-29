@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,37 +16,14 @@ import (
 // Only the explicit register action can publish a native host. Firefox
 // itself verifies the extension ID against allowed_extensions.
 const (
-	firefoxHostName  = "dev.clickn.shifrus"
-	firefoxExtension = "shifrus@clickn.dev"
-	firefoxRegPath   = `Software\Mozilla\NativeMessagingHosts\` + firefoxHostName
+	firefoxRegPath = `Software\Mozilla\NativeMessagingHosts\` + firefoxHostName
 )
-
-type firefoxManifest struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Type        string   `json:"type"`
-	Path        string   `json:"path"`
-	Allowed     []string `json:"allowed_extensions"`
-}
-
-func firefoxBytes(exe string) []byte {
-	data, _ := json.Marshal(firefoxManifest{firefoxHostName, "Shifrus Firefox bridge", "stdio", exe, []string{firefoxExtension}})
-	return data
-}
 
 type firefoxBridge struct {
 	mu            sync.Mutex
 	root          syscall.Handle
 	manifest, exe string
 	generation    int64
-}
-type firefoxStatus struct {
-	Registered bool   `json:"registered"`
-	Connected  bool   `json:"connected"`
-	State      string `json:"state"`
-	Claude     string `json:"claude"`
-	Stale      bool   `json:"stale,omitempty"`
-	Error      string `json:"error,omitempty"`
 }
 
 func newFirefoxBridge() *firefoxBridge {
@@ -168,29 +144,6 @@ func (b *firefoxBridge) createKey() error {
 	return nil
 }
 
-func (b *firefoxBridge) writeManifest(before string) error {
-	dir := filepath.Dir(b.manifest)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".firefox-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(firefoxBytes(b.exe))
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if current, err := b.owner(); err != nil || current != before {
-		return os.ErrInvalid
-	}
-	return os.Rename(f.Name(), b.manifest)
-}
-
 func (b *firefoxBridge) action(action string) firefoxStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -202,10 +155,12 @@ func (b *firefoxBridge) action(action string) firefoxStatus {
 		return firefoxStatus{Error: "conflict"}
 	}
 	owner, err := b.owner()
-	if err != nil || keyed && owner == "" {
+	if err != nil {
 		return firefoxStatus{Error: "conflict"}
 	}
-	stale := owner != "" && !strings.EqualFold(owner, b.exe)
+	// LocalAppData is disposable. Repair an absent manifest only when
+	// the registry still points at exactly our canonical path.
+	stale := keyed && owner == "" || owner != "" && !strings.EqualFold(owner, b.exe)
 	switch action {
 	case "status":
 	case "register":
@@ -239,27 +194,7 @@ func (b *firefoxBridge) action(action string) firefoxStatus {
 	default:
 		return firefoxStatus{Error: "invalid"}
 	}
-	status := firefoxStatus{Registered: keyed && !stale, Stale: stale}
-	if status.Registered {
-		b.generation = b.manifestGeneration()
-		if b.generation == 0 {
-			return firefoxStatus{Error: "conflict"}
-		}
-		ack := b.acknowledged()
-		status.State, status.Claude = ack.State, ack.Claude
-		status.Connected = status.State != ""
-	}
-	return status
-}
-
-// A quick remove/re-register between host polls must disconnect the old
-// client even if the new manifest points at exactly the same executable.
-func (b *firefoxBridge) manifestGeneration() int64 {
-	metadata, err := os.Stat(b.manifest)
-	if err != nil {
-		return 0
-	}
-	return metadata.ModTime().UnixNano()
+	return b.bridgeStatus(keyed, stale)
 }
 
 func (b *firefoxBridge) current() bool {
@@ -270,24 +205,15 @@ func (b *firefoxBridge) current() bool {
 	return e == nil && owner != "" && strings.EqualFold(owner, b.exe)
 }
 
-func (b *firefoxBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
-		return
+// MoveFile (unlike Rename) does not overwrite a file created after owner().
+func createFirefoxManifest(src, dst string) error {
+	from, e := syscall.UTF16PtrFromString(src)
+	if e != nil {
+		return e
 	}
-	if r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Content-Type") != "application/json" {
-		http.Error(w, "forbidden", 403)
-		return
+	to, e := syscall.UTF16PtrFromString(dst)
+	if e != nil {
+		return e
 	}
-	action := firefoxField(http.MaxBytesReader(w, r.Body, 128), "action")
-	if action != "register" && action != "remove" && action != "status" {
-		writeJSON(w, 400, firefoxStatus{Error: "invalid"})
-		return
-	}
-	result := b.action(action)
-	code := 200
-	if result.Error != "" {
-		code = 409
-	}
-	writeJSON(w, code, result)
+	return syscall.MoveFile(from, to)
 }

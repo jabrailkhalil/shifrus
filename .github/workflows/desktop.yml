@@ -1,0 +1,101 @@
+name: Shifrus desktop
+on:
+  push:
+    branches: [macos]
+    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/**', 'build.sh', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GOFLAGS: -mod=vendor
+  GOTOOLCHAIN: local
+  VERSION: 1.4.8
+jobs:
+  mac:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Native tests
+        run: go test -count=1 -v ./...
+      - name: Build universal binary and verify both targets
+        run: bash build.sh --mac-only
+      - name: Install, check signature and exercise the real WKWebView
+        if: runner.environment == 'github-hosted'
+        run: |
+          test ! -e /Applications/Shifrus.app
+          ditto -x -k dist/Shifrus-macos-universal.zip /Applications
+          codesign --verify --strict /Applications/Shifrus.app
+          bin=/Applications/Shifrus.app/Contents/MacOS/shifrus
+          lipo -verify_arch arm64 x86_64 "$bin"
+          mkdir "$RUNNER_TEMP/panel"
+          cd "$RUNNER_TEMP/panel"
+          "$bin" --smoke
+          test -s shifrus-smoke.png
+          test -s shifrus-settings.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-${{ matrix.os }}
+          path: ${{ runner.temp }}/panel/*.png
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: Shifrus-macos-universal
+          path: dist/Shifrus-macos-universal.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Native Windows tests and extension compatibility
+        run: |
+          go test -count=1 -v ./...
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem desktop/web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
+          node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
+      - name: Package and test the Windows panel in an empty profile
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.appVersion=$env:VERSION -H=windowsgui" -o dist/Shifrus.exe ./desktop
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = (Resolve-Path dist/Shifrus.exe).Path
+          Compress-Archive -LiteralPath $exe -DestinationPath dist/Shifrus-windows-x64.zip
+          Get-FileHash dist/Shifrus-windows-x64.zip | Format-List
+          $panel = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/panel"
+          $env:LOCALAPPDATA = (New-Item -ItemType Directory -Path "$panel/Local").FullName
+          $env:APPDATA = (New-Item -ItemType Directory -Path "$panel/Roaming").FullName
+          $test = Start-Process -FilePath $exe -WorkingDirectory $panel.FullName -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
+          if (!$test.WaitForExit(90000) -or $test.ExitCode -ne 0) { throw "Windows panel smoke failed. Exit $($test.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-windows
+          path: ${{ runner.temp }}/panel/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shifrus-windows-x64
+          path: dist/Shifrus-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
