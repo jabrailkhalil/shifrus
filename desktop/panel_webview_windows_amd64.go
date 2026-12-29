@@ -198,7 +198,7 @@ func (p *nativePanel) attach(hr uintptr, c *webObject) {
 		p.failed("configuration")
 		return
 	}
-	entry, err := p.access.invite(p.url, false)
+	entry, err := p.access.invite(p.url)
 	if err != nil {
 		p.failed("panel authorization")
 		return

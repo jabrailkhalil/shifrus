@@ -23,7 +23,7 @@ func TestPanelInvitationIsSingleUse(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	handler := a.protect(inner, host, origin)
 	invite := func() string {
-		url, err := a.invite(origin+"/#panel", false)
+		url, err := a.invite(origin + "/#panel")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -259,7 +259,7 @@ func (a *appState) openUI(url string) {
 		}()
 		return
 	}
-	entry, err := a.panel.invite(url+"/#open", false)
+	entry, err := a.panel.invite(url + "/#open")
 	if err != nil {
 		log.Print("cannot initialize panel")
 		return
@@ -358,7 +358,7 @@ func (a *appState) fetchRegion(ctx context.Context, force bool, mode regionPolic
 
 	info, warning, err := a.lookupRegion(ctx, mode)
 	a.mu.Lock()
-	if session != a.browserDone {
+	if session != a.browserDone || ctx.Err() != nil {
 		a.mu.Unlock()
 		return context.Canceled
 	}
@@ -506,10 +506,10 @@ func (a *appState) startUpdate(ctx context.Context, shutdown context.CancelFunc)
 }
 
 func (a *appState) launch(ctx context.Context, browserID string) error {
-	return a.launchRegion(ctx, browserID, regionPolicy{})
+	return a.launchRegion(ctx, ctx, browserID, regionPolicy{})
 }
 
-func (a *appState) launchRegion(ctx context.Context, browserID string, mode regionPolicy) error {
+func (a *appState) launchRegion(ctx, lookupCtx context.Context, browserID string, mode regionPolicy) error {
 	a.opMu.Lock()
 	defer a.opMu.Unlock()
 
@@ -542,7 +542,7 @@ func (a *appState) launchRegion(ctx context.Context, browserID string, mode regi
 	mode.browser = b.Path
 	a.geoMu.Lock()
 	defer a.geoMu.Unlock()
-	if err := a.fetchRegion(ctx, true, mode); err != nil {
+	if err := a.fetchRegion(lookupCtx, true, mode); err != nil {
 		return err
 	}
 	a.mu.RLock()

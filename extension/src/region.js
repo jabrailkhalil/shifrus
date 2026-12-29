@@ -38,12 +38,14 @@ export function matchesPageZone(sample, expected, now = Date.now()) {
 // Verify the same browser route on both sides of the lookup. The hostname
 // is only passed to the local checker. No site name reaches either provider.
 export async function checkedZone(signal, hostname, check, lookup = networkZone) {
+  if (signal.aborted) throw Error('offline');
   const before = await check(hostname);
   if (!before) throw Error('desktop');
   if (before.status === 'different' || before.status === 'blocked') throw Error('different');
   if (!['match','service'].includes(before.status) || !before.mask) throw Error('uncertain');
   if (signal.aborted) throw Error('offline');
   const zone = await lookup(signal,before.mask,before.stamp);
+  if (signal.aborted) throw Error('offline');
   const after = await check(hostname);
   if (signal.aborted || !after || after.stamp !== before.stamp ||
       after.status !== before.status || after.mask !== before.mask) throw Error('changed');
@@ -60,8 +62,10 @@ export async function networkZone(stop, mask = 3) {
         credentials: 'omit', cache: 'no-store', redirect: 'error',
         referrerPolicy: 'no-referrer', signal: stop ? AbortSignal.any([stop, timeout]) : timeout
       });
+      if (stop?.aborted) break;
       if (!response.ok) continue;
       const data = await response.json();
+      if (stop?.aborted) break;
       const zone = typeof data.timezone === 'string' ? data.timezone : data.timezone?.id;
       if (data.success === false || !zone || typeof zone !== 'string' || zone.length > 64) continue;
       return new Intl.DateTimeFormat('en', {timeZone: zone}).resolvedOptions().timeZone;

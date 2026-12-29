@@ -47,9 +47,10 @@ fieldset:disabled { opacity:.62; }
 .summary { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:15px 0 7px; }
 #summaryLabel { color:var(--muted); font-size:12px; }
 #summaryValue { font-size:20px; font-weight:550; font-variant-numeric:tabular-nums; display:block; line-height:1.35; }
-#updateStats, #pause { min-height:32px; flex:none; padding:6px 12px; font-size:13px;
+#clearFilters { width:100%; margin:0 0 12px; }
+#updateStats, #pause, #clearFilters { min-height:32px; flex:none; padding:6px 12px; font-size:13px;
   background:var(--well); border:1px solid var(--line); border-radius:9px; }
-#updateStats:hover:not(:disabled), #pause:hover:not(:disabled) { background:var(--raised); }
+#updateStats:hover:not(:disabled), #pause:hover:not(:disabled), #clearFilters:hover:not(:disabled) { background:var(--raised); }
 .choice { padding:11px 0; border-top:1px solid var(--line); }
 .filter { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:550; cursor:pointer; }
 .filter input { margin:0; flex:none; width:17px; height:17px; accent-color:var(--accent); cursor:pointer; }

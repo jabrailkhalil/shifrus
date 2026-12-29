@@ -58,7 +58,9 @@ async function exercise(firefox) {
         return peer;
       }
     },
-    tabs:{onUpdated:event(),onRemoved:event(),async get(id){assert.equal(id,tab.id);return tab;}},
+    tabs:{onUpdated:event(),onRemoved:event(),async get(id){
+      assert.ok([tab.id,8].includes(id));return {...tab,id};
+    }},
     action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},
     scripting:{async executeScript(){return [{result:true}];}},
     storage:{session:storage(session),local:storage(local)},
@@ -86,12 +88,24 @@ async function exercise(firefox) {
   } else globalThis.chrome = api;
   // Install the interceptor before the real worker and its dependencies load.
   // Even an unexpected URL gets a synthetic response, never a network request.
+  let delayed;
+  function delayNextLookup(){
+    const pending = Promise.withResolvers();
+    delayed = pending.promise;
+    return pending.resolve;
+  }
   globalThis.fetch = async (url,options)=>{
     if(url === base+'aliases.dat') {
       assets.push(url);
       return new Response(readFileSync(new URL('../src/aliases.dat',import.meta.url)));
     }
     external.push({url,options});
+    if(delayed){
+      // Simulate a reply that reaches JS after a browser abort.
+      const result = delayed;
+      delayed = null;
+      return result;
+    }
     return Response.json({ip:'192.0.2.123',timezone:'UTC'});
   };
   await import('../src/worker.js');
@@ -162,6 +176,65 @@ async function exercise(firefox) {
   }
   assert.equal(session['clock:7'],undefined);
   assert.equal(session['filter:7'],undefined);
+  for (const cancel of ['revoke','late','reset','close','navigate']) {
+    const before = external.length;
+    const complete = delayNextLookup();
+    const result = command('vpn');
+    await tick();
+    assert.equal(external.length,before+1);
+    const signal = external.at(-1).options.signal;
+    assert.equal(signal.aborted,false);
+    assert.equal(session['clock:7'],undefined);
+    let cleanup = [];
+    if(cancel==='revoke') {
+      allowed = false;
+      cleanup = api.permissions.onRemoved.send(firefox ? {data_collection:['locationInfo']} :
+        {origins:['https://get.geojs.io/*']});
+    } else if(cancel==='late') {
+      // A permissions change may be visible before the event is delivered.
+      allowed = false;
+    } else if(cancel==='reset') {
+      cleanup = [command('reset')];
+    } else if(cancel==='close') {
+      api.tabs.onRemoved.send(tab.id);
+    } else {
+      api.tabs.onUpdated.send(tab.id,{url:'https://other.example/',status:'loading'});
+    }
+    if(cancel!=='late')assert.equal(signal.aborted,true,cancel);
+    complete(cancel==='late'||cancel==='revoke'?Response.json({timezone:'UTC'}):new Response(null,{status:503}));
+    assert.ok((await result).error,cancel);
+    await Promise.all(cleanup);
+    await tick();
+    allowed = true;
+    await alarm();
+    assert.equal(external.length,before+1,'unexpected fallback or scheduled lookup after '+cancel);
+    assert.equal(session['clock:7'],undefined);
+    assert.equal(alarms.has('network-clock'),false);
+  }
+  // Two tabs may share a lookup. Losing one leaves the other able to finish.
+  for (const id of [7,8]) assert.equal((await command('vpn',{id})).state.mode,'vpn');
+  const before = external.length;
+  const complete = delayNextLookup();
+  const refresh = alarm();
+  await tick();
+  assert.equal(external.length,before+1);
+  api.tabs.onRemoved.send(7);
+  assert.equal(external.at(-1).options.signal.aborted,false);
+  complete(Response.json({timezone:'Europe/Paris'}));
+  await refresh;
+  assert.equal(session['clock:7'],undefined);
+  assert.equal(session['clock:8'].zone,'Europe/Paris');
+  const release = delayNextLookup();
+  const updating = alarm();
+  await tick();
+  allowed = false;
+  const revoked = api.permissions.onRemoved.send({origins:['https://ipwho.is/*']});
+  assert.equal(external.at(-1).options.signal.aborted,true);
+  release(new Response(null,{status:503}));
+  await Promise.all([updating,...revoked]);
+  assert.equal(session['clock:8'],undefined);
+  assert.equal(alarms.has('network-clock'),false);
+  assert.equal(external.length,before+2);
   if(firefox) {
     peers[0].onMessage.send({enabled:false,claude:false,quit:true});
     await tick();
@@ -175,5 +248,5 @@ async function exercise(firefox) {
   assert.equal(rules.size,0);
   assert.deepEqual(local,{});
   assert.doesNotMatch(JSON.stringify(writes),/private-path|search-secret|fragment-secret|192\.0\.2\.123/);
-  assert.equal(external.length,3);
+  assert.equal(external.length,before+2);
 }

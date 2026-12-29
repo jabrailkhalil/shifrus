@@ -8,8 +8,11 @@ package main
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <stdatomic.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+extern char *shifrusMacPanelEntry(uintptr_t handle, int recovery);
 
 static _Atomic bool gStopRequested = false;
 static _Atomic bool gTrayReady = false;
@@ -34,11 +37,13 @@ static void stopMainRunLoop(void) {
 @property (nonatomic, strong) NSStatusItem *status;
 @property (nonatomic, strong) WKWebView *web;
 @property (nonatomic, strong) NSURL *startURL;
+@property (nonatomic) uintptr_t source;
 @property (nonatomic) BOOL closing;
 @property (nonatomic) BOOL requestedTray;
 @property (nonatomic) BOOL smoke;
 @property (nonatomic) BOOL smokeDone;
 @property (nonatomic) BOOL smokeStarted;
+@property (nonatomic) BOOL smokeRecovered;
 @end
 
 static AppWindowDelegate *owner;
@@ -76,14 +81,59 @@ static void setShieldMode(int mode) {
 
 @implementation AppWindowDelegate
 
+- (void)discardRenderer {
+    self.startURL = nil;
+    self.web.navigationDelegate = nil;
+    self.web.UIDelegate = nil;
+    [self.web stopLoading];
+    [self.web removeFromSuperview];
+    self.web = nil;
+}
+
+- (void)loadPanel:(BOOL)recovery {
+    if (self.closing || self != owner || !self.source || atomic_load(&gStopRequested)) return;
+    [self discardRenderer];
+    char *entry = shifrusMacPanelEntry(self.source, recovery ? 1 : 0);
+    if (entry) {
+        self.startURL = [NSURL URLWithString:[NSString stringWithUTF8String:entry]];
+        free(entry);
+    }
+    if (!self.startURL) {
+        if (self.smoke) {
+            fprintf(stderr, "Shifrus WKWebView session unavailable\n");
+            stopMainRunLoop();
+        } else if (self.window.visible && !self.window.attachedSheet) {
+            NSAlert *alert = [NSAlert new];
+            alert.messageText = @"Shifrus";
+            alert.informativeText = prefersRussian()?@"Не удалось восстановить окно.":@"The window could not be restored.";
+            [alert addButtonWithTitle:prefersRussian()?@"Повторить":@"Try Again"];
+            [alert addButtonWithTitle:prefersRussian()?@"Отмена":@"Cancel"];
+            [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+                if (result == NSAlertFirstButtonReturn && !self.web) [self loadPanel:NO];
+            }];
+        }
+        return;
+    }
+    // A new document must run session.js again. Navigating a surviving
+    // document to another fragment alone would only update its hash.
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+    WKWebView *web = [[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:config];
+    web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    web.navigationDelegate = self;
+    web.UIDelegate = self;
+    self.web = web;
+    [self.window.contentView addSubview:web];
+    [web loadRequest:[NSURLRequest requestWithURL:self.startURL]];
+}
+
 - (void)showPanel:(id)sender {
     if (self.closing) return;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    if (!self.web.URL && !self.web.loading)
-        [self.web loadRequest:[NSURLRequest requestWithURL:self.startURL]];
     if (self.window.miniaturized) [self.window deminiaturize:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
+    if (!self.web || (!self.web.URL && !self.web.loading && !self.startURL)) [self loadPanel:NO];
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)window {
@@ -165,17 +215,17 @@ static void setShieldMode(int mode) {
 
 - (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action
        decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
-    NSURL *url = action.request.URL;
-    BOOL allowed = action.targetFrame.mainFrame && [url.scheme isEqualToString:@"http"] &&
-        [url.host isEqualToString:@"127.0.0.1"] && [url.port isEqualToNumber:self.startURL.port] &&
-        !url.user && !url.password && !url.query &&
-        ([url.path isEqualToString:@"/"] || [url.path isEqualToString:@"/index.html"] || url.path.length==0);
+    // Only the exact native entry can navigate this view, exactly once.
+    BOOL allowed = web == self.web && !self.closing && self.startURL && action.targetFrame.mainFrame &&
+        [action.request.HTTPMethod isEqualToString:@"GET"] &&
+        [action.request.URL.absoluteString isEqualToString:self.startURL.absoluteString];
+    if (allowed) self.startURL = nil;
     handler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
 - (void)webView:(WKWebView *)web runJavaScriptConfirmPanelWithMessage:(NSString *)message
        initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))handler {
-    if (!frame.mainFrame || self.smoke) {handler(NO); return;}
+    if (web != self.web || !frame.mainFrame || self.smoke) {handler(NO); return;}
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Shifrus";
     alert.informativeText = message;
@@ -187,19 +237,22 @@ static void setShieldMode(int mode) {
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+    if (web != self.web) return;
+    // A cancelled quit will show the panel again. Do not retain a dead view.
+    if (self.closing) {[self discardRenderer];return;}
     if (self.smoke) {stopMainRunLoop();return;}
-    [web reload];
+    [self loadPanel:YES];
 }
 
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
-    if (!self.smoke || self.smokeStarted) return;
+    if (web != self.web || !self.smoke || self.smokeStarted) return;
     self.smokeStarted = YES;
     [self smokePage:0];
 }
 
 - (void)smokePage:(NSInteger)page {
     NSArray *checks = @[
-        @"document.documentElement.dataset.platform==='darwin' && document.documentElement.dataset.ready==='yes' && visible('protection') && visible('protect') && el('basicTitle').textContent.trim().length>0 && !el('pcButton').disabled",
+        @"!location.hash && document.documentElement.dataset.session==='connected' && document.documentElement.dataset.platform==='darwin' && document.documentElement.dataset.ready==='yes' && visible('protection') && visible('protect') && el('basicTitle').textContent.trim().length>0 && !el('pcButton').disabled",
         @"visible('follow-network') && !el('follow-network').disabled && !visible('follow-ads') && el('checkVersion').disabled",
         @"visible('shieldDetails') && !el('shieldBody').hidden && el('shieldGroups').children.length>=3",
         @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
@@ -218,12 +271,22 @@ static void setShieldMode(int mode) {
     NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return %@})()", checks[page]];
     [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
         if (error || ![value boolValue]) {
-            if (error) {NSLog(@"Shifrus page %ld: %@", (long)page, error);stopMainRunLoop();return;}
+            if (error) {NSLog(@"Shifrus page %ld: WebKit error %ld", (long)page, (long)error.code);stopMainRunLoop();return;}
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
                 [self smokePage:page];
             });
             return;
         }
+        if (page == 0 && !self.smokeRecovered) {
+            // Exercise the real replacement path after session.js has
+            // consumed the first invitation, without crashing a process.
+            if (self.startURL) {stopMainRunLoop();return;}
+            self.smokeRecovered = YES;
+            self.smokeStarted = NO;
+            [self loadPanel:YES];
+            return;
+        }
+        if (page == 0) fprintf(stderr, "Shifrus WKWebView session recovery passed\n");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *problem) {
                 NSBitmapImageRep *bits = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
@@ -263,7 +326,7 @@ static void waitForQuitRequest(void) {
 
 static int nativeTrayReady(void) {return atomic_load(&gTrayReady) ? 1 : 0;}
 
-static int runNativeWebView(const char *urlText, int tray, int smoke) {
+static int runNativeWebView(uintptr_t source, int tray, int smoke) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:tray ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
@@ -291,8 +354,6 @@ static int runNativeWebView(const char *urlText, int tray, int smoke) {
         [edit addItemWithTitle:prefersRussian()?@"Выбрать всё":@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
         app.mainMenu = bar;
 
-        NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:urlText]];
-        if (![url.scheme isEqualToString:@"http"] || ![url.host isEqualToString:@"127.0.0.1"] || !url.port) return 2;
         NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
         NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,380,500)
                       styleMask:style backing:NSBackingStoreBuffered defer:NO];
@@ -302,19 +363,11 @@ static int runNativeWebView(const char *urlText, int tray, int smoke) {
         window.titlebarAppearsTransparent = YES;
         window.backgroundColor = [NSColor colorWithSRGBRed:13.0/255 green:13.0/255 blue:15.0/255 alpha:1];
         [window center];
-        WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-        config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
-        WKWebView *web = [[WKWebView alloc] initWithFrame:window.contentView.bounds configuration:config];
-        web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [window.contentView addSubview:web];
         owner = [AppWindowDelegate new];
         owner.window = window;
-        owner.web = web;
-        owner.startURL = url;
+        owner.source = source;
         owner.requestedTray = tray != 0;
         owner.smoke = smoke != 0;
-        web.navigationDelegate = owner;
-        web.UIDelegate = owner;
         window.delegate = owner;
         app.delegate = owner;
 
@@ -327,8 +380,8 @@ static int runNativeWebView(const char *urlText, int tray, int smoke) {
         [NSDistributedNotificationCenter.defaultCenter removeObserver:owner];
         if (owner.status) [NSStatusBar.systemStatusBar removeStatusItem:owner.status];
         atomic_store(&gTrayReady, false);
-        web.navigationDelegate = nil;
-        web.UIDelegate = nil;
+        owner.source = 0;
+        [owner discardRenderer];
         window.delegate = nil;
         app.delegate = nil;
         owner = nil;
@@ -386,7 +439,7 @@ import (
 	"context"
 	"log"
 	"runtime"
-	"unsafe"
+	"runtime/cgo"
 )
 
 func init() {
@@ -426,12 +479,9 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 		C.stopNativeWebView()
 	}()
 
-	entry, err := state.panel.invite(url+"/#open", true)
-	if err != nil {
-		log.Fatal("cannot initialize panel")
-	}
-	nativeURL := C.CString(entry)
-	defer C.free(unsafe.Pointer(nativeURL))
+	// Issue nothing while the panel is idle in the menu bar. Only a Handle
+	// crosses into AppKit, and its lifetime ends after delegate teardown.
+	source := cgo.NewHandle(&macPanelSource{ctx: ctx, access: state.panel, origin: url})
 	tray, smoke := C.int(0), C.int(0)
 	if state.startInTray {
 		tray = 1
@@ -439,7 +489,8 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 	if smokeUI {
 		smoke = 1
 	}
-	result := C.runNativeWebView(nativeURL, tray, smoke)
+	result := C.runNativeWebView(C.uintptr_t(source), tray, smoke)
+	source.Delete()
 	cancel()
 	<-done
 	if result != 0 {

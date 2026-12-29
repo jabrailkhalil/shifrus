@@ -115,40 +115,51 @@ fallback.setAttribute('aria-label',t('Link to copy','Ссылка для коп�
 function drawProtection() {
   shield.checked = current.external;
   alias.checked = current.aliases;
-  const enabled = current.external || current.aliases;
+  const uncertain = !!current.unverified || !!current.readError;
+  const enabled = !uncertain && !loading && (current.external || current.aliases);
+  const clear = byId('clearFilters');
+  clear.hidden = !current.unverified;
+  clear.disabled = loading;
+  clear.textContent = t('Turn off both filters','Отключить оба фильтра');
   privacyView.classList.toggle('enabled', enabled);
   privacyView.setAttribute('aria-label',enabled ? t('Tab protection on','Защита вкладки включена') : privacyView.textContent);
   const known = current.known;
   const pause = byId('pause');
-  byId('scope').textContent = current.paused ? t('Filters are paused in this tab. Reload the page to retry.', 'На этой вкладке фильтры выключены. Обновите страницу и попробуйте снова.') : scopeHelp;
-  pause.hidden = !enabled && !current.paused;
+  byId('scope').textContent = current.readError
+    ? t('Filter status unavailable. Try refreshing.', 'Состояние фильтров неизвестно. Нажмите «Обновить».')
+    : current.unverified
+    ? t('The saved filters do not match the rules in this tab.', 'Фильтры вкладки не совпадают с сохранёнными настройками.')
+    : current.paused ? t('Filters are paused in this tab. Reload the page to retry.', 'На этой вкладке фильтры выключены. Обновите страницу и попробуйте снова.') : scopeHelp;
+  pause.hidden = !enabled && !current.paused && !current.unverified;
   pause.disabled = loading;
-  pause.textContent = current.paused ? t('Resume','Вернуть') : t('Pause','Пауза');
-  pause.title = current.paused ? t('Restore filters for this tab','Вернуть фильтры на этой вкладке') :
+  pause.textContent = current.unverified ? t('Restore','Вернуть') : current.paused ? t('Resume','Вернуть') : t('Pause','Пауза');
+  pause.title = current.paused || current.unverified ? t('Restore filters for this tab','Вернуть фильтры на этой вкладке') :
     t('Pause both filters here if the site stops working','Приостановить оба фильтра на этой вкладке, если сайт работает неправильно');
-  shield.disabled = loading || !!current.paused;
-  alias.disabled = loading || !!current.paused || (!known && !current.aliases);
+  shield.disabled = loading || uncertain || !!current.paused;
+  alias.disabled = loading || uncertain || !!current.paused || (!known && !current.aliases);
   refresh.disabled = loading;
   byId('aliasHint').textContent = known > 0
     ? t('AdGuard matches for this site · ', 'Адресов сайта в списке AdGuard · ') + known
     : known === 0 ? t('No entries for this site in the local list.', 'Для этого сайта в списке нет адресов.')
     : loading ? t('Checking the local list…','Сверяем с локальным списком…')
     : t('List unavailable. Try refreshing.', 'Список недоступен. Нажмите «Обновить».');
-  byId('summaryValue').textContent = loading ? '…' : current.paused ? t('Paused','На паузе') : !enabled ? t('Off','Выключено')
+  byId('summaryValue').textContent = loading ? '…' : uncertain ? t('Unverified','Нет данных') : current.paused ? t('Paused','На паузе') : !enabled ? t('Off','Выключено')
     : current.blocked == null ? t('Unavailable','Нет данных') : current.blocked.toLocaleString(ru?'ru':'en');
 }
 
 async function privacy(action) {
   if (loading) return;
-  const message = {id,origin,action,external:shield.checked,aliases:alias.checked};
+  const message = action === 'clear' ? {id,origin,action:'filter',external:false,aliases:false}
+    : {id,origin,action,external:shield.checked,aliases:alias.checked};
   loading = true;
   drawProtection();
   try {
     const response = await api.runtime.sendMessage(message);
-    if (typeof response?.state?.external !== 'boolean') throw Error('filter');
+    if (response?.error || typeof response?.state?.external !== 'boolean' || typeof response.state.aliases !== 'boolean') throw Error('filter');
     current = response.state;
     if (privacyOpen) notice('');
   } catch {
+    current = {readError:true,external:false,aliases:false};
     notice(t('Could not read or change protection here. Reopen this menu.', 'Не удалось проверить или изменить защиту. Откройте меню заново.'));
   } finally { loading = false; drawProtection(); }
 }
@@ -189,7 +200,8 @@ copy.addEventListener('click',async () => {
   }
 });
 fallback.addEventListener('click',()=>fallback.select());
-byId('pause').addEventListener('click',()=>privacy(current.paused?'resume':'pause'));
+byId('pause').addEventListener('click',()=>privacy(current.paused||current.unverified?'resume':'pause'));
+byId('clearFilters').addEventListener('click',()=>privacy('clear'));
 shield.addEventListener('change',()=>privacy('filter'));
 alias.addEventListener('change',()=>privacy('filter'));
 refresh.addEventListener('click',()=>privacy('stats'));
@@ -271,7 +283,7 @@ function displayMode() {
   if(fixed) byId('note').textContent=t('Use the selected time zone here without an IP lookup.','Установить пояс для этой вкладки без обращения к сервисам IP.');
   byId('routeChoice').hidden = manual || fixed || !canVerify;
   if (!manual && !fixed && canVerify && routeCheck.checked) {
-    byId('note').textContent=t('Shifrus checks the site domain locally. GeoJS or ipwho.is sees your IP on refresh and each minute.','Shifrus сверяет домен на ПК. GeoJS или ipwho.is видит IP при загрузке и раз в минуту.');
+    byId('note').textContent=t('Shifrus checks local network settings first. GeoJS or ipwho.is sees your IP on refresh and each minute.','Сначала Shifrus проверит настройки сети на устройстве. GeoJS или ipwho.is видит IP при загрузке и раз в минуту.');
   } else if(!manual && !fixed) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
   apply.textContent = manual||fixed ? t('Apply to this tab','Применить к вкладке') :
     networkAllowed ? t('Check and apply','Определить и применить') : t('Allow and apply','Разрешить и применить');
@@ -348,7 +360,7 @@ try {
   byId('host').title = url.host;
   networkAllowed = await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo));
   if(api.runtime.getBrowserInfo && api.runtime.getPlatformInfo) {
-    canVerify = (await api.runtime.getPlatformInfo().catch(()=>null))?.os === 'win';
+    canVerify = ['win','mac'].includes((await api.runtime.getPlatformInfo().catch(()=>null))?.os);
   }
   await request('read');
   if(state?.mode==='vpn')routeCheck.checked=!!state.verify;

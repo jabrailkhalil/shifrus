@@ -3,7 +3,9 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {cleanLink} from '../src/clean-link.js';
-import {lookup} from '../src/site-index.js';
+// Keep this direct lookup test separate from the module loaded with a
+// synthetic extension API in the tab filter tests below.
+import {lookup} from '../src/site-index.js?lookup-test';
 import {exact, prefixes} from '../src/link-rules.js';
 import './firefox-bridge.mjs';
 
@@ -71,4 +73,146 @@ test('privacy modules do not expand required browser or provider access',()=>{
   assert.equal(mf.host_permissions,undefined);
   assert.equal(mf.content_scripts,undefined);
   assert.ok(!mf.permissions.some(p=>['webRequest','clipboardRead','clipboardWrite','tabs','debugger','declarativeNetRequestFeedback'].includes(p)));
+});
+
+async function tabFixture(t, firefox) {
+  const origin = 'https://www.microsoft.com', id = 7, key = 'filter:7';
+  const asset = (firefox?'moz':'chrome')+'-extension://fixture/aliases.dat';
+  const session = {}, rules = new Map(), reads = [], writes = [];
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url,asset);
+    return new Response(readFileSync(new URL('../src/aliases.dat',import.meta.url)));
+  });
+  const dnr = {
+    async getSessionRules(query) {
+      reads.push(query);
+      return structuredClone([...rules.values()].filter(r=>!query || query.ruleIds.includes(r.id)));
+    },
+    async updateSessionRules({removeRuleIds,addRules}) {
+      writes.push({removed:removeRuleIds,added:addRules.map(r=>r.id)});
+      for (const n of removeRuleIds) rules.delete(n);
+      for (const rule of addRules) rules.set(rule.id,structuredClone(rule));
+    },
+    async getMatchedRules() {
+      return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId}}))};
+    }
+  };
+  const api = {
+    runtime:{getURL:name=>{assert.equal(name,'aliases.dat'); return asset;}},
+    storage:{session:{
+      async get(k){return {[k]:structuredClone(session[k])};},
+      async set(value){Object.assign(session,structuredClone(value));},
+      async remove(k){delete session[k];}
+    }},
+    declarativeNetRequest:dnr
+  };
+  const name = firefox?'browser':'chrome';
+  if (firefox) api.runtime.getBrowserInfo = ()=>({});
+  globalThis[name] = api;
+  t.after(()=>{delete globalThis[name];});
+  const {filterCommand, checkFilter} = await import('../src/privacy.js?fixture='+encodeURIComponent(t.name));
+  const send = (action,external = false,aliases = false)=>filterCommand({action,id,origin,external,aliases});
+  const both = ()=>send('filter',true,true);
+  const close = ()=>checkFilter(id,null);
+  return {send,both,close,rules,session,key,reads,writes,dnr,storage:api.storage.session};
+}
+
+for (const firefox of [false,true]) {
+  test((firefox?'Firefox':'Chromium')+' reports only verified tab rules and requires an explicit repair',async t=>{
+    const {send,both,close,rules,session,key,reads,writes} = await tabFixture(t,firefox);
+    const on = {paused:false,external:true,aliases:true};
+    assert.deepEqual(await send('privacy'),{...on,external:false,aliases:false});
+    assert.equal(reads.length,0);
+    assert.equal((await both()).blocked,2);
+    const saved = structuredClone(session[key]);
+    const [external,aliases] = saved.ids;
+    assert.deepEqual(reads.at(-1),{ruleIds:[external,aliases]});
+    rules.get(external).condition.requestDomains.reverse();
+    assert.deepEqual(await send('privacy'),on);
+    assert.deepEqual(reads.at(-1),{ruleIds:[external,aliases]});
+    rules.delete(external);
+    assert.deepEqual(await send('privacy'),{...on,external:false,unverified:true});
+    assert.equal((await send('stats')).blocked,1);
+    rules.delete(aliases);
+    const missing = {...on,external:false,aliases:false,unverified:true};
+    assert.deepEqual(await send('privacy'),missing);
+    assert.equal((await send('stats')).blocked,null);
+    assert.deepEqual(session[key],saved);
+    assert.equal(writes.length,1);
+    assert.equal((await send('resume')).blocked,2);
+    assert.deepEqual(await send('privacy'),on);
+    rules.get(session[key].ids[1]).condition.requestDomains.pop();
+    assert.deepEqual(await send('privacy'),{...on,aliases:false,unverified:true});
+    assert.equal(writes.length,2);
+    assert.equal((await both()).blocked,2);
+    assert.equal(writes.length,3);
+    await both();
+    assert.equal(writes.length,3,'no writes or counter reset for a verified selection');
+    rules.clear();
+    await send('filter');
+    assert.equal(session[key],undefined);
+    await send('filter',false,true);
+    assert.deepEqual(await send('privacy'),{...on,external:false});
+    await close();
+    assert.equal(session[key],undefined);
+    assert.equal(rules.size,0);
+  });
+}
+
+test('A reused ID in another tab cannot confirm protection or be removed',async t=>{
+  const {send,both,session,key,rules} = await tabFixture(t,false);
+  await both();
+  const [external,aliases] = session[key].ids;
+  const other = rules.get(external);
+  other.condition.tabIds = [8];
+  const shared = rules.get(aliases);
+  shared.condition.tabIds = [7,8];
+  assert.deepEqual(await send('privacy'),{paused:false,external:false,aliases:false,unverified:true});
+  assert.equal((await send('resume')).blocked,2);
+  await send('filter');
+  assert.deepEqual([...rules.values()],[other,shared]);
+});
+
+test('A lost DNR read or partial write cannot report success',async t=>{
+  const {send,both,dnr,session,key,rules} = await tabFixture(t,false);
+  const read = dnr.getSessionRules, write = dnr.updateSessionRules;
+  dnr.updateSessionRules = async change=>write({...change,addRules:change.addRules.slice(0,1)});
+  await assert.rejects(both(),/filter/);
+  assert.equal(session[key],undefined);
+  assert.equal(rules.size,0);
+  dnr.updateSessionRules = write;
+  await both();
+  dnr.getSessionRules = async()=>{ throw Error('unavailable'); };
+  assert.deepEqual(await send('privacy'),{paused:false,external:false,aliases:false,unverified:true,readError:true});
+  await assert.rejects(send('filter'));
+  dnr.getSessionRules = read;
+  dnr.updateSessionRules = async()=>{};
+  await assert.rejects(send('filter'),/filter/);
+  assert.ok(session[key]);
+  dnr.updateSessionRules = write;
+  await send('filter');
+  assert.equal(rules.size,0);
+  assert.equal(session[key],undefined);
+});
+
+test('Explicit disable can be retried after losing the stored IDs or a cleanup failure',async t=>{
+  const {send,both,rules,session,key,storage} = await tabFixture(t,false);
+  await both();
+  const remove = storage.remove;
+  storage.remove = async()=>{ throw Error('storage'); };
+  await assert.rejects(send('filter'),/storage/);
+  assert.equal(rules.size,0,'a failed storage cleanup must not re-enable filtering');
+  assert.deepEqual(await send('privacy'),{external:false,aliases:false,unverified:true,paused:false});
+  storage.remove = remove;
+  await send('filter');
+  assert.equal(session[key],undefined);
+
+  await both();
+  const unrelated = structuredClone(rules.get(session[key].ids[0]));
+  unrelated.id = 99;
+  unrelated.condition.requestDomains = ['unrelated.test'];
+  rules.set(unrelated.id,unrelated);
+  delete session[key];
+  await send('filter');
+  assert.deepEqual([...rules.values()],[unrelated]);
 });

@@ -26,24 +26,29 @@ function sameList(actual, expected) {
   return values.size === expected.length && expected.every(value=>values.has(value));
 }
 
-function matches(entry) {
+export function matchesRule(entry, expected) {
   const c = entry?.condition;
-  if (!c || entry.action?.type !== rule.action.type || (entry.priority ?? 1) !== rule.priority ||
-      Object.keys(c).some(key=>!Object.hasOwn(rule.condition,key) && c[key] != null)) return false;
-  return Object.entries(rule.condition).every(([key,value])=>
+  if (!c || entry.id !== expected.id || entry.action?.type !== expected.action.type ||
+      (entry.priority ?? 1) !== expected.priority ||
+      Object.keys(c).some(key=>!Object.hasOwn(expected.condition,key) && c[key] != null)) return false;
+  return Object.entries(expected.condition).every(([key,value])=>
     Array.isArray(value) ? sameList(c[key],value) : c[key] === value);
 }
 
-async function currentRule(dnr) {
-  // Ask for just the reserved ID. Older bindings may accept no arguments.
+export async function readSessionRules(dnr, ruleIds) {
+  // Only request the relevant IDs. Older bindings may accept no arguments
+  // or ignore the filter. Never return another component's rules.
+  if (!ruleIds.length) return [];
   let request;
-  try { request = dnr.getSessionRules({ruleIds:[claudeRuleID]}); }
+  try { request = dnr.getSessionRules({ruleIds}); }
   catch (error) {
     if (!(error instanceof TypeError)) throw error;
     request = dnr.getSessionRules();
   }
-  return (await request).find(entry=>entry.id === claudeRuleID);
+  return (await request).filter(entry=>ruleIds.includes(entry.id));
 }
+
+const currentRule = async dnr => (await readSessionRules(dnr,[claudeRuleID]))[0];
 
 // Only the Firefox native bridge calls this, serially. Each heartbeat must
 // check the actual session rule. A previous write is never proof of protection.
@@ -62,13 +67,13 @@ export function claudeFilter(api) {
           verifyOnly = true;
           old = await currentRule(dnr);
         }
-        if (!matches(old)) return 'blocked';
+        if (!matchesRule(old,rule)) return 'blocked';
         verifyOnly = true;
         return 'on';
       }
       // Session rules survive worker restarts. Never delete an unrelated
       // replacement, or acknowledge cleanup while our rule is still present.
-      if (old && matches(old)) {
+      if (old && matchesRule(old,rule)) {
         await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
         if (await currentRule(dnr)) return 'restore';
       } else if (old && verifyOnly) {

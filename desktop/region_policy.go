@@ -46,7 +46,9 @@ func (p regionPolicy) valid(action string) bool {
 	if p.Site == "" && p.Expected != "" {
 		return (action == "preview" || action == "launch") && !p.ServiceOnly && (p.Expected == "proxy" || p.Expected == "direct")
 	}
-	return p.Expected == "" && (action != "routes" || !p.ServiceOnly)
+	// Unlike a local route report, a launch can contact a provider. Require
+	// a zone, an explicitly checked route, or the service-only choice.
+	return p.Expected == "" && (action != "routes" || !p.ServiceOnly) && (action != "launch" || p.ServiceOnly)
 }
 
 var checkingConfig sync.Mutex
@@ -80,6 +82,9 @@ func (p regionPolicy) warning(report routes.Report) string {
 }
 
 func (a *appState) lookupRegion(ctx context.Context, p regionPolicy) (geo.Info, string, error) {
+	if err := ctx.Err(); err != nil {
+		return geo.Info{}, "", err
+	}
 	if p.Zone != "" {
 		if !p.valid("launch") {
 			return geo.Info{}, "", errors.New("invalid zone")
@@ -173,7 +178,14 @@ func (a *appState) regionHandler(ctx context.Context, action string) http.Handle
 			}
 			a.geoMu.Unlock()
 		case "launch":
-			if q.BrowserID == "" || a.launchRegion(ctx, q.BrowserID, q.regionPolicy) != nil {
+			// Cancellation of the HTTP request can stop the initial lookup,
+			// but completing this response must not end the browser session.
+			lookupCtx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			stop := context.AfterFunc(ctx, cancel)
+			defer stop()
+			if q.BrowserID == "" || ctx.Err() != nil || lookupCtx.Err() != nil ||
+				a.launchRegion(ctx, lookupCtx, q.BrowserID, q.regionPolicy) != nil {
 				writeJSON(w, 400, a.snapshot())
 				return
 			}

@@ -1,9 +1,12 @@
 """CI only. Exercise the shipped DNR module in temporary Chromium and Firefox extensions."""
 
 import http.client
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import unquote
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 import shutil
 import socket
@@ -120,9 +123,33 @@ def build_extension(directory, firefox=True):
     return directory
 
 
+class Result(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path.startswith(self.server.prefix):
+            self.server.result = unquote(self.path[len(self.server.prefix):])
+        self.send_response(204)
+        self.end_headers()
+
+
 def run(temp, browser):
+    # WebDriver does not need access to privileged extension pages. The
+    # fixture navigates to a one-time loopback address with its test result.
+    with HTTPServer(("127.0.0.1", 0), Result) as server:
+        server.prefix = "/" + secrets.token_urlsafe(24) + "/"
+        server.result = ""
+        server.timeout = 1
+        exercise(temp, browser, server)
+
+
+def exercise(temp, browser, server):
     firefox = browser == "firefox"
     unpacked = build_extension(temp / "extension", firefox=firefox)
+    endpoint = f"http://127.0.0.1:{server.server_port}{server.prefix}"
+    with (unpacked / "smoke.js").open("a", encoding="utf-8") as script:
+        script.write(f"\nlocation.replace({json.dumps(endpoint)} + encodeURIComponent(document.title));\n")
     if firefox:
         xpi = temp / "smoke.xpi"
         with zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -155,7 +182,6 @@ def run(temp, browser):
     # public sites or remote HTTP endpoints are required for this test.
     env = dict(os.environ, TMPDIR=str(temp), MOZ_CRASHREPORTER_DISABLE="1")
     if not firefox:
-        subprocess.run(["microsoft-edge", "--version"], check=True)
         subprocess.run(["msedgedriver", "--version"], check=True)
     command = (["geckodriver", "--host", host, "--port", str(port)] if firefox
                else ["msedgedriver", f"--port={port}"])
@@ -191,7 +217,7 @@ def run(temp, browser):
             "browserName": "MicrosoftEdge",
             "ms:edgeOptions": {
                 "excludeSwitches": ["disable-extensions"],
-                "args": ["--no-first-run", "--disable-background-networking",
+                "args": ["--headless=new", "--no-first-run", "--disable-background-networking",
                          "--proxy-server=http://127.0.0.1:9", "--disable-sync",
                          f"--load-extension={unpacked}"],
             },
@@ -206,15 +232,12 @@ def run(temp, browser):
                 raise RuntimeError("Unexpected temporary add-on ID")
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
-            for handle in request("GET", session + "/window/handles"):
-                request("POST", session + "/window", {"handle": handle})
-                title = request("GET", session + "/title")
-                if title == PASS_TITLE:
-                    print(title, "with tab filter cleanup and no region host grants")
-                    return
-                if title.startswith(FAIL_TITLE):
-                    raise RuntimeError(title[:100])
-            time.sleep(0.2)
+            server.handle_request()
+            if server.result == PASS_TITLE:
+                print(PASS_TITLE, "with tab filter cleanup and no region host grants")
+                return
+            if server.result.startswith(FAIL_TITLE):
+                raise RuntimeError(server.result[:100])
         raise RuntimeError("The extension did not report the DNR result")
     finally:
         try:
@@ -230,9 +253,9 @@ def run(temp, browser):
 
 
 if __name__ == "__main__":
-    if (sys.platform != "linux" or os.getenv("CI") != "true" or
+    if (sys.platform not in ("linux", "win32") or os.getenv("CI") != "true" or
             os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"):
-        sys.exit("This smoke test requires a disposable GitHub-hosted Linux runner.")
+        sys.exit("This smoke test requires a disposable GitHub-hosted runner.")
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as folder:
         if len(sys.argv) != 2 or sys.argv[1] not in ("firefox", "edge"):
             sys.exit("Specify firefox or edge")

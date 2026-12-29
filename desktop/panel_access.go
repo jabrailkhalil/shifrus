@@ -42,7 +42,7 @@ func newPanelAccess(headless bool) (*panelAccess, error) {
 
 // Only the fragment contains the invitation. It never goes to the HTTP
 // server in a URL. Issuing another one invalidates a failed launch.
-func (a *panelAccess) invite(base string, delayedNativeView bool) (string, error) {
+func (a *panelAccess) invite(base string) (string, error) {
 	code, err := generateSecretHex(32)
 	if err != nil {
 		return "", err
@@ -51,18 +51,13 @@ func (a *panelAccess) invite(base string, delayedNativeView bool) (string, error
 	defer a.mu.Unlock()
 	a.invitation = code
 	a.until = time.Now().Add(60 * time.Second)
-	if delayedNativeView {
-		// The Mac menu item can be idle for hours before the first WebKit
-		// request. This invitation stays inside the native process until then.
-		a.until = time.Time{}
-	}
 	return base + "=" + code, nil
 }
 
 func (a *panelAccess) claim(code string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !tokenMatches(code, a.invitation) || (!a.until.IsZero() && !time.Now().Before(a.until)) {
+	if !tokenMatches(code, a.invitation) || !time.Now().Before(a.until) {
 		return false
 	}
 	a.invitation = ""
