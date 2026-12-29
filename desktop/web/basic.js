@@ -115,24 +115,29 @@ async function inspectLocalProtection(d){
 }
 function basicRows(d){
   const rows=document.createDocumentFragment();
+  const list=el("basicList");
+  const previous=Array.from(list.children);
+  const focused=previous.findIndex(row=>row.contains(document.activeElement));
   function add(name,status,detail,on){
-    const row=document.createElement("div");
+    const row=document.createElement("details");
+    row.open=!!previous[rows.children.length]?.open;
     row.className="basicRow"+(on?" isOn":"");
     const line=pcText("div","");
     line.append(pcText("strong",name),pcText("span",status));
-    row.title=detail;
-    row.append(line,pcText("p",detail));
+    const summary=pcText("summary","");
+    summary.append(line);
+    row.append(summary,pcText("p",detail));
     rows.append(row);
   }
   const enabled=limited(d.filter);
   const filterStatus=d.filter==="unavailable"?optionStatus.unavailable:
     d.alwaysOn&&enabled?word("Independent","Отдельно"):
     enabled?word("On","Включён"):word("Off","Выключен");
-  const count=enabled&&d.domains&&d.filter==="reversible"?" · "+d.domains:"";
+  const count=d.domains&&d.filter!=="unavailable"?" · "+d.domains:"";
   add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.filter==="empty"?
     word("Select categories in Settings.","Категории можно выбрать в настройках."):
     d.filter==="unavailable"?osWord("Could not check the Windows filter.","Не удаётся проверить фильтр Windows."):
-    word("System-wide tracker domains","Домены для блокировки во всей системе")+" · "+d.domains,enabled);
+    word("System-wide filter. A browser using its own DNS may skip these rules.","Системный фильтр. Браузер со своим DNS может пропустить эти правила."),enabled);
   for(const item of d.items){
     const status=available(item.status)?word("Standard","Стандартно"):
       item.status==="reversible"?word("Limited","Ограничено"):
@@ -147,7 +152,8 @@ function basicRows(d){
       value==="blocked"?word("Unavailable","Недоступно"):value==="off"?word("Off","Выключено"):word("Waiting","Ждём ответ");
     add(name,text,controlsToFollow[id][1],want&&value==="on");
   }
-  el("basicList").replaceChildren(rows);
+  list.replaceChildren(rows);
+  if(focused>=0)list.children[focused]?.querySelector("summary")?.focus({preventScroll:true});
   el("basicNote").textContent=d.error?basicError(d.error):auditText?auditText:d.enabled?
     word("Turning off restores prior settings and leaves your windows open.","Вернём прежние настройки. Окна останутся открытыми."):
     word("Sites can still see your IP.","Сайты по-прежнему видят ваш IP.");

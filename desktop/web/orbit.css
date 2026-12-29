@@ -179,7 +179,19 @@ body.onStart::before{
 .basicRow strong{font-weight:550}
 .basicRow span{text-align:end;font-size:12px;color:#cacad1}
 .basicRow.isOn span{color:#95e4bf}
-.basicRow p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.basicRow summary{list-style:none;cursor:pointer}
+.basicRow summary::-webkit-details-marker{display:none}
+.basicRow summary div{align-items:center}
+.basicRow summary div::after{content:"";width:5px;height:5px;border-right:1.5px solid #92929c;border-bottom:1.5px solid #92929c;transform:rotate(-45deg);margin-right:3px;flex:none}
+.basicRow[open] summary div::after{transform:rotate(45deg)}
+.basicRow summary span{margin-inline-start:auto}
+.basicRow summary:hover strong,.basicRow[open] strong{color:#95e4bf}
+.basicRow p{margin:5px 16px 1px 0;color:#c3c4cb;font-size:12px;line-height:1.44}
+.basicRow summary:focus-visible{outline:2px solid #e6e6e8;border-radius:4px;outline-offset:1px}
+html[data-platform=darwin] #shieldDomains{max-height:clamp(110px,39vh,255px)}
+@media (min-height:480px){
+  html[data-platform=darwin] #protectionDetails #basicList .basicRow{padding-block:8px}
+}
 #basicNote{margin:2px 1px}
 #basicNote.warning{color:#ffcca2}
 #applyBasic{flex:none;height:38px}

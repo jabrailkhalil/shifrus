@@ -79,6 +79,9 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	if smokeUI {
 		return cancel
 	}
+	if app.startInTray {
+		basic.run(context.Background(), basicRequest{Action: "status"})
+	}
 	stopBrowser := beginFirefoxSession()
 	app.quitProtection = func(ctx context.Context) bool {
 		if !gate.finish(ctx, basic, confirmExitFailure) {

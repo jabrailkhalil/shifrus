@@ -2,23 +2,9 @@
 
 package routes
 
-import (
-	"net"
-	"strings"
-)
+import "net"
 
 func discover() (signals, profile) {
-	s := environment()
-	interfaces, _ := net.Interfaces()
-	for _, it := range interfaces {
-		if it.Flags&net.FlagUp == 0 {
-			continue
-		}
-		for _, name := range []string{"utun", "tun", "ppp", "wg", "tailscale", "vpn"} {
-			if strings.HasPrefix(strings.ToLower(it.Name), name) {
-				s.tunnel = true
-			}
-		}
-	}
-	return s, profile{}
+	interfaces, err := net.Interfaces()
+	return localSignals(environment(), interfaces, err != nil, systemProxyFlags()), profile{}
 }

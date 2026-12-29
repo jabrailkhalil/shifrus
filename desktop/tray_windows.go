@@ -68,11 +68,24 @@ var (
 )
 
 type trayWindow struct {
-	icon             trayIcon
-	created, shell   uintptr
-	nextCheck        time.Time
-	show, exit       func()
-	inMenu, stopping bool
+	icon            trayIcon
+	created, shell  uintptr
+	language, popup uintptr
+	status          int
+	tipPending      bool
+	nextCheck       time.Time
+	show, exit      func()
+	stopping        bool
+}
+
+func init() {
+	// The shield can change on an HTTP worker. Only post a wake-up here:
+	// the tray thread reads the latest value even if events arrive out of order.
+	shieldStatusChanged = func(int) {
+		if t := activeTray.Load(); t != nil {
+			trayPost.Call(t.icon.hwnd, trayRefresh, 0, 0)
+		}
+	}
 }
 
 func trayAvailable() bool { return trayReady.Load() }
@@ -91,6 +104,57 @@ func trayExitText(language uintptr) string {
 		return "Выйти"
 	}
 	return "Exit"
+}
+
+func trayShieldText(language uintptr, status int) string {
+	if language&0x3ff == 0x19 {
+		switch status {
+		case 1:
+			return "Локальный щит выключен"
+		case 2:
+			return "Локальный щит включён"
+		case 3:
+			return "Локальный щит требует внимания"
+		case 4:
+			return "Локальный щит выключен · Фильтр трекеров включён"
+		default:
+			return "Состояние локального щита неизвестно"
+		}
+	}
+	switch status {
+	case 1:
+		return "Local shield off"
+	case 2:
+		return "Local shield on"
+	case 3:
+		return "Local shield needs attention"
+	case 4:
+		return "Local shield off · Tracker filter on"
+	default:
+		return "Local shield status unknown"
+	}
+}
+
+const (
+	trayQuitItem   = 1
+	trayStatusItem = 2
+	trayDisabled   = 0x0003 // MF_GRAYED | MF_DISABLED
+	trayTip        = 0x0004 // NIF_TIP
+)
+
+func (t *trayWindow) setStatus(status int) {
+	if t.status == status && t.icon.tip[0] != 0 {
+		return
+	}
+	t.status = status
+	text := trayShieldText(t.language, status)
+	clear(t.icon.tip[:])
+	copy(t.icon.tip[:], syscall.StringToUTF16("Shifrus · "+text))
+	t.tipPending = true
+	if t.popup != 0 {
+		label := syscall.StringToUTF16Ptr(text)
+		user32.NewProc("ModifyMenuW").Call(t.popup, trayStatusItem, trayDisabled, trayStatusItem, uintptr(unsafe.Pointer(label)))
+	}
 }
 
 func confirmExitFailure(reason string) bool {
@@ -112,23 +176,32 @@ func confirmExitFailure(reason string) bool {
 	return answer == 6
 }
 
+func appendTrayMenu(menu, language uintptr, state int) bool {
+	appendItem := user32.NewProc("AppendMenuW")
+	status := syscall.StringToUTF16Ptr(trayShieldText(language, state))
+	if ok, _, _ := appendItem.Call(menu, trayDisabled, trayStatusItem, uintptr(unsafe.Pointer(status))); ok != 0 {
+		appendItem.Call(menu, 0x0800, 0, 0) // MF_SEPARATOR
+	}
+	text := syscall.StringToUTF16Ptr(trayExitText(language))
+	ok, _, _ := appendItem.Call(menu, 0, trayQuitItem, uintptr(unsafe.Pointer(text)))
+	return ok != 0
+}
+
 func (t *trayWindow) menu() {
-	if t.inMenu {
+	if t.popup != 0 {
 		return
 	}
 	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
 		return
 	}
-	t.inMenu = true
-	defer func() { t.inMenu = false }()
 	defer user32.NewProc("DestroyMenu").Call(menu)
-	lang, _, _ := trayKernel.NewProc("GetUserDefaultUILanguage").Call()
-	text := syscall.StringToUTF16Ptr(trayExitText(lang))
-	const quitItem = 1
-	if ok, _, _ := user32.NewProc("AppendMenuW").Call(menu, 0, quitItem, uintptr(unsafe.Pointer(text))); ok == 0 {
+	t.setStatus(currentShieldStatus())
+	if !appendTrayMenu(menu, t.language, t.status) {
 		return
 	}
+	t.popup = menu
+	defer func() { t.popup = 0 }()
 	var cursor struct{ x, y int32 }
 	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&cursor)))
 	setForegroundWindow.Call(t.icon.hwnd)
@@ -136,7 +209,7 @@ func (t *trayWindow) menu() {
 	// no command. Foreground ownership lets an outside click dismiss it.
 	selected, _, _ := user32.NewProc("TrackPopupMenuEx").Call(menu, 0x182, uintptr(cursor.x), uintptr(cursor.y), t.icon.hwnd, 0)
 	trayPost.Call(t.icon.hwnd, 0, 0, 0)
-	if selected == quitItem {
+	if selected == trayQuitItem {
 		t.exit()
 	}
 }
@@ -150,16 +223,25 @@ func (t *trayWindow) publish(shell uintptr, notify func(uintptr, *trayIcon) bool
 	if shell == t.shell {
 		probe := t.icon
 		probe.flags = 0 // don't redraw the icon on periodic checks
+		if t.tipPending {
+			probe.flags = trayTip
+		}
 		if notify(trayModify, &probe) {
+			t.tipPending = false
 			return true
 		}
 	}
-	return notify(trayAdd, &t.icon) || notify(trayModify, &t.icon)
+	ok := notify(trayAdd, &t.icon) || notify(trayModify, &t.icon)
+	if ok {
+		t.tipPending = false
+	}
+	return ok
 }
 
 func (t *trayWindow) refresh(force bool) {
 	shell := trayDesktop()
-	if !force && shell == t.shell && (shell == 0 || time.Now().Before(t.nextCheck)) {
+	t.setStatus(currentShieldStatus())
+	if !force && shell == t.shell && (shell == 0 || !t.tipPending && time.Now().Before(t.nextCheck)) {
 		return
 	}
 	ok := t.publish(shell, trayNotify)
@@ -179,7 +261,7 @@ func trayWndProc(hwnd, msg, w, l uintptr) uintptr {
 		switch {
 		case msg == trayQuit:
 			t.stopping = true
-			if t.inMenu {
+			if t.popup != 0 {
 				user32.NewProc("EndMenu").Call()
 			}
 			return 0
@@ -250,7 +332,7 @@ func (t *trayWindow) run(started chan<- uintptr, done chan<- struct{}) {
 	}
 	t.icon = trayIcon{hwnd: hwnd, id: 1, flags: 7, message: trayClick, icon: icon}
 	t.icon.size = uint32(unsafe.Sizeof(t.icon))
-	copy(t.icon.tip[:], syscall.StringToUTF16("Shifrus"))
+	t.language, _, _ = trayKernel.NewProc("GetUserDefaultUILanguage").Call()
 	activeTray.Store(t)
 	defer func() {
 		activeTray.Store(nil)

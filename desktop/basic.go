@@ -145,8 +145,8 @@ func (s *protectionState) inspectFilter() {
 	v.Domains = len(s.selected)
 }
 
-func (b *basicProtection) inspect() protectionState {
-	var s protectionState
+func (b *basicProtection) inspect() (s protectionState) {
+	defer func() { publishLocalShield(s.view) }()
 	h, err := b.controls.load()
 	s.view.Excluded = h.Excluded
 	if err != nil {

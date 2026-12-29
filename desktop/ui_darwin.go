@@ -42,6 +42,37 @@ static void stopMainRunLoop(void) {
 @end
 
 static AppWindowDelegate *owner;
+static _Atomic int lastMenuMode = 0;
+
+static NSString *menuModeText(void) {
+    BOOL ru = prefersRussian();
+    switch (atomic_load(&lastMenuMode)) {
+        case 1:return ru?@"Щит выключен":@"Shield off";
+        case 2:return ru?@"Щит включён":@"Shield on";
+        case 3:return ru?@"Проверьте защиту":@"Check protection";
+        case 4:return ru?@"Щит выключен · Фильтр работает":@"Shield off · Filter active";
+        default:return ru?@"Статус щита не проверен":@"Shield not checked";
+    }
+}
+
+static void refreshStatusItem(void) {
+    NSStatusBarButton *button=owner.status.button;
+    if (!button) return;
+    NSString *symbol=@"shield";
+    switch (atomic_load(&lastMenuMode)) {
+        case 2:symbol=@"checkmark.shield.fill";break;
+        case 3:symbol=@"exclamationmark.shield";break;
+        case 4:symbol=@"shield.lefthalf.filled";break;
+    }
+    button.image=[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:menuModeText()];
+    button.title=button.image?@"":@"S";
+    button.toolTip=[NSString stringWithFormat:@"Shifrus · %@\n%@",menuModeText(),prefersRussian()?@"Правая кнопка открывает меню":@"Right-click for menu"];
+}
+
+static void setShieldMode(int mode) {
+    atomic_store(&lastMenuMode,mode);
+    if (atomic_load(&gTrayReady)) dispatch_async(dispatch_get_main_queue(), ^{ refreshStatusItem(); });
+}
 
 @implementation AppWindowDelegate
 
@@ -92,6 +123,8 @@ static AppWindowDelegate *owner;
     NSEvent *event = NSApp.currentEvent;
     if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl)) {
         NSMenu *menu = [[NSMenu alloc] init];
+        [menu addItemWithTitle:menuModeText() action:nil keyEquivalent:@""];
+        [menu addItem:[NSMenuItem separatorItem]];
         NSMenuItem *show = [menu addItemWithTitle:prefersRussian()?@"Открыть Shifrus":@"Show Shifrus"
                                       action:@selector(showPanel:) keyEquivalent:@""];
         show.target = self;
@@ -111,16 +144,11 @@ static AppWindowDelegate *owner;
     self.status = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSStatusBarButton *button = self.status.button;
     if (button) {
-        if (@available(macOS 11.0, *)) {
-            button.image = [NSImage imageWithSystemSymbolName:@"shield.lefthalf.filled"
-                                      accessibilityDescription:@"Shifrus"];
-        }
-        if (!button.image) button.title = @"S";
-        button.toolTip = prefersRussian()?@"Shifrus · Правая кнопка открывает меню":@"Shifrus · Right-click for menu";
         button.target = self;
         button.action = @selector(statusClick:);
         [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
         atomic_store(&gTrayReady, true);
+        refreshStatusItem();
     }
     [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(showPanel:)
                                             name:activationName object:nil];
@@ -176,14 +204,14 @@ static AppWindowDelegate *owner;
         @"visible('shieldDetails') && !el('shieldBody').hidden && el('shieldGroups').children.length>=3",
         @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
         @"visible('linkInstalled') && visible('prepareExtension') && !visible('extensionDir') && !el('linkInstalled').disabled",
-        @"visible('basicList') && el('basicList').children.length>=5 && !el('basicList').textContent.includes('Windows')"
+        @"visible('basicList') && !!el('basicList').querySelector('details[open]') && el('basicList').children.length>=5 && !el('basicList').textContent.includes('Windows')"
     ];
     NSArray *actions = @[
         @"el('pcButton').click()",
         @"el('choiceFilter').click()",
         @"el('shieldDetails').click(); el('shieldSearch').value='analytics'; el('shieldSearch').dispatchEvent(new Event('input'))",
         @"openFirefoxSetup()",
-        @"changeView('details')"
+        @"changeView('details'); el('basicList').querySelector('summary').click()"
     ];
     NSArray *files = @[@"shifrus-smoke.png", @"shifrus-settings.png", @"shifrus-filter.png",
                         @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png"];
@@ -362,6 +390,7 @@ import (
 )
 
 func init() {
+	shieldStatusChanged = func(mode int) { C.setShieldMode(C.int(mode)) }
 	// Cocoa must be entered on the process's original main thread.
 	runtime.LockOSThread()
 }
