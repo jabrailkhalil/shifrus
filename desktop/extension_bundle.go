@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"net/http"
@@ -26,8 +27,33 @@ func bundlePath(name, format string) string {
 	}
 	return "src/" + name
 }
+
+// A single ZIP gives the Firefox file picker one unambiguous choice. Build
+// it only on request, from the embedded Firefox payload, never a user folder.
+func firefoxPickerZip(names []string) ([]byte, error) {
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, name := range names {
+		data, err := tabExtension.ReadFile(bundlePath(name, "firefox"))
+		if err != nil {
+			return nil, err
+		}
+		entry, err := w.Create(name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := entry.Write(data); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func prepareFor(root, format string) (string, error) {
-	if format != "" && format != "chromium" && format != "firefox" {
+	if format != "" && format != "chromium" && format != "firefox" && format != "firefox-zip" {
 		return "", os.ErrInvalid
 	}
 	exportLock.Lock()
@@ -39,9 +65,22 @@ func prepareFor(root, format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	folder := "extension-1.4.6"
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	read := func(name string) ([]byte, error) { return tabExtension.ReadFile(bundlePath(name, format)) }
+	folder := "extension-1.4.7"
 	if format == "firefox" {
-		folder = "extension-firefox-1.4.6"
+		folder = "extension-firefox-1.4.7"
+	} else if format == "firefox-zip" {
+		folder = "Firefox-1.4.7"
+		payload, err := firefoxPickerZip(names)
+		if err != nil {
+			return "", err
+		}
+		names = []string{"Shifrus.zip"}
+		read = func(string) ([]byte, error) { return payload, nil }
 	}
 	dst := filepath.Join(root, folder)
 	if info, e := os.Lstat(dst); e == nil {
@@ -49,12 +88,12 @@ func prepareFor(root, format string) (string, error) {
 			return "", os.ErrExist
 		}
 		onDisk, err := os.ReadDir(dst)
-		if err != nil || len(onDisk) != len(entries) {
+		if err != nil || len(onDisk) != len(names) {
 			return "", os.ErrExist
 		}
-		for _, entry := range entries {
-			file := filepath.Join(dst, entry.Name())
-			original, err := tabExtension.ReadFile(bundlePath(entry.Name(), format))
+		for _, name := range names {
+			file := filepath.Join(dst, name)
+			original, err := read(name)
 			if err != nil {
 				return "", err
 			}
@@ -76,12 +115,12 @@ func prepareFor(root, format string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(stage)
-	for _, entry := range entries {
-		data, err := tabExtension.ReadFile(bundlePath(entry.Name(), format))
+	for _, name := range names {
+		data, err := read(name)
 		if err != nil {
 			return "", err
 		}
-		if err = os.WriteFile(filepath.Join(stage, entry.Name()), data, 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(stage, name), data, 0600); err != nil {
 			return "", err
 		}
 	}

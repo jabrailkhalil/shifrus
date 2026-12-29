@@ -3,7 +3,7 @@ param([Parameter(Mandatory=$true)][string]$Destination)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$dest=[IO.Directory]::CreateDirectory($Destination).FullName
+$dest=[IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)).FullName
 $files=@('aliases.dat','claude-filter.js','clean-link.js','clock.js','domains.js','firefox-bridge.js','icon.png',
   'LICENSE-AdGuard.txt','LICENSE-Link-Wash.txt','LICENSE-Time-Travel.txt','link-rules.js','manifest.json',
   'NOTICE-AdAway.txt','popup.css','popup.html','popup.js','privacy.js','region.js','site-index.js','worker.js')

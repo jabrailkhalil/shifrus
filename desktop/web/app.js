@@ -90,7 +90,7 @@ function setupFor(b) {
     el("setupTitle").textContent=word("Firefox extension","Расширение для Firefox");
     if(!isLiveSetup())el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
     if(!isLiveSetup())el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
-    el("step3").textContent=isLiveSetup()?word("Your sign-ins stay in this profile.","Входы на сайтах сохранятся."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
+    el("step3").textContent=isLiveSetup()?word("Select Shifrus.zip. Leave it zipped.","Выберите Shifrus.zip без распаковки."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
     return;
   }
   el("step1").textContent=word("Prepare the extension and copy the folder path.","Подготовьте расширение и скопируйте путь.");
@@ -190,8 +190,12 @@ prepare.addEventListener("click", async () => {
         const opened=await openSetup("firefox");
         prepare.disabled=false;
         if(!isLiveSetup())return;
-        prepare.textContent=opened?word("Path copied","Путь скопирован"):word("Copied · Open Firefox manually","Скопировано · Откройте Firefox");
-        setTimeout(()=>{if(isLiveSetup())prepare.textContent=word("Open Firefox and copy path","Открыть Firefox и скопировать путь")},3000);
+        if(!opened){
+          err.replaceChildren(word("Open this address in Firefox, then copy the folder again. ","Откройте в Firefox этот адрес, затем снова скопируйте путь к папке. "),debugPath);
+          err.hidden=false;
+        }
+        prepare.textContent=word("Folder path copied","Путь к папке скопирован");
+        setTimeout(()=>{if(isLiveSetup()&&pathField.value)prepare.textContent=firefoxPickerLabel},3000);
         return;
       }
       prepare.textContent = word("Path copied","Путь скопирован");
@@ -206,16 +210,18 @@ prepare.addEventListener("click", async () => {
   prepare.disabled = true;
   try {
     const format=prepare.dataset.format;
-    const response = await fetch("/api/extension?format="+format, {method:"POST", headers:apiHeaders()});
+    const exportFormat=isLiveSetup()?"firefox-zip":format;
+    const response = await fetch("/api/extension?format="+exportFormat, {method:"POST", headers:apiHeaders()});
     const result = await readJSONSafe(response);
     if (!response.ok || !result.directory) throw Error();
     if(format!==prepare.dataset.format||state.view!=="setup")return;
     if(isLiveSetup()&&(!linkState.registered||linkState.stale)&&!await changeLink("register"))return;
     if(format!==prepare.dataset.format||state.view!=="setup"||(isLiveSetup()&&linkState.connected))return;
-    pathField.value = result.directory+(isLiveSetup()?"\\manifest.json":"");
+    pathField.value = result.directory;
+    pathField.title = result.directory;
     pathField.hidden = false;
-    pathField.setAttribute("aria-label",word("Extension path","Путь к расширению"));
-    prepare.textContent = isLiveSetup()?word("Open Firefox and copy path","Открыть Firefox и скопировать путь"):word("Copy folder path","Скопировать путь");
+    pathField.setAttribute("aria-label",word("Extension folder","Папка расширения"));
+    prepare.textContent = isLiveSetup()?firefoxPickerLabel:word("Copy folder path","Скопировать путь");
     renderLinkSetup();
   } catch {
     const folder=prepare.dataset.format==="firefox"?"extension-firefox":"extension";

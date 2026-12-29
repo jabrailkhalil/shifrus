@@ -1,13 +1,73 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestFirefoxFolderHasOneReadyToLoadZip(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Тест профиля")
+	folder, err := prepareFor(root, "firefox-zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := os.ReadDir(folder)
+	if err != nil || len(list) != 1 || list[0].Name() != "Shifrus.zip" {
+		t.Fatalf("picker contents %v %v", list, err)
+	}
+	filename := filepath.Join(folder, "Shifrus.zip")
+	r, err := zip.OpenReader(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := tabExtension.ReadDir("src")
+	if len(entries) != len(r.File) {
+		t.Fatal("missing ZIP members")
+	}
+	for i, part := range r.File {
+		if part.Name != entries[i].Name() {
+			t.Fatal("unexpected file or subdirectory", part.Name)
+		}
+		data, err := fs.ReadFile(r, part.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected, err := tabExtension.ReadFile(bundlePath(part.Name, "firefox"))
+		if err != nil || !bytes.Equal(expected, data) {
+			t.Fatal("wrong Firefox payload", part.Name)
+		}
+	}
+	if err = r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if again, e := prepareFor(root, "firefox-zip"); e != nil || again != folder {
+		t.Fatalf("repeat %v", e)
+	}
+	for _, name := range []string{"another.zip", "Shifrus.zip"} {
+		item := filepath.Join(folder, name)
+		if err = os.WriteFile(item, []byte("edited"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, e := prepareFor(root, "firefox-zip"); e == nil {
+			t.Fatal("unexpected picker contents accepted")
+		}
+		if data, err := os.ReadFile(item); err != nil || string(data) != "edited" {
+			t.Fatal("overwritten file", name)
+		}
+		if name == "another.zip" {
+			if err = os.Remove(item); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
 
 func TestExtensionExport(t *testing.T) {
 	root := t.TempDir()

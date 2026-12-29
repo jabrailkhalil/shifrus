@@ -434,7 +434,13 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
 #tabSetup ol,#tabSetup #bridgeNote{user-select:text}
 #bridgeNote{padding:8px 10px;background:#151519;border-radius:10px;color:#d2d3dc;border:1px solid #ffffff14;font-size:12px}
 #bridgeNote.linked{color:#8ee4bf}
-#tabSetup #extensionDir{font:12px/1.2 "Segoe UI",sans-serif;min-height:30px}
+#tabSetup #extensionDir{font:12px/1.2 "Segoe UI",sans-serif;min-height:30px;text-overflow:ellipsis}
+#tabSetup #extensionDir:focus{ text-overflow:clip }
+@media (max-height:430px){
+ #tabSetup:has(#bridgeNote:not([hidden])) ol{font-size:12.5px;line-height:1.28;margin:0;padding-inline-start:20px}
+ #tabSetup:has(#bridgeNote:not([hidden])) li{margin-block:0 3px}
+ #tabSetup #disconnectFirefox{margin-block:0;min-height:28px;padding-block:4px}
+}
 #tabSetup #prepareExtension{min-height:37px;height:auto;padding:9px;font-size:14px}
 @media (max-height:450px),(max-width:345px){
  #workspaceMode{margin-bottom:5px}

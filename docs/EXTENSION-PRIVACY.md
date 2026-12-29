@@ -1,6 +1,6 @@
 # Shifrus browser extension privacy policy
 
-Version 1.4.6 · Mozilla Firefox and Chromium browsers
+Version 1.4.7 · Mozilla Firefox and Chromium browsers
 
 Shifrus helps you control tracking on the tab you choose. It does not have a Shifrus account, a developer analytics service or an advertising SDK. We do not sell data, use it for advertising or send browsing history to the developers.
 

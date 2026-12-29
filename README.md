@@ -1,143 +1,162 @@
 <p align="center">
-  <img src="desktop/web/favicon.png" width="56" alt="">
+  <a href="README.md">English</a> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a>
 </p>
 
+<p align="center">
+  <img src="desktop/web/favicon.png" width="64" alt="">
+</p>
 <h1 align="center">Shifrus</h1>
-<p align="center">Приватность Windows и защита от отслеживания в вашем Firefox</p>
+<p align="center">A privacy switch for Windows and the browser you already use.</p>
+
 <p align="center">
-  <a href="docs/START.ru.md">Начало работы</a> ·
-  <a href="#как-выбрать-часовой-пояс">Часовые пояса</a> ·
-  <a href="docs/PRIVACY.md">Приватность</a> ·
-  <a href="docs/TESTING.md">Проверки</a> ·
-  <a href="#сборка">Сборка</a>
+  <strong><a href="https://github.com/jabrailkhalil/shifrus/releases/latest">Download for Windows x64</a></strong> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#connect-firefox">Firefox</a> &nbsp;·&nbsp;
+  <a href="#chrome-and-edge">Chrome &amp; Edge</a> &nbsp;·&nbsp;
+  <a href="#build-and-test">Build</a>
 </p>
 
 <p align="center">
-  <img src="docs/protection.png" alt="Нажмите на контур щита" width="32%">
-  <img src="docs/trace.png" alt="Включение защиты по контуру щита" width="32%">
-  <img src="docs/working.png" alt="Firefox подтвердил включение" width="32%">
+  <img src="docs/protection.png" alt="Start screen with the shield button" width="32%">
+  <img src="docs/trace.png" alt="Progress follows the shield outline" width="32%">
+  <img src="docs/working.png" alt="Protection on with Firefox connected" width="32%">
 </p>
 
-Щит включает фильтр трекеров, четыре настройки Windows и защиту в подключённом Firefox. Вкладки и данные входа остаются на месте. Повторное нажатие возвращает прежние настройки.
+Shifrus blocks requests to known tracker domains and limits four Windows personalization settings. Connect Firefox to use the same switch in your regular browser profile. Your existing tabs, saved passwords and sign-ins stay in place.
 
-<p align="center">
-  <strong><a href="https://github.com/jabrailkhalil/shifrus/releases/latest">Скачать для Windows x64</a></strong> ·
-  <a href="docs/PLAN.ru.md">План и статус</a> ·
-  <a href="docs/EXTENSION-PRIVACY.md">Extension privacy</a>
-</p>
+You can also use the **extension on its own**. Set a time zone for one tab, filter third-party trackers or copy a link without common campaign parameters. No Shifrus account is required.
 
-## Первый запуск
+## Quick start
 
-1. Распакуйте архив для Windows в постоянную папку и откройте **Shifrus.exe**. Если скачали исходники, [соберите приложение](#сборка).
-2. Нажмите щит или **Включить**. Для записи системного фильтра Windows может запросить права администратора. При отмене новые настройки не применятся.
-3. Откройте **ⓘ** рядом с заголовком. Здесь видно, что включилось. Если видите «Защита Windows» и ссылку **Подключить Firefox**, дополнение ещё не подтвердило работу. Для активного фильтра здесь же виден результат проверки локального кэша DNS.
+1. Download the **Windows ZIP** from the [latest release](https://github.com/jabrailkhalil/shifrus/releases/latest). Extract it to a folder you want to keep. Open **Shifrus.exe**.
+2. Select the shield. Windows may ask for permission to update its system-wide hosts file.
+3. Select **ⓘ** to see which controls were applied and how many domains Windows resolved as expected. **Windows protection** means that Firefox has yet to confirm its own settings.
+4. Select the shield again to restore the previous settings. You can turn individual features off in **Settings**. Select the home icon in the same corner to return.
 
-Фильтр ограничивает обращения к известным трекерам для всего ПК. Для текущей учётной записи Shifrus ограничивает рекламный ID, персонализацию советов по данным диагностики, передачу списка языков сайтам и учёт запусков приложений. В меню «Пуск» может стать меньше подсказок. Некоторые сайты могут изменить язык.
-
-В **Настройках** можно отключить любой из четырёх пунктов Windows. Если найден Firefox, появятся ещё два переключателя для cookie и фильтра на claude.ai. По умолчанию все выбраны. Когда защита активна, изменения применяются сразу.
-
-По умолчанию фильтр работает вместе со щитом. Если нужно оставить блокировку при выключенном щите, выберите **Настройки → Фильтр трекеров → Сохранять до выхода**. Категории и исключения запоминаются.
-В правом верхнем углу кнопка настроек превращается в «Домой». Внизу настроек нажмите **Проверить обновления** для запроса на GitHub. Только после отдельного нажатия «Обновить» Windows-версия сверит подпись списка файлов Shifrus и SHA-256, заменит EXE и перезапустится. Распакованное вручную расширение обновляется отдельно. Для замены всего комплекта скачайте новый ZIP.
-
-## Значок рядом с часами
-
-После первого запуска в Windows Shifrus добавляет себя в автозагрузку текущего пользователя. При следующем входе появляется только значок в трее. Отключить это можно в **Настройки → Запускать с Windows в трее**. Вручную запустить приложение так же можно командой `Shifrus.exe --tray`. Если трей недоступен, откроется обычное окно.
-
-- **Скрыть панель** можно крестиком, сворачиванием или **Alt+F4**. Щит продолжит работать. Через шесть секунд простоя освобождается WebView2, если нет незавершённых изменений. Левый щелчок по значку заново открывает панель.
-- **Выйти** в меню значка завершает работу. Shifrus убирает свой системный фильтр, возвращает изменённые им параметры Windows и снимает защиту в подключённом Firefox. При отказе Windows программа предложит повторить попытку. После штатного выхода щит остаётся выключенным до нового нажатия.
-
-
-## Браузер и cookie
-
-**Настройки → Инструменты → Браузер → Мой профиль** оставляет вас в текущем окне. Режим **Авто** учитывает открытые браузеры и системный выбор. Основной браузер можно указать вручную. Системный фильтр действует для программ, использующих Windows для разрешения имён.
-
-Нажмите **Подключить Firefox** под заголовком или в настройках. Кнопка **Открыть Firefox и скопировать путь** откроет страницу подключения. В ней нажмите **Загрузить временное дополнение**, вставьте путь и нажмите Enter. [Инструкция](docs/START.ru.md#мой-firefox-без-повторного-входа). В локальной сборке дополнение нужно [загрузить заново после перезапуска Firefox](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). При обычном переключении щита повторная установка не нужна. Если Firefox остался открытым после команды «Выйти», при следующем запуске Shifrus нажмите на значок дополнения для восстановления связи.
-
-[Настройки](docs/choices.png) · [Подключение Firefox](docs/beforePair.png) · [Активная связь](docs/working.png)
-
-**Настройки → Инструменты → Браузер → Отдельное окно** открывает дополнительные профили только по вашей команде.
-
-| Как пользоваться | Режим на вкладке «Браузер» |
+| What you want to do | Where to go |
 | --- | --- |
-| Смотреть сайты в отдельном приватном окне Firefox, Chrome или Edge | **Без cookie**. В этом окне блокируются собственные и сторонние cookie. |
-| Войти на сайт до закрытия приватных окон этого профиля | **Вход на один сеанс**. Разрешены cookie сайта. В Chrome и Edge сторонний контент также может использовать хранилище, изолированное для каждого сайта. |
-| Сохранить вход до следующего запуска | **Запомнить вход**. У этого профиля собственные файлы и история. |
+| Keep the filter running with the window closed | Close or minimize the panel. Use the tray icon to reopen it. |
+| Stop the app and restore its changes | Right-click the tray icon and choose **Exit**. Allow Windows to remove the filter if prompted. |
+| Choose which sites to allow | **Settings → Tracker filter**. Exclude a domain or a whole category. |
+| Keep filtering while the shield is off | Select **Keep until exit** in the tracker filter. Exiting still restores the original file entries. |
+| Disable automatic launch | Turn off **Start in tray with Windows** in Settings. Automatic launch starts the controller. After an explicit exit the shield remains off until you turn it on again. |
 
-Полный запрет cookie относится к отдельному окну. В обычном Firefox сохраняются cookie для входа. На claude.ai дополнительно блокируются запросы к известным сторонним трекерам. Это правило не касается Claude Desktop. В Chrome и Edge можно настроить фильтр конкретной вкладки через расширение.
+### What each component does
 
-Расширение может работать самостоятельно. Время вкладки, фильтры и очистка ссылок доступны без приложения. Для общей кнопки защиты и сверки правил сети в Firefox нужен Shifrus на Windows. [Пакеты и разрешения](docs/STORES.md).
+| Feature | Windows app | Extension only | Firefox + Windows |
+| --- | :---: | :---: | :---: |
+| Filter known domains for apps using Windows name resolution | ✓ | — | ✓ |
+| Apply and undo Windows personalization settings | ✓ | — | ✓ |
+| Filter the selected tab and clean links | — | ✓ | ✓ |
+| Choose a tab time zone without changing the computer clock | — | ✓ | ✓ |
+| Follow the desktop switch for Firefox tracking and cookie controls | — | — | ✓ |
+| Compare supported split-routing rules for the current Firefox tab | — | — | ✓ |
 
-## Как выбрать часовой пояс
+## Connect Firefox
 
-В разделе **Настройки → Инструменты → Браузер → Отдельное окно** раскройте список режимов. **Выбрать часовой пояс** позволяет указать город или UTC без сетевого запроса. **Время по IP** сначала проверяет местные правила маршрутизации. При неоднозначном маршруте Shifrus предлагает приватное окно с местным временем. Для отдельного сайта доступно сравнение маршрутов. Системные часы остаются прежними.
+Use your current profile to stay signed in. The helper connects only after you choose **Connect Firefox** in Shifrus.
 
-### Когда VPN работает только для части сайтов
+1. Choose **Open Firefox and copy folder path**. Shifrus opens Firefox’s temporary add-ons page and copies the folder path.
+2. In Firefox, select **Load Temporary Add-on**. In the file picker, paste the path into **File name** and press **Enter**.
+3. Select **Shifrus.zip** in that folder. Keep the ZIP intact. Return to the app to check the connection.
 
-Например, сайт открывается через прокси, а сервис геолокации видит обычное подключение. В этом случае автоматический выбор может дать неверный пояс. Shifrus сравнивает правила на компьютере и предлагает **Выбрать пояс**, если маршруты расходятся. При проверке домена приложение не открывает сам сайт.
+If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/latest) directly in the file picker.
 
-Для текущей вкладки Firefox выберите **По IP → Сверять маршруты в Shifrus**. С вашего разрешения дополнение передаст локальному помощнику только доменное имя сайта и случайный номер запроса. При разных маршрутах проверка не обращается к сервису через другое подключение. Если неизвестен пояс VPN, укажите город выхода вручную. При смене маршрута во время проверки старый результат отбрасывается.
-
-Время по IP относится к соединению с сервисом определения пояса. Оно может отличаться от времени на выходе VPN. В расширении проверяется часовой пояс основной страницы. Фоновые процессы сайта могут видеть исходные часы браузера. Системное время не меняется.
-
-- В Windows при активном туннеле поддерживается локальная проверка правил FlClash и доступных конфигураций Clash Verge и v2rayN. Если включён только системный прокси, выберите пояс вручную. Подробнее о [поддерживаемых правилах и форматах](docs/PRIVACY.md#маршруты).
-- Если определить маршрут не удалось, используйте **Выбрать часовой пояс**. Вариант **Только IP сервиса** определяет регион подключения к сервису геолокации и не подтверждает маршрут сайта.
-- Проверка описывает настройки для HTTPS. Итоговый адрес может зависеть от DNS, IP-правил, настроек браузера и выбранного сервера. Shifrus не меняет конфигурацию VPN.
-
-## Защита и разрешения
-
-**Инструменты → Claude Desktop** показывает число включённых правил для сторонней аналитики и открывает настройки обучения Claude. Фильтр не ограничивает чтение параметров компьютера самим клиентом. Доступ к чату и собственным серверам диагностики Claude сохраняется.
+**After a browser restart** Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). Select the ZIP again to reconnect. Permanent installation requires a [Mozilla-signed package](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/). If only Shifrus was restarted, clicking its extension icon can re-establish the connection.
 
 <p align="center">
-  <img src="docs/windows.png" alt="Раздел приватности Windows" width="32%">
-  <img src="docs/shield.png" alt="Категории трекеров и исключения" width="32%">
-  <img src="docs/restore.png" alt="Список изменений и кнопка отката" width="32%">
+  <img src="docs/choices.png" alt="Choose protection settings" width="32%">
+  <img src="docs/setup-en.png" alt="Connect Firefox from Windows" width="32%">
+  <img src="docs/browserHome.png" alt="Choose a browser or a separate profile" width="32%">
 </p>
 
-В **Настройках** открыт состав защиты. Для дополнительных действий нажмите **Инструменты**.
+## Chrome and Edge
 
-| Где искать | Возможности |
+Download the **Chrome ZIP**, extract it, then open `chrome://extensions` or `edge://extensions`. Enable **Developer mode**, choose **Load unpacked** and select the extracted folder containing `manifest.json`. Open the extension on an ordinary website. Some browser-owned pages restrict extensions.
+
+Use **Time** to apply or reset a page clock. Use **Privacy** to filter trackers in the current tab, check known tracker aliases and copy a clean URL. Reload the page to apply filtering from the start of the next load. Without the desktop app these controls still work independently.
+
+<p align="center">
+  <img src="docs/chrome-time.png" alt="Shifrus time zone picker on a sample tab" width="82%">
+</p>
+
+[Extension privacy policy](docs/EXTENSION-PRIVACY.md) · [Permissions, screenshots and review instructions](docs/STORES.md)
+
+## Time zones and split tunneling
+
+Suppose a site uses a VPN exit in Tokyo while the IP lookup service connects directly from your home network. Applying the lookup result to the site would set the wrong local time.
+
+| Mode | How it works |
 | --- | --- |
-| **Настройки → Фильтр трекеров** | 149 доменов в трёх категориях. Категории и отдельные домены можно исключать из списка. При штатном выходе собственные записи Shifrus удаляются. |
-| **Разрешения** | Разрешения Windows и последние доступные отметки об обращениях к камере, микрофону, геопозиции и захвату экрана. |
-| **Подключения** | Программы с открытыми TCP-соединениями и проверка маршрута сайта. |
-| **Приватность Windows** | Обратимые настройки персонализации и учёта запусков. |
-| **Фильтр при открытии Claude** | Автоматическое правило для claude.ai в Firefox. Оно включается вместе со щитом и отключается отдельно. |
-| **Без интернета** | Запуск совместимой переносной утилиты в AppContainer или подготовка Windows Sandbox. |
-| **Расширение → Защита** | Фильтры для текущей вкладки, пауза и копирование ссылок без рекламных меток. |
+| **Time zone** | Pick a city or UTC. The clock follows that zone’s daylight saving rules without an IP lookup. |
+| **By IP** | With your permission, a region provider sees the address used to reach it. This can differ from the address seen by the current website. |
+| **Compare routes in Shifrus** | In paired Firefox, the local helper compares supported rules for the site and time provider before and after the lookup. A mismatch or route change invalidates the automatic result. |
+| **Date and time** | Set a manual time for the current page. Use Reset to return to the browser’s clock. |
 
-**Перед удалением** отключите запуск с Windows, выберите «Выйти» в трее и подтвердите снятие фильтра, если Windows запросит разрешение. При принудительном завершении изменения могут сохраниться. Программы с собственным DNS могут обходить hosts. Сайты могут по-прежнему видеть IP и узнавать вас по аккаунту. [Что остаётся на устройстве](docs/PRIVACY.md)
+On Windows, route inspection supports locally available rules from FlClash and selected Clash Verge and v2rayN configurations. With a system proxy alone or a route Shifrus cannot verify, choose the exit city manually. Matching routing rules cannot prove identical public IPs. The app leaves your VPN settings unchanged.
 
-## Сборка
+The extension checks the main page’s time zone. Background workers and some frames may use the original browser clock. Websites still see the IP that connects to them and can recognize signed-in accounts.
 
-Нужны Go 1.25 или новее и Node.js для тестов расширения. Go-зависимости, изображение Земли и списки доменов входят в репозиторий.
+## Windows tools
+
+<p align="center">
+  <img src="docs/windows.png" alt="Windows privacy controls" width="32%">
+  <img src="docs/shield.png" alt="Filter categories and exceptions" width="32%">
+  <img src="docs/restore.png" alt="Review and restore individual changes" width="32%">
+</p>
+
+| Tool | Purpose and limits |
+| --- | --- |
+| Tracker filter | 149 exact domains across three categories. Existing selections survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
+| Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
+| Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
+| Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
+| Claude Desktop | See which third-party analytics rules are active and open account privacy settings. The desktop client can still read system information and communicate with its own servers. The Firefox rule for claude.ai covers the website only. |
+| Offline tools | Run compatible portable programs in an AppContainer or prepare a Windows Sandbox configuration. These tools are optional. |
+
+For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
+
+## Updates and removal
+
+- Click the version in Settings to check GitHub. Download and restart require a second, explicit action. Shifrus verifies a version-bound Ed25519 signature over the SHA-256 manifest and then checks the downloaded EXE. The Windows executable has no Authenticode signature.
+- To refresh a manually loaded browser extension, use the matching browser package. A Windows executable update does not replace a copy you extracted into a different folder.
+- If you move Shifrus, check **Start in tray with Windows** and reconnect the Firefox helper. Keep the executable in a stable location.
+- Before deleting the folder, disable automatic launch, disconnect Firefox and choose **Exit** from the tray. Check that the changes have been restored. Force-quitting can leave changes in place.
+
+## Build and test
+
+Use Go 1.25 or newer, Node.js 24 and PowerShell 7. The Go dependencies, local domain lists and artwork are included. Run from the repository root on Windows x64.
 
 ```powershell
 go test ./...
 go vet ./...
 node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
-go build -trimpath -ldflags "-s -w -X main.appVersion=1.4.6 -H=windowsgui" -o Shifrus.exe ./desktop
+go build -trimpath -ldflags "-s -w -X main.appVersion=1.4.7 -H=windowsgui" -o Shifrus.exe ./desktop
+./extension/tools/package.ps1 -Destination ./dist
 ```
 
-В Windows 11 x64 панель использует WebView2 и остаётся поверх обычных окон. При отсутствии среды используется браузер. Официальный загрузчик WebView2 и его лицензия входят в проект. Скрипт [build.sh](build.sh) предназначен для сборки на macOS. Наличие сборки для другой платформы не подтверждает работу всех её функций.
+The Windows x64 panel uses WebView2 when available. It releases the hidden view after six idle seconds if no edit is pending. A browser window is available as a fallback. The [macOS build script](build.sh) is separate. The published Windows package and its system integrations were tested on Windows x64. Cross-compilation alone does not verify behavior on other platforms.
 
-| Папка | Содержимое |
+| Directory | Contents |
 | --- | --- |
-| [desktop](desktop/) | Приложение, интерфейс, интеграция с ОС и ресурсы |
-| [extension](extension/) | Расширение Chromium, манифест Firefox, генераторы и тесты |
-| [internal](internal/) | Работа с браузерами, маршруты, регион и обновления |
-| [docs](docs/) | Инструкции, скриншоты, ограничения и результаты проверок |
-| [vendor](vendor/) | Исходники зависимостей Go и лицензии |
+| [desktop](desktop/) | Desktop entry point, panel, tray and system integration |
+| [extension](extension/) | Shared browser code, Firefox manifest, generators and tests |
+| [internal](internal/) | Browser discovery, network routes, region lookup and updater |
+| [docs](docs/) | User guides, privacy details, previews and verification notes |
+| [vendor](vendor/) | Go dependencies and their licenses |
 
-## Авторы и проекты
+[Report a problem](https://github.com/jabrailkhalil/shifrus/issues) · [Verification notes](docs/TESTING.md) · [Windows privacy details in Russian](docs/PRIVACY.md)
 
-[Версии, лицензии и описание изменений](docs/THIRD_PARTY.md)
+## Contributors and projects
 
-| Проект | Вклад |
+| Project | Contribution |
 | --- | --- |
-| [Shifrus](https://github.com/jabrailkhalil/shifrus) | [Джабраиль Халилов](https://github.com/jabrailkhalil) и [участники проекта](https://github.com/jabrailkhalil/shifrus/graphs/contributors) |
-| [VPN Time Sync](https://github.com/Vladislavbro/vpntime/tree/c981667c167aedf020690b432f8024413f2d8305) · [Влад Паламарчук](https://github.com/Vladislavbro) | Основа проекта, определение региона и управление профилями Chromium |
-| [Time Travel](https://github.com/cpulvermacher/time-travel) | Работа со временем в открытой вкладке |
-| [AdAway](https://github.com/AdAway/adaway.github.io) и [AdGuard](https://github.com/AdguardTeam/cname-trackers) | Списки доменов и трекеров на поддоменах |
-| [Link Wash](https://github.com/Its-sultan/Link_Wash) и [tldts](https://github.com/remusao/tldts) | Очистка ссылок и подготовка локальных данных |
-| [Mihomo](https://github.com/MetaCubeX/mihomo), [Go YAML](https://github.com/yaml/go-yaml) и [klauspost/compress](https://github.com/klauspost/compress) | Формат правил, разбор YAML и чтение сжатых списков |
-| [txn2/txeh](https://github.com/txn2/txeh) | Разбор существующих записей hosts |
+| [Shifrus](https://github.com/jabrailkhalil/shifrus) | [Jabrail Khalilov](https://github.com/jabrailkhalil) and [contributors](https://github.com/jabrailkhalil/shifrus/graphs/contributors) |
+| [VPN Time Sync](https://github.com/Vladislavbro/vpntime/tree/c981667c167aedf020690b432f8024413f2d8305) · [Vlad Palamarchuk](https://github.com/Vladislavbro) | Original project, region detection and Chromium profile handling |
+| [Time Travel](https://github.com/cpulvermacher/time-travel) | Clock adjustment in the current tab |
+| [AdAway](https://github.com/AdAway/adaway.github.io) and [AdGuard](https://github.com/AdguardTeam/cname-trackers) | Tracker domains and known subdomain aliases |
+| [Link Wash](https://github.com/Its-sultan/Link_Wash) and [tldts](https://github.com/remusao/tldts) | URL cleanup and local data generation |
+| [Mihomo](https://github.com/MetaCubeX/mihomo), [Go YAML](https://github.com/yaml/go-yaml) and [klauspost/compress](https://github.com/klauspost/compress) | Network rules, YAML parsing and compressed lists |
+| [txn2/txeh](https://github.com/txn2/txeh) | Parsing existing hosts entries |
+
+[Component versions, changes and license notices](docs/THIRD_PARTY.md)
