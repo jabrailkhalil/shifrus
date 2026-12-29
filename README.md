@@ -7,7 +7,7 @@
 <p align="center">A tracker filter and reversible privacy settings for macOS and Windows.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/jabrailkhalil/shifrus/actions/runs/52629162461">Desktop builds for macOS and Windows</a></strong> ·
+  <strong><a href="https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790">Desktop builds for macOS and Windows</a></strong> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-firefox">Firefox</a> ·
   <a href="docs/desktop.md">Build and test</a>
@@ -23,7 +23,7 @@ The shield applies your choice of system settings and filters known tracker doma
 
 ## Quick start
 
-The `macos` branch contains **Shifrus 1.4.8** for both platforms. Open [build 52629162461](https://github.com/jabrailkhalil/shifrus/actions/runs/52629162461) and select the artifact for your computer. GitHub may ask you to sign in. Extract the Actions download first, then open the platform ZIP inside. The [desktop guide](docs/desktop.md) includes CLI downloads, installation checks and a source build if the artifacts have expired.
+The `macos` branch contains **Shifrus 1.4.8** for both platforms. Open [build 52635453790](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790) and select the artifact for your computer. GitHub may ask you to sign in. Extract the Actions download first, then open the platform ZIP inside. The [desktop guide](docs/desktop.md) includes CLI downloads, installation checks and a source build if the artifacts have expired.
 
 | Platform | Artifact | Installation |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Finder and Dock may need a new login. Existing iCloud documents and existing `.D
 
 ## Connect Firefox
 
-The **browser extensions are unchanged** in this desktop branch. The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
+This branch bundles **test extensions 1.4.8** for Firefox and Chromium. The packages submitted for store review remain at 1.4.7. Permissions are unchanged. Reload a test copy manually to use the new rule checks. See [extension privacy](docs/EXTENSION-PRIVACY.md). The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
 
 1. Choose **Connect Firefox**. For an existing add-on, choose **Connect installed add-on** and click its icon in Firefox.
 2. Otherwise choose **Prepare temporary ZIP**, then **Open Firefox and copy folder path**. You can also use **Show ZIP in Finder** or **Show ZIP in Explorer**.
