@@ -2,21 +2,21 @@
 
 [English quick start](../README.md) · [Инструкция на русском](../README.ru.md) · [Build and test](#build-from-source) · [Проверка сборки](#проверка-сборки)
 
-This guide covers the `macos` branch at [7e814540de17f12e02058814cf00f2da20495076](https://github.com/jabrailkhalil/shifrus/commit/7e814540de17f12e02058814cf00f2da20495076). The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.8 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
+This guide covers the `macos` branch at [a3e3153158f087ad17f36f62b35d4825e1ac112e](https://github.com/jabrailkhalil/shifrus/commit/a3e3153158f087ad17f36f62b35d4825e1ac112e). The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.8 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
 
 ## Download and verify
 
-[GitHub Actions run 52635453790](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790) contains both platform packages. For a browser download, extract the outer Actions archive once. The SHA-256 values below cover the **inner ZIP files**. GitHub CLI extracts the outer archive for you. Run the command for your platform in an empty directory.
+Download the desktop ZIPs from [v1.4.8](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.4.8). The Windows release ZIP is the same file as `Shifrus-windows-x64.zip` from [Actions](https://github.com/jabrailkhalil/shifrus/actions/runs/52638001839). Check the digest before installing.
 
 | ZIP file | SHA-256 |
 | --- | --- |
-| `Shifrus-macos-universal.zip` | `afb140cfca6ecda2b4284814f7f9a8ab1e6b0d7c61748d6d901143813886d267` |
-| `Shifrus-windows-x64.zip` | `84b61a9a339284a2fcef0e2d7d6a54a9cdb50e578143a5e53b50b88b0e706154` |
+| `Shifrus-macos-universal.zip` | `96784ede40c5ef7da6d24162de2d523bbeb03b3ef4d3d4c0afed4659860ea02d` |
+| `Shifrus-1.4.8-Windows.zip` | `1b5b2b5625aa51635f10b888229a37610a96d0f7b6dbe28bee847f0c7ecc6920` |
 
 ### macOS
 
 ```bash
-gh run download 52635453790 --repo jabrailkhalil/shifrus --name Shifrus-macos-universal
+gh release download v1.4.8 --repo jabrailkhalil/shifrus --pattern Shifrus-macos-universal.zip
 shasum -a 256 Shifrus-macos-universal.zip
 ```
 
@@ -33,18 +33,18 @@ The build declares macOS 12.0 as its deployment target. The native panel uses Ap
 ### Windows x64
 
 ```powershell
-gh run download 52635453790 --repo jabrailkhalil/shifrus --name Shifrus-windows-x64
-Get-FileHash -Algorithm SHA256 .\Shifrus-windows-x64.zip
+gh release download v1.4.8 --repo jabrailkhalil/shifrus --pattern Shifrus-1.4.8-Windows.zip
+Get-FileHash -Algorithm SHA256 .\Shifrus-1.4.8-Windows.zip
 ```
 
 Check the digest. From a permanent local folder, extract into a fresh directory and start the EXE.
 
 ```powershell
-Expand-Archive -LiteralPath .\Shifrus-windows-x64.zip -DestinationPath .\Shifrus
+Expand-Archive -LiteralPath .\Shifrus-1.4.8-Windows.zip -DestinationPath .\Shifrus
 Start-Process -FilePath .\Shifrus\Shifrus.exe
 ```
 
-The native panel uses Microsoft Edge WebView2 Runtime. Normal startup can fall back to a browser. The EXE lacks an Authenticode signature. Review any system warning before proceeding. The hashes above identify this particular Actions build. A fresh source build or a different release can produce different bytes.
+The native panel uses Microsoft Edge WebView2 Runtime. Normal startup can fall back to a browser. The EXE has a temporary self-signed Authenticode signature. Windows does not trust this publisher. Do not import the certificate. Review any system warning before proceeding. The hashes above identify this particular Actions build. A fresh source build or a different release can produce different bytes.
 
 ## Permissions and changes
 
@@ -82,7 +82,7 @@ Use GitHub CLI in a new directory. If Actions artifacts expire, the commit still
 ```sh
 gh repo clone jabrailkhalil/shifrus Shifrus-src -- --branch macos
 cd Shifrus-src
-git switch --detach 7e814540de17f12e02058814cf00f2da20495076
+git switch --detach a3e3153158f087ad17f36f62b35d4825e1ac112e
 ```
 
 Run the remaining build commands from the repository root. The Go module declares 1.25.0. The workflow uses Go 1.26.x with vendored dependencies and Node.js 24 for JavaScript tests. The Mac build also needs Xcode Command Line Tools with the macOS SDK, clang, lipo and codesign.
@@ -109,7 +109,7 @@ Compress-Archive -LiteralPath .\dist\Shifrus.exe -DestinationPath .\dist\Shifrus
 Run the JavaScript checks from the same directory on either platform.
 
 ```sh
-node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs desktop/region_mode.test.mjs extension/tools/popup.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
+node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs desktop/region_mode.test.mjs desktop/safari.test.mjs extension/tools/popup.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
 ```
 
 ## Verify the native panel
@@ -125,7 +125,7 @@ out="$(mktemp -d)"
 ls -l "$out"/*.png
 ```
 
-For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves six WKWebView screenshots covering the shield, settings, filter, domain search, pairing page and expanded details.
+For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves seven WKWebView screenshots covering the shield, settings, filter, domain search, pairing page, [Safari](mac-safari.png) and expanded details.
 
 ### Windows panel
 
@@ -151,7 +151,7 @@ This checks the home screen and settings, saves two WebView2 screenshots, then c
 
 ## Verification scope
 
-All three jobs in [run 52635453790](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790) passed. The two macOS 15 jobs extracted the universal package into `/Applications` on hosted Apple silicon and Intel runners, verified both slices and the ad hoc signature, and exercised WKWebView. The Windows Server 2025 runner built the ZIP, ran JavaScript tests and exercised the built EXE with WebView2.
+All three jobs in [run 52638001839](https://github.com/jabrailkhalil/shifrus/actions/runs/52638001839) passed. The two macOS 15 jobs extracted the universal package into `/Applications` on hosted Apple silicon and Intel runners, verified both slices and the ad hoc signature, and exercised WKWebView. The Windows Server 2025 runner built the ZIP, ran JavaScript tests and exercised the built EXE with WebView2.
 
 The [browser workflow](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453822) exercised the real filtering modules in temporary extensions in Firefox 162 on Linux and Edge 159 on Windows. The harness replaces the worker entry point with a local test page. It verifies live rule readback, detection of a removed rule, cleanup of tab state and absence of IP-service grants. The Node tests separately cover worker and popup interactions with simulated browser APIs.
 
@@ -159,9 +159,9 @@ The automated tests use temporary hosts data and isolated preferences for change
 
 ## Проверка сборки
 
-Для [сборки 52635453790](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790) прошли три задания. На Mac с Apple silicon и Intel под macOS 15 архив распаковали в «Программы», проверили подпись и обе архитектуры, открыли шесть экранов WKWebView. На Windows Server 2025 проверили панель WebView2, переход в настройки и возврат после сворачивания.
+Для [сборки 52638001839](https://github.com/jabrailkhalil/shifrus/actions/runs/52638001839) прошли три задания. На Mac с Apple silicon и Intel под macOS 15 архив распаковали в «Программы», проверили подпись и обе архитектуры, открыли семь экранов WKWebView, включая Safari. На Windows Server 2025 проверили панель WebView2, переход в настройки и возврат после сворачивания.
 
-[Контрольные суммы](#download-and-verify) относятся к внутренним ZIP. Команда `gh run download` сразу выдаёт такой архив. При загрузке из браузера распакуйте внешнюю оболочку GitHub Actions один раз. Для [сборки из исходников](#build-from-source) используйте указанный коммит. Перед [проверкой панели](#verify-the-native-panel) выйдите из уже запущенной копии приложения.
+[Контрольные суммы](#download-and-verify) относятся к ZIP из выпуска 1.4.8. Для [сборки из исходников](#build-from-source) используйте указанный коммит. Перед [проверкой панели](#verify-the-native-panel) выйдите из уже запущенной копии приложения.
 
 [В Firefox и Edge](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453822) проверили выдачу и удаление правил фильтра, потерю правила, очистку данных вкладки и отсутствие доступа к сервисам региона. Тестовая страница вызывает модули фильтрации без подключения к личному профилю. Обмен сообщениями с фоновым скриптом проверен отдельно на имитации API браузеров.
 

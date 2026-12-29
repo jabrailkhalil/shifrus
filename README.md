@@ -7,7 +7,7 @@
 <p align="center">A tracker filter and reversible privacy settings for macOS and Windows.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790">Desktop builds for macOS and Windows</a></strong> ·
+  <strong><a href="https://github.com/jabrailkhalil/shifrus/releases/tag/v1.4.8">Desktop builds for macOS and Windows</a></strong> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-firefox">Firefox</a> ·
   <a href="docs/desktop.md">Build and test</a>
@@ -23,19 +23,25 @@ The shield applies your choice of system settings and filters known tracker doma
 
 ## Quick start
 
-The `macos` branch contains **Shifrus 1.4.8** for both platforms. Open [build 52635453790](https://github.com/jabrailkhalil/shifrus/actions/runs/52635453790) and select the artifact for your computer. GitHub may ask you to sign in. Extract the Actions download first, then open the platform ZIP inside. The [desktop guide](docs/desktop.md) includes CLI downloads, installation checks and a source build if the artifacts have expired.
+Choose your archive under **Assets** in [Shifrus 1.4.8](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.4.8). See the [desktop guide](docs/desktop.md) for checksums, installation and build instructions.
 
-| Platform | Artifact | Installation |
+| Platform | File | Installation |
 | --- | --- | --- |
-| Mac with Apple silicon or Intel | `Shifrus-macos-universal` | Extract `Shifrus-macos-universal.zip`. Move **Shifrus.app** to **Applications** before opening it. Keep the bundle name. |
-| Windows x64 | `Shifrus-windows-x64` | Extract `Shifrus-windows-x64.zip` into a permanent local folder and open **Shifrus.exe**. Install WebView2 Runtime for the native panel. |
+| Mac with Apple silicon or Intel | `Shifrus-macos-universal.zip` | Extract `Shifrus-macos-universal.zip`. Move **Shifrus.app** to **Applications** before opening it. Keep the bundle name. |
+| Windows x64 | `Shifrus-1.4.8-Windows.zip` | Extract `Shifrus-1.4.8-Windows.zip` into a permanent local folder and open **Shifrus.exe**. Install WebView2 Runtime for the native panel. |
 
-These are branch builds. The Mac app has an ad hoc signature and lacks Apple notarization. The Windows EXE lacks Authenticode signing. Your system may block the download. Check the source revision and build locally if needed. The [release page](https://github.com/jabrailkhalil/shifrus/releases/latest) may contain a different version.
+Install manually. The Mac app uses an ad hoc signature and lacks Apple notarization. Windows does not trust the temporary self-signed Authenticode certificate. Do not install the certificate. If the OS blocks launch, check the source and build locally.
 
 1. Open **Settings** to choose what the shield changes. See the [platform differences](#what-changes) below.
 2. Select the shield. Adding or removing entries in the system `hosts` file can prompt for administrator approval. Check **ⓘ** for individual results, especially after cancelling a prompt.
 3. In **Settings → Tracker filter → Domains and exceptions**, search for a domain, category or pasted URL. Try `analytics`. Matches are highlighted locally. Clear a checkbox and save to allow that domain. Entries managed outside Shifrus are marked **External**.
 4. Select the shield again to restore settings. **Keep until exit** leaves the filter active when the shield is off. To restore that filter too, use **Quit Shifrus** on Mac or **Exit** on Windows.
+
+## Mac permissions and Safari
+
+**Settings → Tracker filter → Keep until exit** leaves the rules in `hosts` while the shield is off. Turning the shield back on with the same rules avoids rewriting `hosts`. Editing the domain list or quitting may require approval again. Leave the option off to restore everything on each toggle. Shifrus never saves your password.
+
+Use **Settings → Tools → Safari** to [view guidance](docs/mac-safari.png) and open Safari. Shifrus does not read Safari history or change browser preferences. The system filter covers selected hostnames when Safari uses system name resolution. This release has no Safari extension.
 
 ## Menu bar and tray
 
@@ -72,7 +78,7 @@ This branch bundles **test extensions 1.4.8** for Firefox and Chromium. The pack
 
 ### Chrome and Edge
 
-Extract the Chrome extension package from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/latest). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
+Extract the Chrome extension package from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.4.8). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
 
 The extension can independently filter a tab, clean links and change the time shown to a page. **Settings → Tools → Browser → Separate window** offers a separate profile with its own cookie choices. The current Firefox profile keeps its sign-ins. The optional site rule for claude.ai applies to the website only.
 
