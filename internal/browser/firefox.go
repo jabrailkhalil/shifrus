@@ -16,7 +16,7 @@ func seedFirefox(dir string, webOnly bool) error {
 	path := filepath.Join(dir, "prefs.js")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if errors.Is(err, os.ErrExist) {
-		return nil
+		return validProfileFile(path)
 	}
 	if err != nil {
 		return err

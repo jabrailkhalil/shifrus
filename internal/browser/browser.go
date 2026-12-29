@@ -97,8 +97,14 @@ func LaunchLocal(b Browser) (*Process, error) {
 }
 
 func launchLocalIn(b Browser, base string, start func(Browser, []string, string) (*Process, error)) (*Process, error) {
+	if !validProfileID(b.ID) {
+		return nil, os.ErrInvalid
+	}
+	if err := checkDataPolicy(b); err != nil {
+		return nil, err
+	}
 	dir := filepath.Join(base, "local-profiles", b.ID)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := prepareProfile(dir, b.Firefox()); err != nil {
 		return nil, err
 	}
 	if b.Firefox() {
@@ -107,13 +113,21 @@ func launchLocalIn(b Browser, base string, start func(Browser, []string, string)
 		}
 		return start(b, []string{"-no-remote", "-profile", dir, "about:blank"}, "")
 	}
-	markFirstRunDone(dir)
+	if err := markFirstRunDone(dir); err != nil {
+		return nil, err
+	}
 	return start(b, []string{"--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--disable-fre", "about:blank"}, "")
 }
 
 func LaunchVPN(b Browser, cdpPort int, allowedOrigin, tz, locale string) (*Process, error) {
+	if !validProfileID(b.ID) {
+		return nil, os.ErrInvalid
+	}
+	if err := checkDataPolicy(b); err != nil {
+		return nil, err
+	}
 	profileDir := filepath.Join(DataDir(), "profiles", b.ID)
-	if err := os.MkdirAll(profileDir, 0o700); err != nil {
+	if err := prepareProfile(profileDir, b.Firefox()); err != nil {
 		return nil, fmt.Errorf("create profile dir: %w", err)
 	}
 	if b.Firefox() {
@@ -124,7 +138,9 @@ func LaunchVPN(b Browser, cdpPort int, allowedOrigin, tz, locale string) (*Proce
 		args := []string{"-no-remote", "-profile", profileDir, "--remote-debugging-port", fmt.Sprint(cdpPort), "about:blank"}
 		return startBrowserProcess(b, args, "")
 	}
-	markFirstRunDone(profileDir)
+	if err := markFirstRunDone(profileDir); err != nil {
+		return nil, err
+	}
 
 	args := []string{
 		fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
@@ -158,12 +174,13 @@ func panelHosts(browsers []Browser, preferred string) []Browser {
 
 func LaunchUIWindow(browsers []Browser, preferred, url string) (*exec.Cmd, error) {
 	for _, host := range panelHosts(browsers, preferred) {
-		if host.Custom || host.Firefox() || !Available(host) {
+		if host.Custom || host.Firefox() || !validProfileID(host.ID) || !Available(host) || checkDataPolicy(host) != nil {
 			continue
 		}
 		uiProfile := filepath.Join(DataDir(), "ui-profile-"+host.ID)
-		_ = os.MkdirAll(uiProfile, 0o700)
-		markFirstRunDone(uiProfile)
+		if prepareProfile(uiProfile, false) != nil || markFirstRunDone(uiProfile) != nil {
+			continue
+		}
 		args := []string{
 			fmt.Sprintf("--app=%s", url),
 			"--window-size=380,460",
@@ -185,11 +202,11 @@ func LaunchUIWindow(browsers []Browser, preferred, url string) (*exec.Cmd, error
 	// Firefox does not support Chromium's --app. Prefer a scoped panel
 	// to opening the loopback address in a user's regular browsing profile.
 	for _, host := range browsers {
-		if host.Custom || !host.Firefox() || !Available(host) {
+		if host.Custom || !host.Firefox() || !validProfileID(host.ID) || !Available(host) {
 			continue
 		}
-		dir := filepath.Join(DataDir(), "ui-profile-firefox")
-		if os.MkdirAll(dir, 0700) != nil || prepareFirefox(dir) != nil {
+		dir := filepath.Join(DataDir(), "ui-profile-"+host.ID)
+		if prepareProfile(dir, true) != nil || prepareFirefox(dir) != nil {
 			continue
 		}
 		cmd := exec.Command(host.Path, "-no-remote", "-profile", dir, "-width", "430", "-height", "590", "-new-window", url)
@@ -200,7 +217,8 @@ func LaunchUIWindow(browsers []Browser, preferred, url string) (*exec.Cmd, error
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", url)
+		// Never fall back to the ordinary browser profile on an isolation error.
+		return nil, fmt.Errorf("no isolated browser available for panel")
 	case "windows":
 		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	default:
@@ -223,13 +241,6 @@ func replaceEnv(env []string, key, value string) []string {
 	return append(out, prefix+value)
 }
 
-func markFirstRunDone(profileDir string) {
-	p := filepath.Join(profileDir, "First Run")
-	if !fileExists(p) {
-		_ = os.WriteFile(p, nil, 0o600)
-	}
-}
-
 // Check the selected file without ever searching PATH for a missing program.
 func Available(b Browser) bool {
 	if !filepath.IsAbs(b.Path) {
@@ -243,7 +254,7 @@ func Available(b Browser) bool {
 		checked, err := Manual(b.Path)
 		return err == nil && checked.ID == b.ID
 	}
-	return true
+	return platformAvailable(b)
 }
 
 func SameFile(a, b Browser) bool {

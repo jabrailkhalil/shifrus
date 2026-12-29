@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Opening HTTPS in a dedicated browser profile avoids running a native
@@ -19,7 +18,7 @@ func WebSupported(b Browser) bool {
 	}
 	switch family {
 	case "firefox", "firefox-esr", "chrome", "edge", "brave", "chromium", "vivaldi":
-		return filepath.IsLocal(b.ID) && filepath.Base(b.ID) == b.ID && !strings.ContainsAny(b.ID, "\\/:") && strings.TrimRight(b.ID, " .") == b.ID
+		return validProfileID(b.ID)
 	}
 	return false
 }
@@ -36,8 +35,11 @@ func launchWebIn(b Browser, base string, start func(Browser, []string, string) (
 	if !WebSupported(b) {
 		return nil, os.ErrInvalid
 	}
+	if err := checkDataPolicy(b); err != nil {
+		return nil, err
+	}
 	dir := filepath.Join(base, "web-profiles", "claude", b.ID)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := prepareProfile(dir, b.Firefox()); err != nil {
 		return nil, err
 	}
 	if b.Firefox() {
@@ -49,7 +51,7 @@ func launchWebIn(b Browser, base string, start func(Browser, []string, string) (
 	// Set the initial location permission only in our dedicated profile.
 	// Existing settings and per-site exceptions always belong to the user.
 	folder := filepath.Join(dir, "Default")
-	if err := os.MkdirAll(folder, 0700); err != nil {
+	if err := profileDirectory(folder); err != nil {
 		return nil, err
 	}
 	file, err := os.OpenFile(filepath.Join(folder, "Preferences"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -65,6 +67,8 @@ func launchWebIn(b Browser, base string, start func(Browser, []string, string) (
 	} else if !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	markFirstRunDone(dir)
+	if err := markFirstRunDone(dir); err != nil {
+		return nil, err
+	}
 	return start(b, []string{"--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--disable-fre", "--disable-sync", "--new-window", webAddress}, "")
 }

@@ -6,8 +6,6 @@ import "errors"
 
 const HasPicker = false
 
-func checkPrivate(string, string) error { return nil }
-
 func WindowBrowsers([]Browser, int) []string { return nil }
 func DefaultBrowser([]Browser) string        { return "" }
 

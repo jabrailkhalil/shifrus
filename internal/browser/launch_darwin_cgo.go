@@ -3,14 +3,14 @@
 package browser
 
 /*
-#cgo darwin CFLAGS: -x objective-c -fobjc-arc
+#cgo darwin CFLAGS: -x objective-c -fobjc-arc -fblocks
 #cgo darwin LDFLAGS: -framework AppKit
 
 #import <AppKit/AppKit.h>
 #import <stdlib.h>
 #import <string.h>
 
-static pid_t launchAppViaWorkspace(const char *appPathCStr, const char *tzCStr, char **argv, int argc, char **errOut) {
+static pid_t launchAppViaWorkspace(const char *appPathCStr, const char *tzCStr, char **argv, int argc, char **errOut, void **instance) {
 	@autoreleasepool {
 		NSString *appPath = [NSString stringWithUTF8String:appPathCStr];
 		if (appPath == nil || appPath.length == 0) {
@@ -23,6 +23,7 @@ static pid_t launchAppViaWorkspace(const char *appPathCStr, const char *tzCStr, 
 
 		NSWorkspaceOpenConfiguration *config = [NSWorkspaceOpenConfiguration configuration];
 		config.createsNewApplicationInstance = YES;
+        config.allowsRunningApplicationSubstitution = NO;
 		config.activates = YES;
 		config.addsToRecentItems = NO;
 
@@ -45,16 +46,22 @@ static pid_t launchAppViaWorkspace(const char *appPathCStr, const char *tzCStr, 
 		}
 
 		__block pid_t resultPID = -1;
+        __block NSRunningApplication *resultApp = nil;
 		__block NSString *resultErr = nil;
 		dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        NSSet *previous = [NSSet setWithArray:NSWorkspace.sharedWorkspace.runningApplications];
 
 		[[NSWorkspace sharedWorkspace] openApplicationAtURL:appURL
 											  configuration:config
 										  completionHandler:^(NSRunningApplication *app, NSError *error) {
 			if (error != nil) {
 				resultErr = [error localizedDescription];
+            } else if (app != nil && ([previous containsObject:app] ||
+                        ![app.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:appURL.URLByResolvingSymlinksInPath.path])) {
+                resultErr = @"LaunchServices did not start an independent instance of the selected application";
 			} else if (app != nil && app.processIdentifier > 0) {
 				resultPID = app.processIdentifier;
+                resultApp = app;
 			} else {
 				resultErr = @"LaunchServices did not return a running application PID";
 			}
@@ -77,8 +84,25 @@ static pid_t launchAppViaWorkspace(const char *appPathCStr, const char *tzCStr, 
 			return -1;
 		}
 
-		return resultPID;
+        *instance = (__bridge_retained void *)resultApp;
+        return resultPID;
 	}
+}
+
+// Keep the process identity supplied by LaunchServices. A recycled PID
+// must never let a later Stop action terminate an unrelated application.
+static int stopWorkspaceApp(void *instance, int force) {
+    @autoreleasepool {
+        NSRunningApplication *app = (__bridge NSRunningApplication *)instance;
+        if (app == nil || app.terminated) return 1;
+        return force ? [app forceTerminate] : [app terminate];
+    }
+}
+
+static void releaseWorkspaceApp(void *instance) {
+    @autoreleasepool {
+        (void)CFBridgingRelease(instance);
+    }
 }
 */
 import "C"
@@ -86,41 +110,63 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"os"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 	"unsafe"
 )
 
 func startBrowserProcess(b Browser, args []string, tz string) (*Process, error) {
 	bundle := appBundlePath(b.Path)
-	if bundle == "" {
-		return startDirectProcess(b, args, tz)
+	if bundle == "" || !verifyMacBrowser(b, applicationRoots(), readMacInfo) {
+		return nil, os.ErrInvalid
 	}
 
-	pid, err := launchViaWorkspace(bundle, tz, args)
+	var instance unsafe.Pointer
+	pid, err := launchViaWorkspace(bundle, tz, args, &instance)
 	if err != nil {
 		return nil, fmt.Errorf("start %s: %w", b.Name, err)
 	}
 
+	var mu sync.Mutex
+	var waited sync.Once
+	var waitErr error
 	return &Process{
 		waitFn: func() error {
-			return waitForPID(pid)
+			waited.Do(func() {
+				waitErr = waitForPID(pid)
+				mu.Lock()
+				C.releaseWorkspaceApp(instance)
+				instance = nil
+				mu.Unlock()
+			})
+			return waitErr
 		},
 		terminateFn: func() bool {
-			err := syscall.Kill(pid, syscall.SIGTERM)
-			return err == nil
+			mu.Lock()
+			defer mu.Unlock()
+			return instance != nil && C.stopWorkspaceApp(instance, 0) != 0
 		},
 		killFn: func() error {
-			err := syscall.Kill(pid, syscall.SIGKILL)
-			if errors.Is(err, syscall.ESRCH) {
-				return nil
+			mu.Lock()
+			defer mu.Unlock()
+			if instance != nil && C.stopWorkspaceApp(instance, 1) == 0 {
+				return errors.New("browser did not accept close request")
 			}
-			return err
+			return nil
 		},
 	}, nil
 }
 
-func launchViaWorkspace(bundlePath, tz string, args []string) (int, error) {
+func launchViaWorkspace(bundlePath, tz string, args []string, instance *unsafe.Pointer) (int, error) {
+	for _, value := range append([]string{bundlePath, tz}, args...) {
+		if !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+			return 0, os.ErrInvalid
+		}
+	}
 	cBundle := C.CString(bundlePath)
 	defer C.free(unsafe.Pointer(cBundle))
 
@@ -156,7 +202,7 @@ func launchViaWorkspace(bundlePath, tz string, args []string) (int, error) {
 	}
 
 	var cErr *C.char
-	pid := C.launchAppViaWorkspace(cBundle, cTZ, cArgv, C.int(argc), &cErr)
+	pid := C.launchAppViaWorkspace(cBundle, cTZ, cArgv, C.int(argc), &cErr, instance)
 	if cErr != nil {
 		defer C.free(unsafe.Pointer(cErr))
 	}

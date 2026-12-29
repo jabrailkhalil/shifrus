@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 var (
@@ -34,7 +33,7 @@ func launchPrivateIn(b Browser, base string, start func(Browser, []string, strin
 }
 
 func launchCookieProfile(b Browser, base string, allowSite bool, start func(Browser, []string, string) (*Process, error)) (*Process, error) {
-	if !filepath.IsLocal(b.ID) || strings.ContainsAny(b.ID, "\\/:") || strings.TrimRight(b.ID, " .") != b.ID {
+	if !validProfileID(b.ID) {
 		return nil, os.ErrInvalid
 	}
 	family := b.Family
@@ -57,10 +56,15 @@ func launchCookieProfile(b Browser, base string, allowSite bool, start func(Brow
 		bucket = "site-only"
 	}
 	dir := filepath.Join(base, "private-profiles", bucket, b.ID)
+	if b.Path != "" {
+		if err := checkPrivateInstall(b); err != nil {
+			return nil, err
+		}
+	}
 	if err := checkPrivate(family, dir); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := prepareProfile(dir, b.Firefox()); err != nil {
 		return nil, err
 	}
 	if b.Firefox() {
@@ -75,7 +79,9 @@ func launchCookieProfile(b Browser, base string, allowSite bool, start func(Brow
 	if err := prepareCookieRules(dir, false, allowSite); err != nil {
 		return nil, err
 	}
-	markFirstRunDone(dir)
+	if err := markFirstRunDone(dir); err != nil {
+		return nil, err
+	}
 	return start(b, []string{"--user-data-dir=" + dir, "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
 		"--disable-fre", "--disable-sync", "--new-window", mode, "about:blank"}, "")
 }
@@ -94,7 +100,7 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 		rules = fmt.Appendf(nil, "user_pref(\"browser.contentblocking.category\", \"custom\");\nuser_pref(\"network.cookie.cookieBehavior\", %d);\nuser_pref(\"network.cookie.cookieBehavior.pbmode\", %d);\n", behavior, behavior)
 	} else {
 		folder := filepath.Join(dir, "Default")
-		if err := os.MkdirAll(folder, 0700); err != nil {
+		if err := profileDirectory(folder); err != nil {
 			return err
 		}
 		path = filepath.Join(folder, "Preferences")
@@ -114,6 +120,9 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 	}
 	if !errors.Is(err, os.ErrExist) {
 		return err
+	}
+	if err := validProfileFile(path); err != nil {
+		return ErrPrivateUnsupported
 	}
 	// Browsers own their preferences. Never overwrite another setting or
 	// start in a more permissive mode when the profile has been edited.
@@ -138,9 +147,11 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 	}
 	var prefs struct {
 		Profile struct {
-			Controls int `json:"cookie_controls_mode"`
-			Defaults struct {
-				Cookies int `json:"cookies"`
+			Controls        int  `json:"cookie_controls_mode"`
+			BlockThirdParty bool `json:"block_third_party_cookies"`
+			Defaults        struct {
+				Cookies     int `json:"cookies"`
+				Geolocation int `json:"geolocation"`
 			} `json:"default_content_setting_values"`
 			Content struct {
 				Exceptions struct {
@@ -154,7 +165,8 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 		cookies = 1
 	}
 	if json.Unmarshal(data, &prefs) != nil || len(prefs.Profile.Content.Exceptions.Cookies) != 0 ||
-		prefs.Profile.Defaults.Cookies != cookies || prefs.Profile.Controls != 1 {
+		prefs.Profile.Defaults.Cookies != cookies || prefs.Profile.Controls != 1 ||
+		!prefs.Profile.BlockThirdParty || prefs.Profile.Defaults.Geolocation != 2 {
 		return ErrPrivateUnsupported
 	}
 	return nil
