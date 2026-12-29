@@ -2,7 +2,7 @@ name: Shifrus desktop
 on:
   push:
     branches: [macos]
-    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/src/**', 'extension/firefox/**', 'extension/*.go', 'extension/tools/*.mjs', 'build.sh', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/src/**', 'extension/firefox/**', 'extension/*.go', 'extension/tools/*.mjs', 'build.sh', 'tools/SignPreview.ps1', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
           "$bin" --smoke
           test -s shifrus-smoke.png
           test -s shifrus-settings.png
-          for screen in filter search pair details; do test -s "shifrus-$screen.png"; done
+          for screen in filter search pair details safari; do test -s "shifrus-$screen.png"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -80,13 +80,15 @@ jobs:
           go test -count=1 -v ./...
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem desktop/web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
-          node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs desktop/region_mode.test.mjs extension/tools/popup.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
+          node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs desktop/region_mode.test.mjs desktop/safari.test.mjs extension/tools/popup.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
       - name: Package and test the Windows panel in an empty profile
         run: |
           go build -trimpath -ldflags "-s -w -X main.appVersion=$env:VERSION -H=windowsgui" -o dist/Shifrus.exe ./desktop
           if ($LASTEXITCODE) { exit 1 }
           $exe = (Resolve-Path dist/Shifrus.exe).Path
-          Compress-Archive -LiteralPath $exe -DestinationPath dist/Shifrus-windows-x64.zip
+          .\tools\SignPreview.ps1 -Product Shifrus -Path $exe
+          [IO.File]::WriteAllText("$PWD\dist\version.txt","$env:VERSION" + [char]10,[Text.Encoding]::ASCII)
+          Compress-Archive -LiteralPath $exe,"$PWD\dist\version.txt" -DestinationPath dist/Shifrus-windows-x64.zip
           Get-FileHash dist/Shifrus-windows-x64.zip | Format-List
           $panel = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/panel"
           $env:LOCALAPPDATA = (New-Item -ItemType Directory -Path "$panel/Local").FullName

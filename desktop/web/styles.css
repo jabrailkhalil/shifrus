@@ -464,3 +464,11 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 
 html:is([data-session="closed"],[data-session="offline"]) :is(main,#pcButton) { visibility:hidden }
 .sessionNotice { position:fixed; inset:24% 28px auto; color:#f0f3f5; font-size:15px; line-height:1.55; text-align:center }
+#privacySafari article {gap:7px;padding:11px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);}
+#privacySafari strong {font-size:13px;font-weight:600;line-height:1.35;}
+#privacyPage #privacySafari p {font-size:12.5px;line-height:1.4;}
+#privacySafari .sub-btn {width:100%;margin-top:2px;}
+@media(max-height:430px){
+  #privacySafari article {padding:8px 10px;gap:5px;}
+  #privacyPage #privacySafari .sub-btn {min-height:31px;padding-block:5px;}
+}

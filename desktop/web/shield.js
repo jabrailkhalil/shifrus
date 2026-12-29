@@ -21,7 +21,9 @@ el("shieldReload").textContent=word("Refresh status","Обновить стат�
 el("shieldDone").textContent=word("Back to categories","К категориям");
 el("shieldSearch").placeholder=word("Domain, category or link","Домен, категория или ссылка");
 el("shieldSearch").setAttribute("aria-label",el("shieldSearch").placeholder);
-el("shieldListTip").textContent=word("Checked domains are blocked after saving. Uncheck to allow.","Блокируются отмеченные домены. Для исключения снимите отметку и сохраните.");
+el("shieldListTip").textContent=onMac
+  ?word("Select domains for the hosts filter. Clear a checkbox to exclude a domain.","Отметьте домены для фильтра hosts. Чтобы исключить домен, снимите отметку.")
+  :word("Checked domains are blocked after saving. Uncheck to allow.","Блокируются отмеченные домены. Для исключения снимите отметку и сохраните.");
 let shieldSeq=0,shieldData=null,shieldBusy=false,shieldSelected=new Set(),shieldExisting=new Set();
 function leaveShield(){
   ++shieldSeq;
@@ -125,6 +127,8 @@ function updateShieldActions(){
     word("Turns on and off with the shield.","Включается и выключается вместе со щитом.");
   el("shieldNote").textContent=changed&&!shieldData.enabled&&!toggle.checked&&count?
     word("These rules will take effect next time you turn on the shield.","Выбор начнёт действовать при включении щита."):
+    onMac?word("The hosts file applies to all Mac users. Apps with their own DNS may ignore these entries.",
+    "Файл hosts общий для всех пользователей Mac. Программы со своим DNS могут не учитывать эти записи."):
     word("Applies to all users. A browser or VPN with its own DNS may skip these rules.",
     "Для всех пользователей ПК. Браузер или VPN со своим DNS может обойти фильтр.");
 }

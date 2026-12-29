@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os/exec"
+	"time"
 )
 
 const securityPane = "x-apple.systempreferences:com.apple.preference.security"
@@ -30,6 +31,28 @@ func openPrivacySetting(uri string) bool {
 	return false
 }
 
+// Launch only the system browser. No URL, profile, file or command comes from the panel.
+func safariAction(run func(*exec.Cmd) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Header.Get("Origin") != "http://"+r.Host || r.ContentLength != 0 ||
+			r.URL.RawQuery != "" || r.URL.ForceQuery {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if run(exec.CommandContext(ctx, "/usr/bin/open", "-b", "com.apple.Safari")) != nil {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func registerPrivacyTools(_ context.Context, mux *http.ServeMux, app *appState) func() {
 	settings := newControls()
 	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, controls: settings}
@@ -46,6 +69,7 @@ func registerPrivacyTools(_ context.Context, mux *http.ServeMux, app *appState) 
 	if smokeUI {
 		return func() {}
 	}
+	mux.Handle("/api/privacy/safari", gate.guard(safariAction((*exec.Cmd).Run)))
 	if app.startInTray {
 		basic.run(context.Background(), basicRequest{Action: "status"})
 	}

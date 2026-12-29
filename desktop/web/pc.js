@@ -10,6 +10,15 @@ function updateSettingsButton(){
   el("pcLabel").textContent=label;
   document.body.classList.toggle("onChoices",root);
   if(home)el("profileMode").hidden=root;
+  if(onMac){
+    const current=el("macSection");
+    current.hidden=button.hidden||!(root||state.view==="start");
+    if(!current.hidden && current.dataset.view!==state.view){
+      current.dataset.view=state.view;
+      const icon=button.querySelector(home?"svg:first-child":".homeGlyph").cloneNode(true);
+      current.replaceChildren(icon,document.createTextNode(home?pcName:word("Home","Домой")));
+    }
+  }
 }
 el("pcButton").addEventListener("click",event=>{
   const button=event.currentTarget;
@@ -24,6 +33,7 @@ const pcScreens={
   Shield:[word("Tracker filter","Фильтр трекеров"),osWord("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
   Options:[osWord("Windows privacy","Приватность Windows"),onMac?word("Finder, Dock and saving files","Finder, Dock и сохранение файлов"):word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
+  ...(onMac?{Safari:["Safari",word("Privacy and system filtering","Приватность и системный фильтр"),"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM17 7l-3 7-7 3 3-7 7-3ZM10 10l4 4"]}:{}),
   Links:[word("App permissions","Разрешения"),word("Camera, mic and more","Камера и микрофон"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
   Net:[word("Connections","Подключения"),word("Apps using the web","Какие приложения в сети"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
   Offline:[word("Offline isolation","Без интернета"),word("Run a tool offline","Запуск в изоляции"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
@@ -46,6 +56,44 @@ function pcBtn(label,cls="sub-btn"){
   button.className=cls;
   button.type="button";
   return button;
+}
+if(onMac){
+  const section=pcText("section","");
+  section.id="privacySafari";
+  section.className="pcStack";
+  section.hidden=true;
+  section.setAttribute("aria-labelledby","pcTitle");
+  const review=pcBtn(pcScreens.Shield[0]);
+  review.id="safariFilter";
+  review.onclick=()=>showPrivacy("Shield");
+  const launch=pcBtn(word("Open Safari","Открыть Safari"));
+  launch.id="safariOpen";
+  launch.onclick=async()=>{
+    if(launch.disabled||state.view!=="privacy"||pcScreen!=="Safari")return;
+    const seq=pcRequest;
+    launch.disabled=true;
+    pcStatus("");
+    try{
+      const reply=await panelFetch("/api/privacy/safari",{method:"POST"});
+      if(!reply.ok)throw Error();
+    }catch{
+      if(seq===pcRequest)pcStatus(word("Couldn’t open Safari. Open it from Applications.","Не удалось открыть Safari. Запустите его из папки «Программы»."));
+    }finally{launch.disabled=false;}
+  };
+  for(const [title,description,button] of [
+    [word("Safari → Settings → Privacy","Safari → Настройки → Конфиденциальность"),
+      word("Check “Prevent cross-site tracking” in Safari. Shifrus doesn’t read or change this setting.",
+        "Проверьте, включена ли защита от перекрёстного отслеживания. Shifrus не читает и не меняет эту настройку."),launch],
+    [word("System filter","Системный фильтр"),
+      word("When enabled, Shifrus adds selected domains to the Mac’s hosts file. This can limit tracking in Safari, but it doesn’t cover every request.",
+        "При включении фильтра Shifrus добавляет выбранные домены в файл hosts на Mac. Это может ограничить отслеживание в Safari. Фильтр охватывает не все запросы."),review]
+  ]){
+    const group=pcText("article","");
+    group.className="pcStack";
+    group.append(pcText("strong",title),pcText("p",description),button);
+    section.append(group);
+  }
+  el("privacyWeb").after(section);
 }
 el("privacyHub").setAttribute("aria-label",pcName);
 for(const [id,[title,description,symbol]] of Object.entries(pcScreens)){

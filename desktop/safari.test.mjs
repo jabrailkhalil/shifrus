@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {setImmediate as tick} from "node:timers/promises";
+import test from "node:test";
+import vm from "node:vm";
+
+// Exercise the real Tools and Shield handlers. No server, Safari or system settings.
+function panel(onMac,ru=false){
+  const nodes=new Map(), calls=[];
+  function element(){
+    return {
+      children:[],parentElement:{},classList:{toggle(){}},
+      set id(key){nodes.set(key,this);},
+      setAttribute(){},toggleAttribute(){},focus(){},after(){},
+      append(...items){this.children.push(...items);},
+      replaceChildren(){this.children=[];},
+      addEventListener(name,fn){this["on"+name]=fn;},
+      querySelector(){return {};},
+      get text(){return [this.textContent,...this.children.map(c=>c.text)].join(" ");}
+    };
+  }
+  const file=name=>readFileSync(new URL("./web/"+name,import.meta.url),"utf8");
+  for(const [,id] of file("index.html").matchAll(/\bid="([^"]+)"/g))element().id=id;
+  const el=id=>nodes.get(id);
+  const word=(en,russian)=>ru?russian:en;
+  const context=vm.createContext({
+    el,word,onMac,osWord:word,state:{hasBasic:true,view:"privacy",data:{}},
+    window:{addEventListener(){}},clearIsolationScreens(){},installDomainPaste(){},
+    document:{body:element(),createElement:element,createElementNS:element,
+      activeElement:{matches:()=>false},addEventListener(){}},
+    async panelFetch(path,options){
+      calls.push({path,options:structuredClone(options)});
+      return {ok:true};
+    },
+    async readJSONSafe(){return {rules:[],active:[],selected:[]};}
+  });
+  for(const script of ["pc.js","shield.js"])vm.runInContext(file(script),context);
+  context.showPrivacy("hub");
+  return {el,calls};
+}
+
+test("Safari is absent from Windows tools",()=>{
+  const {el,calls}=panel(false);
+  assert.equal(el("navSafari"),undefined);
+  assert.equal(el("privacySafari"),undefined);
+  assert.deepEqual(calls,[]);
+});
+
+test("Safari guidance is local, opening is explicit and the filter link only reads status",async()=>{
+  for(const ru of [true,false]){
+    const {el,calls}=panel(true,ru);
+    el("navSafari").onclick();
+    assert.equal(el("privacySafari").hidden,false);
+    assert.equal(el("pcTitle").textContent,"Safari");
+    assert.match(el("privacySafari").text,ru?/перекрёстного отслеживания/:/Prevent cross-site tracking/);
+    assert.match(el("privacySafari").text,/hosts/);
+    assert.match(el("privacySafari").text,ru?/не все запросы/:/doesn’t cover every request/);
+    assert.deepEqual(calls,[]);
+    await el("safariOpen").onclick();
+    assert.deepEqual(calls,[{path:"/api/privacy/safari",options:{method:"POST"}}]);
+    el("safariFilter").onclick();
+    await tick();
+    assert.equal(el("privacySafari").hidden,true);
+    assert.equal(el("privacyShield").hidden,false);
+    assert.match(el("shieldNote").text,/hosts/);
+    assert.equal(calls[1].path,"/api/privacy/shield");
+    assert.deepEqual(JSON.parse(calls[1].options.body),{action:"status"});
+    await el("safariOpen").onclick();
+    assert.equal(calls.length,2);
+  }
+});

@@ -515,3 +515,26 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
 #tabSetup #prepareExtension.secondarySetup:hover{background:#302e31}
 #tabSetup:has(#linkInstalled:not([hidden])) #disconnectFirefox{margin-block-start:auto}
 #tabSetup:has(#bridgeNote.linked) #bridgeNote{padding:12px 14px;border:1px solid #65ce9f30;border-radius:12px;background:#65ce9f0c}
+
+/* Keep both destinations in the same position in the Mac panel. */
+html[data-platform=darwin] :is(.onStart,.onChoices) .topbar{
+  justify-content:space-between;gap:4px;min-height:30px;margin:0 -4px 4px
+}
+html[data-platform=darwin] :is(.onStart,.onChoices) .app{padding-top:12px}
+html[data-platform=darwin] :is(.onStart,.onChoices) #pcButton,
+html[data-platform=darwin] #macSection:not([hidden]){
+  display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 9px;
+  font-size:12px;line-height:1.2;font-weight:550;white-space:nowrap;border-radius:9px
+}
+html[data-platform=darwin] .topbar #macSection{
+  color:#a0e9ce;background:#83d8b618;box-shadow:inset 0 0 0 1px #83d8b620
+}
+html[data-platform=darwin] :is(.onStart,.onChoices) .topbar :is(#pcButton,#macSection) svg{
+  color:inherit;width:16px;height:16px
+}
+html[data-platform=darwin] .onStart #macSection,
+html[data-platform=darwin] .onChoices #pcButton{order:3}
+html[data-platform=darwin] .onStart #pcButton,
+html[data-platform=darwin] .onChoices #macSection{order:-1}
+html[data-platform=darwin] :is(.onStart,.onChoices) #pcButton:hover{background:#ffffff13}
+html[data-platform=darwin] .onStart #updateBtn{min-width:0;overflow:hidden}
