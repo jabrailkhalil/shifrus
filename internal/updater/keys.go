@@ -8,9 +8,8 @@ import (
 	"strings"
 )
 
-// The upstream trust anchor is specific to VPN Time Sync.
-// Provision an independent release key before enabling Shifrus updates.
-const PublicKeyBase64 = ""
+// Shifrus release manifest verification key. Independent of other projects.
+const PublicKeyBase64 = "xueLJgHQJYKayoVBV9+GNy9yeOIAOfMvq00YRj5bKQI="
 
 func PublicKey() (ed25519.PublicKey, error) {
 	return decodePublicKey(PublicKeyBase64)

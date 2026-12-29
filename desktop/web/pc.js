@@ -1,9 +1,22 @@
 "use strict";
 
 const pcName=word("Settings","Настройки");
-el("pcLabel").textContent=pcName;
-el("pcButton").title=word("Protection settings and tools","Настройки щита и инструменты");
-el("pcButton").addEventListener("click",()=>changeView("privacy"));
+function updateSettingsButton(){
+  const home=state.view==="privacy", root=home && pcScreen===(state.hasBasic?"Choice":"hub");
+  const button=el("pcButton"), label=home?word("Home","Домой"):pcName;
+  button.toggleAttribute("data-home",home);
+  button.title=label;
+  button.setAttribute("aria-label",label);
+  el("pcLabel").textContent=label;
+  document.body.classList.toggle("onChoices",root);
+  if(home)el("profileMode").hidden=root;
+}
+el("pcButton").addEventListener("click",event=>{
+  const button=event.currentTarget;
+  changeView(state.view==="privacy"?(state.hasBasic?"start":"home"):"privacy");
+  if(event.detail===0)button.focus({preventScroll:true});
+  else button.blur();
+});
 let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
@@ -80,11 +93,18 @@ function showPrivacy(id){
   const previous=pcScreen;
   closePrivacy();
   pcScreen=id;
+  updateSettingsButton();
   el("pcTitle").textContent=id==="hub"?(state.hasBasic?word("Tools","Инструменты"):pcName):pcScreens[id][0];
   el("privacyHub").hidden=id!=="hub";
   el("navChoice").hidden=true;
   el("navShield").hidden=state.hasBasic;
-  el("navWeb").hidden=state.hasBasic;
+  el("navWeb").hidden=false;
+  if(state.hasBasic) {
+    const card=el("navWeb");
+    card.querySelector("strong").textContent="Claude Desktop";
+    card.title=card.querySelector("small").textContent=word("Analytics and model training","Аналитика и обучение моделей");
+    if(id==="Web")el("pcTitle").textContent="Claude Desktop";
+  }
   el("navBrowser").hidden=!state.hasBasic;
   el("privacyHub").classList.toggle("simple",state.hasBasic);
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
@@ -96,9 +116,10 @@ function showPrivacy(id){
   if(id==="Links")toggleActivity(false);
   if(id==="Offline"){
     toggleSandbox(false);
+    el("features").hidden=!!state.data.sandboxLauncher;
     el("offlineTip").textContent=state.data.sandboxLauncher
       ?word("Open the folder in Windows Sandbox. The configuration only applies to this session.","Для запуска нужна Песочница Windows. Ограничения действуют только внутри неё.")
-      :word("Windows Sandbox launcher not found. You can prepare a folder, but the file may not open on this PC.","Песочница Windows не найдена. Папку можно подготовить, но файл на этом ПК может не открыться.");
+      :word("Windows Sandbox was not found. On supported PCs, enable Windows Sandbox under Windows Features and restart if asked.","Песочница Windows не найдена. Если она доступна, включите её в компонентах Windows. Может потребоваться перезагрузка.");
   }
   if(id==="hub" && previous!=="hub" && document.activeElement.matches(":focus-visible"))el("nav"+previous).focus({preventScroll:true});
   else el("pcTitle").focus({preventScroll:true});
@@ -192,12 +213,86 @@ async function loadOptions(payload={action:"read"}){
     if(seq!==pcRequest && state.view==="privacy" && pcScreen==="Options")loadOptions();
   }
 }
-
 el("webTip").textContent=word("Open claude.ai in a separate profile. New profiles deny precise location by default.",
   "Откройте claude.ai в отдельном профиле. В новом профиле доступ к точной геопозиции закрыт по умолчанию.");
 el("webNotice").textContent=word("The site sees your public IP and may infer VPN use. To use only the browser, quit Claude Desktop and check startup apps.",
   "Сайт видит внешний IP и может определить VPN. Чтобы пользоваться только веб-версией, закройте Claude Desktop и проверьте автозагрузку.");
+function setupAction(id,action,label) {
+  const button=el(id);
+  button.textContent=label;
+  button.onclick=async()=>{
+    button.disabled=true;
+    const seq=pcRequest;
+    if(!await openSetup(action)&&seq===pcRequest)pcStatus(pcUnavailable);
+    button.disabled=false;
+  };
+}
+setupAction("releases","releases",word("Releases","Релизы"));
+el("releases").title=word("All versions on GitHub","Все версии на GitHub");
+const versionCheck=el("checkVersion"),versionNote=el("versionNotice");
+let versionBusy=false;
+function refreshVersion(d) {
+  if(versionBusy || !d)return;
+  const running=!!d.updateStatus;
+  const version=d.appVersion && d.appVersion!=="dev" ? d.appVersion+" · " : "";
+  versionCheck.disabled=running || state.busy;
+  versionCheck.textContent=running?word("Updating…","Обновление…"):d.updateAvailable?
+    word("Update to ","Обновить до ")+d.updateAvailable:version+word("Check for updates","Проверить обновления");
+  versionCheck.title=d.updateAvailable?word("Verify signature, install and restart","Проверить подпись, установить и перезапустить"):word("Check the latest release on GitHub","Проверить последнюю версию на GitHub");
+  if(d.updateError){
+    versionNote.hidden=false;
+    versionNote.textContent=word("Could not update. Check your connection or open Releases.","Не удалось обновить. Проверьте сеть или откройте релизы.");
+  }
+}
+versionCheck.onclick=async()=>{
+  if(versionBusy)return;
+  versionNote.hidden=true;
+  if(state.data?.updateAvailable){updateBtn.click();return}
+  versionBusy=versionCheck.disabled=true;
+  versionCheck.textContent=word("Checking GitHub…","Проверяем GitHub…");
+  try{
+    const reply=await fetch("/api/update/check",{method:"POST",headers:apiHeaders(),signal:AbortSignal.timeout(22000)});
+    if(!reply.ok)throw Error();
+    const d=await readJSONSafe(reply);
+    versionNote.textContent=d.updateAvailable?"":word("Up to date","Установлена последняя версия");
+    state.data=d;
+  }catch{versionNote.textContent=word("Could not check. Open Releases to check manually.","Не удалось проверить. Откройте релизы на GitHub.")}
+  finally{versionBusy=false;versionNote.hidden=!versionNote.textContent;render()}
+};
+setupAction("features","features",word("Open Windows Features","Открыть компоненты Windows"));
+setupAction("modelChoice","claude",word("Privacy settings on claude.ai","Приватность на claude.ai"));
+el("modelTip").textContent=word("To opt out of model training on a personal account, turn off model improvement in Claude.","В личном аккаунте Claude можно отключить использование чатов для улучшения моделей.");
+el("scopeLimit").textContent=word("Windows filters listed analytics domains. Claude's own servers stay reachable for chats and may also receive diagnostics.","Windows блокирует домены из списка. Серверы Claude доступны для чатов и могут принимать диагностику.");
+el("appFilter").textContent=word("Review app analytics rules","Проверить правила аналитики");
+el("appFilter").onclick=()=>showPrivacy("Shield");
+async function showAppScope(){
+  const seq=pcRequest, status=el("scopeStatus");
+  status.textContent=word("Reading local rules…","Проверяем правила…");
+  try{
+    const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"status"})});
+    const result=await readJSONSafe(reply);
+    if(seq!==pcRequest)return;
+    if(!reply.ok||result.error||!result.rules)throw Error();
+    const apps=result.rules.filter(rule=>rule.group==="app");
+    const active=new Set(result.active||[]);
+    const count=apps.filter(rule=>active.has(rule.host)).length;
+    status.textContent=word("Active analytics rules","Активные правила аналитики")+" · "+count+" / "+apps.length;
+    el("scopeLimit").textContent=word("The filter covers listed third parties only. Claude’s own servers remain available for chat and diagnostics.","Фильтр ограничивает стороннюю аналитику. Чат и диагностика могут идти через общие серверы Claude.");
+  }catch{if(seq===pcRequest)status.textContent=word("Could not read rules","Правила недоступны")}
+}
 function renderWeb(){
+  el("appScope").hidden=!state.hasBasic;
+  el("webNotice").hidden=state.hasBasic;
+  const show=el("webShow");
+  show.hidden=!state.hasBasic;
+  const toggle=expanded=>{
+    show.textContent=expanded?word("Hide browser list","Скрыть браузеры"):word("Open Claude in a separate profile","Открыть Claude в отдельном профиле");
+    el("webTip").hidden=el("webLaunch").hidden=!expanded;
+    show.setAttribute("aria-expanded",String(expanded));
+  };
+  show.onclick=()=>toggle(el("webLaunch").hidden);
+  toggle(!state.hasBasic);
+  if(state.hasBasic)showAppScope();
   const allowed=state.data.webBrowsers||[];
   const browsers=(state.data.browsers||[]).filter(b=>allowed.includes(b.id));
   const first=selectedBrowser()?.id;

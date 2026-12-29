@@ -10,13 +10,8 @@ import (
 	"path/filepath"
 )
 
-func CleanupOldBinary() {
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	_ = os.Remove(exe + ".old")
-}
+// Rollback files have a unique name. Never delete an unrelated .old file.
+func CleanupOldBinary() {}
 
 func installVerifiedAsset(newExePath string, beforeReplace func()) error {
 	exe, err := os.Executable()
@@ -59,8 +54,7 @@ func installVerifiedAsset(newExePath string, beforeReplace func()) error {
 		beforeReplace()
 	}
 
-	oldExe := exe + ".old"
-	_ = os.Remove(oldExe)
+	oldExe := stagedPath + ".backup"
 
 	if err := os.Rename(exe, oldExe); err != nil {
 		return fmt.Errorf("переименование текущей версии: %w", err)
@@ -72,9 +66,15 @@ func installVerifiedAsset(newExePath string, beforeReplace func()) error {
 	}
 	cleanupStage = false
 
-	relaunch := exec.Command(exe)
+	relaunch := exec.Command(exe, fmt.Sprintf("--after-update=%d", os.Getpid()))
 	if err := relaunch.Start(); err != nil {
+		if os.Rename(exe, stagedPath) == nil {
+			if os.Rename(oldExe, exe) == nil {
+				cleanupStage = true
+			}
+		}
 		return fmt.Errorf("перезапуск приложения: %w", err)
 	}
+	_ = relaunch.Process.Release()
 	return nil
 }

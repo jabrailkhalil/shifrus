@@ -84,7 +84,7 @@ function fixture(behavior = 'allow_all', control = available) {
 test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.5');
+  assert.equal(firefox.version,'1.4.6');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);
@@ -357,4 +357,24 @@ test('Disconnect during a pending rule update rolls it back before reconnecting'
   await tick();
   assert.equal(peers[0].replies.length,0);
   assert.deepEqual([...rules.values()],[manual]);
+});
+
+test('clock consent transmits one bare name locally and keeps ACK independent',async()=>{
+  const {api,peers}=fixture();
+  const route=startFirefoxBridge(api);
+  await tick();
+  const [peer]=peers;
+  peer.onMessage.send({enabled:false,claude:false}); await tick();
+  assert.equal(await route('https://host.example/path'),null);
+  assert.equal(await route('127.0.0.1'),null);
+  const check=route('test.example');
+  assert.equal(peer.replies.length,2);
+  const text=peer.replies[1].clock;
+  assert.match(text,/^[0-9a-f]{16}:test\.example$/);
+  const reply={clock:text.split(':')[0],status:'match',mask:2,stamp:'af'};
+  peer.onMessage.send(reply); assert.deepEqual(await check,reply);
+  const lost=route('test.example');
+  peer.onDisconnect.send();
+  assert.equal(await lost,null);
+  await tick();
 });

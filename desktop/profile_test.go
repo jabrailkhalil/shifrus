@@ -1,11 +1,11 @@
 package main
 
 import (
-	"shifrus/internal/geo"
-	"shifrus/internal/updater"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"shifrus/internal/geo"
+	"shifrus/internal/updater"
 	"testing"
 	"time"
 )
@@ -38,8 +38,8 @@ func TestNoIdleNetworkLookups(t *testing.T) {
 	if a.shouldPollGeo() || a.snapshot().Geo != nil {
 		t.Fatal("did not stop polling")
 	}
-	if u, _ := updater.Default(); u != nil {
-		t.Fatal("derived build cannot update from upstream")
+	if u, err := updater.Default(); err != nil || updater.DefaultRepo != "jabrailkhalil/shifrus" || u != nil && (u.BaseURL != "" || len(u.PublicKey) != 32) {
+		t.Fatal("updates must use the Shifrus repository and trust anchor")
 	}
 }
 func TestSeparateBrowserManifests(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSeparateBrowserManifests(t *testing.T) {
 			}
 			Version string
 		}
-		if json.Unmarshal(b, &mf) != nil || mf.Version != "1.4.5" {
+		if json.Unmarshal(b, &mf) != nil || mf.Version != "1.4.6" {
 			t.Fatal("manifest mismatch")
 		}
 		if (flavor == "firefox") != (len(mf.Background.Scripts) == 1) || (flavor == "chromium") != (mf.Background.Worker == "worker.js") {

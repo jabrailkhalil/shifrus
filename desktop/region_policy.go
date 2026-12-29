@@ -94,17 +94,23 @@ func (a *appState) lookupRegion(ctx context.Context, p regionPolicy) (geo.Info, 
 	if reason := p.warning(report); reason != "" {
 		return geo.Info{}, reason, errors.New("route unavailable")
 	}
-	tried := false
+	var provider string
 	info, err := geo.FetchAllowed(ctx, func(name string) bool {
-		if tried {
+		if provider != "" {
 			report = p.check()
 		}
 		if p.warning(report) != "" || !report.Allowed(name) {
 			return false
 		}
-		tried = true
+		provider = name
 		return true
 	})
+	if err == nil && !p.ServiceOnly {
+		after := p.check()
+		if p.warning(after) != "" || !report.SamePath(after, provider) {
+			return geo.Info{}, "changed", errors.New("route changed during lookup")
+		}
+	}
 	return info, p.warning(report), err
 }
 

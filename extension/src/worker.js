@@ -1,7 +1,7 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
-import {origins, networkZone} from './region.js';
+import {origins, networkZone, checkedZone, clockAccess} from './region.js';
 import {startFirefoxBridge} from './firefox-bridge.js';
 
 const key = id => 'clock:' + id;
@@ -10,7 +10,7 @@ const pending = new Map();
 const alarm = 'network-clock';
 let clockSession = new AbortController();
 let closing = false;
-if (api.runtime.getBrowserInfo) startFirefoxBridge(api, closeTabSessions);
+const checkRoute = api.runtime.getBrowserInfo ? startFirefoxBridge(api, closeTabSessions) : null;
 
 // Only touch this extension's own tab sessions in a paired Firefox. No tab
 // enumeration and no navigation. Do not retry an IP lookup after desktop exit.
@@ -88,15 +88,23 @@ async function schedule() {
   }
 }
 
-async function sync(id, origin, previous, lookup = networkZone, fromPopup = false) {
-  if (!await api.permissions.contains({origins})) throw new Error('permission');
-  let zone = null;
+async function sync(id, origin, previous, lookup = networkZone, fromPopup = false, verify = previous?.verify === true) {
+  if (!await api.permissions.contains(clockAccess(!!checkRoute,verify))) throw new Error('permission');
+  let zone = null, reason = 'offline', route = 'service';
   if (closing) throw new Error('offline');
-  try { zone = await lookup(clockSession.signal); } catch { /* clear a previously active override below */ }
+  try {
+    if (verify) {
+      if (!checkRoute) throw Error('desktop');
+      ({zone,route} = await checkedZone(clockSession.signal,new URL(origin).hostname,checkRoute,lookup));
+    } else zone = await lookup(clockSession.signal);
+  } catch (e) {
+    if (['desktop','different','uncertain','changed'].includes(e.message)) reason=e.message;
+  }
   if (closing) throw new Error('offline');
   if (await currentOrigin(id, fromPopup) !== origin) throw new Error('page');
-  if (zone === null && previous?.mode !== 'vpn') throw new Error('offline');
-  const state = {mode:'vpn', origin, zone, offset:0, offline:!zone};
+  if (zone === null && previous?.mode !== 'vpn') throw new Error(reason);
+  const state = {mode:'vpn', origin, zone, offset:0, offline:!zone, verify,
+    route:zone ? route : '', reason:zone ? '' : reason};
   await write(id, state, zone ? {zone,offset:0} : null);
   await save(id, state);
   return state;
@@ -133,7 +141,7 @@ async function command(message) {
     await save(id,state);
     return state;
   }
-  if (action === 'vpn') return sync(id, origin, previous, networkZone, true);
+  if (action === 'vpn') return sync(id, origin, previous, networkZone, true, message.verify === true);
   throw new Error('invalid');
 }
 
@@ -152,7 +160,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
     return enqueue(message.id, () => command(message));
   }).then(
     state => respond({state}),
-    err => respond({error:['permission','offline','invalid','filter'].includes(err.message) ? err.message : 'page'})
+    err => respond({error:['permission','offline','invalid','filter','desktop','uncertain','changed','different'].includes(err.message) ? err.message : 'page'})
   );
   return true;
 });
@@ -167,6 +175,7 @@ api.tabs.onUpdated.addListener((id, change) => {
     if (filter && filter !== origin) await setFilter(id, filter, false);
     if (!state) return;
     if (origin !== state.origin) return save(id,null);
+    if (state.verify && state.mode==='vpn') return sync(id,origin,state);
     if (!state.offline) await write(id, state, {zone:state.zone || null, offset:state.offset});
   }).catch(() => save(id,null));
 });
@@ -179,12 +188,12 @@ api.tabs.onRemoved.addListener(id => {
 
 // Revoking access to a provider also stops network time immediately.
 api.permissions.onRemoved.addListener(async removed => {
-  if (!removed.origins?.length || await api.permissions.contains({origins})) return;
+  if (!removed.origins?.length && !removed.data_collection?.length) return;
   for (const [name] of networkStates(await api.storage.session.get(null))) {
     const id = Number(name.split(':')[1]);
     enqueue(id, async () => {
       const current = await get(id);
-      if (current?.mode !== 'vpn') return;
+      if (current?.mode !== 'vpn' || await api.permissions.contains(clockAccess(!!checkRoute,current.verify))) return;
       await write(id, current, null).catch(() => {});
       await save(id, null);
     }).catch(() => {});
@@ -195,16 +204,20 @@ api.alarms.onAlarm.addListener(async event => {
   if (closing || event.name !== alarm) return;
   const tabs = networkStates(await api.storage.session.get(null));
   if (!tabs.length) return schedule();
-  let zone;
-  // Share one lookup across selected tabs. Nothing is sent about the sites.
-  const lookup = signal => zone ??= networkZone(signal);
+  // Only share an in-flight lookup for the same route and allowed sources.
+  const batch = new Map();
+  const lookup = (signal,mask=3,stamp='service') => {
+    const key = stamp + ':' + mask;
+    if (!batch.has(key)) batch.set(key,networkZone(signal,mask));
+    return batch.get(key);
+  };
   await Promise.all(tabs.map(([name]) => {
     const id = Number(name.split(':')[1]);
     return enqueue(id, async () => {
       const existing = await get(id);
       if (existing?.mode !== 'vpn') return;
       if (await currentOrigin(id) !== existing.origin) return save(id,null);
-      if (!await api.permissions.contains({origins})) {
+      if (!await api.permissions.contains(clockAccess(!!checkRoute,existing.verify))) {
         await write(id,existing,null);
         return save(id,null);
       }

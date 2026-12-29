@@ -5,6 +5,13 @@ const sources = [
 ];
 export const origins = sources.map(url => new URL(url).origin + '/*');
 
+// Firefox requires a separate data grant for route comparison. Standalone
+// time and date controls never request this permission.
+export function clockAccess(firefox,verify=false) {
+  if (!firefox) return {origins};
+  return {origins,data_collection:verify?['locationInfo','browsingActivity']:['locationInfo']};
+}
+
 // Serialized by scripting.executeScript. Only inspect the active top document
 // on which the user already applied a clock. Never read the URL or page text.
 export function readPageZone(expectedOrigin) {
@@ -28,8 +35,24 @@ export function matchesPageZone(sample, expected, now = Date.now()) {
   } catch { return false; }
 }
 
-export async function networkZone(stop) {
-  for (const url of sources) {
+// Verify the same browser route on both sides of the lookup. The hostname
+// is only passed to the local checker. No site name reaches either provider.
+export async function checkedZone(signal, hostname, check, lookup = networkZone) {
+  const before = await check(hostname);
+  if (!before) throw Error('desktop');
+  if (before.status === 'different' || before.status === 'blocked') throw Error('different');
+  if (!['match','service'].includes(before.status) || !before.mask) throw Error('uncertain');
+  if (signal.aborted) throw Error('offline');
+  const zone = await lookup(signal,before.mask,before.stamp);
+  const after = await check(hostname);
+  if (signal.aborted || !after || after.stamp !== before.stamp ||
+      after.status !== before.status || after.mask !== before.mask) throw Error('changed');
+  return {zone, route:before.status};
+}
+
+export async function networkZone(stop, mask = 3) {
+  for (const [index,url] of sources.entries()) {
+    if (!(mask & (1 << index))) continue;
     if (stop?.aborted) break;
     try {
       const timeout = AbortSignal.timeout(4500);

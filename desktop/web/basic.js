@@ -4,6 +4,18 @@ if(location.hash==="#panel" && window.chrome?.webview){
   const host=window.chrome.webview;
   document.body.classList.add("nativeFrame");
   el("caption").hidden=false;
+  // Only release a hidden WebView when it is safe to rebuild from the service.
+  let parkCheck;
+  document.addEventListener("visibilitychange",function considerPark(){
+    clearTimeout(parkCheck);
+    if(!document.hidden)return;
+    if(state.view==="privacy" && pcScreen==="Shield" && !el("shieldActions").hidden)return;
+    if(state.busy||changing||shieldBusy||linkBusy||loginBusy||basicWriting||state.refreshing){
+      parkCheck=setTimeout(considerPark,1000);
+      return;
+    }
+    host.postMessage("park");
+  });
   el("caption").insertBefore(el("pcButton"),el("minimizePanel"));
   const bar=el("dragArea");
   let drag=null;

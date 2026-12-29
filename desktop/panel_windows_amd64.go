@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,6 +25,7 @@ const (
 	panelExit
 	wmPanelClose = 0x10
 	panelTimer   = 73
+	panelIdle    = 74
 )
 
 var (
@@ -47,13 +49,14 @@ var (
 // Only the window thread touches the WebView, ready state and closed flag.
 // hwnd and done never change after publication via activePanel.
 type nativePanel struct {
-	hwnd          uintptr
-	controller    *webObject
-	url           string
-	result        chan bool
-	done          chan struct{}
-	shown, closed bool
-	drag          *panelDragState
+	hwnd                     uintptr
+	controller               *webObject
+	url                      string
+	result                   chan bool
+	done                     chan struct{}
+	shown, closed            bool
+	waking, activate, idleOK bool
+	drag                     *panelDragState
 }
 type panelPoint struct{ x, y int32 }
 type panelDragState struct {
@@ -169,11 +172,7 @@ func (p *nativePanel) run() {
 	activePanel.Store(p)
 	defer func() {
 		p.closed = true
-		if p.controller != nil {
-			p.controller.call(24) // Close
-			p.controller.release()
-			p.controller = nil
-		}
+		p.releaseView()
 		user32.NewProc("DestroyWindow").Call(p.hwnd)
 	}()
 	p.place(true, 0, 0)
@@ -319,8 +318,33 @@ func panelStyleForTray(style uintptr, available bool) uintptr {
 	return style&^tool | app
 }
 
+// Keep the window handle alive while parked. Tray messages, the local API and
+// the Firefox bridge have their own lifetime and do not require a renderer.
+func (p *nativePanel) releaseView() {
+	if c := p.controller; c != nil {
+		p.controller = nil
+		c.call(24) // Close, outside WebView2 callbacks
+		c.release()
+	}
+}
+
 func (p *nativePanel) restore(activate bool) {
-	if !p.shown || p.controller == nil {
+	if !p.shown {
+		return
+	}
+	user32.NewProc("KillTimer").Call(p.hwnd, panelIdle)
+	p.idleOK = false
+	if p.waking {
+		p.activate = p.activate || activate
+		return
+	}
+	if p.controller == nil {
+		p.waking, p.activate = true, activate
+		dir := filepath.Join(panelFolder(), "panel")
+		timer, _, _ := user32.NewProc("SetTimer").Call(p.hwnd, panelTimer, 12000, 0)
+		if timer == 0 || !localPanelDir(dir) || !p.createView(createPanelEnvironment(), dir) {
+			p.failed("resume")
+		}
 		return
 	}
 	if minimized, _, _ := isIconic.Call(p.hwnd); minimized != 0 {
@@ -341,9 +365,13 @@ func (p *nativePanel) hideToTray() bool {
 	if !p.shown || !trayAvailable() {
 		return false
 	}
+	if p.controller == nil || p.waking {
+		return true
+	}
 	p.drag = nil
 	panelShowWindow.Call(p.hwnd, 0)
 	p.controller.call(4, 0)
+	user32.NewProc("SetTimer").Call(p.hwnd, panelIdle, 6000, 0)
 	return true
 }
 
@@ -374,12 +402,15 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 	if p != nil && p.hwnd == hwnd && !p.closed {
 		switch msg {
 		case panelShow:
-			if !p.shown && p.controller != nil {
+			if (!p.shown || p.waking) && p.controller != nil {
+				first := !p.shown
 				p.syncTray()
-				p.shown = true
+				p.shown, p.waking = true, false
 				user32.NewProc("KillTimer").Call(hwnd, panelTimer)
-				p.restore(true)
-				p.result <- true
+				p.restore(first || p.activate)
+				if first {
+					p.result <- true
+				}
 			}
 			return 0
 		case panelTrayChanged:
@@ -396,7 +427,19 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 			p.restore(true)
 			return 0
 		case 0x0113: // WM_TIMER
-			if w == panelTimer && !p.shown {
+			if w == panelIdle {
+				if !p.idleOK {
+					return 0
+				}
+				user32.NewProc("KillTimer").Call(hwnd, panelIdle)
+				visible, _, _ := isWindowVisible.Call(hwnd)
+				if visible == 0 && p.shown && !p.waking && trayAvailable() && p.controller != nil {
+					p.releaseView()
+					go debug.FreeOSMemory()
+				}
+				return 0
+			}
+			if w == panelTimer && (!p.shown || p.waking) {
 				p.failed("timeout")
 				return 0
 			}

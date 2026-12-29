@@ -3,6 +3,7 @@
 package routes
 
 import (
+	"hash/maphash"
 	"net"
 	"strings"
 )
@@ -14,17 +15,42 @@ type Step struct {
 }
 
 type Report struct {
-	Client  string `json:"client,omitempty"`
-	Tunnel  bool   `json:"tunnel"`
-	Proxy   bool   `json:"proxy"`
-	Split   bool   `json:"split"`
-	Hosts   string `json:"hosts"`
-	Status  string `json:"status"`
-	Target  string `json:"target,omitempty"`
-	Lookups []Step `json:"lookups"`
+	Client string `json:"client,omitempty"`
+	Tunnel bool   `json:"tunnel"`
+	Proxy  bool   `json:"proxy"`
+	Split  bool   `json:"split"`
+	Hosts  string `json:"hosts"`
+	Status string `json:"status"`
+	Target string `json:"target,omitempty"`
+	// Process-local identity, never serialized or persisted. Two different
+	// proxies can both display as "proxy" while using different routes.
+	identity uint64
+	Lookups  []Step `json:"lookups"`
 }
 
 type path struct{ kind, key string }
+
+var routeSeed = maphash.MakeSeed()
+
+func (r Report) SamePath(other Report, provider string) bool {
+	return r.identity == other.identity && r.Status == other.Status &&
+		r.Allowed(provider) && other.Allowed(provider)
+}
+
+// ClockPlan only describes the two endpoints the Firefox user approved.
+// The nonce expires with the native host. It cannot identify a user or site.
+func (r Report) ClockPlan() (string, int, uint64) {
+	mask := 0
+	if r.Status == "match" || r.Status == "service" {
+		if r.Allowed("get.geojs.io") {
+			mask |= 1
+		}
+		if r.Allowed("ipwho.is") {
+			mask |= 2
+		}
+	}
+	return r.Status, mask, r.identity
+}
 
 var direct = path{"direct", "direct"}
 var blocked = path{"blocked", ""}
@@ -93,10 +119,19 @@ func compare(s signals, p profile, host, browser, self string, services []string
 		target = lookup(host, browser)
 		r.Target = target.kind
 	}
+	var key maphash.Hash
+	key.SetSeed(routeSeed)
+	add := func(s string) { key.WriteString(s); key.WriteByte(0) }
+	add(s.client)
+	add(target.kind)
+	add(target.key)
 	var first path
 	different, unclear, usable := false, false, false
 	for i, service := range services {
 		route := lookup(service, self)
+		add(service)
+		add(route.kind)
+		add(route.key)
 		if i == 0 {
 			first = route
 		} else if route.kind != "unknown" && first.kind != "unknown" && route != first {
@@ -114,6 +149,7 @@ func compare(s signals, p profile, host, browser, self string, services []string
 		usable = usable || ok
 		r.Lookups = append(r.Lookups, Step{service, route.kind, ok})
 	}
+	r.identity = key.Sum64()
 	switch {
 	case target == blocked:
 		r.Status = "blocked"
@@ -140,6 +176,19 @@ func compare(s signals, p profile, host, browser, self string, services []string
 		r.Status = "service"
 	}
 	return r
+}
+
+// CheckClock compares both requests as Firefox, including process rules.
+// Without a routing profile or tunnel signals only service time is known.
+func CheckClock(host, firefox string) Report {
+	s, p := discover()
+	if !ValidDomain(host) || firefox == "" {
+		return Report{Status: "unknown"}
+	}
+	if p.lookup == nil && !s.proxy && !s.tunnel && !s.uncertain && s.client == "" {
+		host = ""
+	}
+	return compare(s, p, host, firefox, firefox, []string{"get.geojs.io", "ipwho.is"})
 }
 
 func Check(host, browser, self string, services []string) Report {

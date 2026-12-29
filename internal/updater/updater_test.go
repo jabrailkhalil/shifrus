@@ -72,7 +72,7 @@ func TestCheckLatestAndDownloadVerify(t *testing.T) {
 
 	assetContent := []byte("signed-release-binary-payload-v1.2.0")
 	sum := sha256.Sum256(assetContent)
-	checksums := []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), assetName))
+	checksums := []byte(fmt.Sprintf("# Shifrus v1.2.0\n%s  %s\n", hex.EncodeToString(sum[:]), assetName))
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, checksums))
 
 	var tamperSig bool

@@ -1,6 +1,6 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {cleanLink} from './clean-link.js';
-import {origins, readPageZone, matchesPageZone} from './region.js';
+import {clockAccess, readPageZone, matchesPageZone} from './region.js';
 
 const byId = id => document.getElementById(id);
 const ru = api.i18n.getUILanguage().startsWith('ru');
@@ -16,8 +16,8 @@ if (api.runtime.getBrowserInfo) {
       t('Tracker and cookie limits apply in regular windows.','В обычных окнах ограничены трекеры и cookie.')],
     off: [t('Firefox shield off','Щит Firefox выключен'),
       t('Firefox uses your own settings.','Действуют ваши настройки Firefox.')],
-    offline: [t('Shifrus is offline','Нет связи с Shifrus'),
-      t('Connect Firefox in Shifrus settings.','Подключите Firefox в настройках Shifrus.')],
+    offline: [t('Standalone mode','Автономный режим'),
+      t('Time and tab protection work without the app.','Время и защита вкладки работают без приложения.')],
     blocked: [t('Check Firefox settings','Щит не включён'),
       t('Your settings or another extension may have priority.','Проверьте настройки Firefox и другие расширения.')],
     restore: [t('Could not restore','Сброс не удался'),
@@ -49,6 +49,7 @@ if (api.runtime.getBrowserInfo) {
     byId('desktopHint').textContent = hint;
     byId('desktopHint').hidden = !hint;
     retry.hidden = !['offline','blocked','restore'].includes(status);
+    retry.textContent=status==='offline'?t('Connect','Подключить'):t('Retry','Повторить');
     box.hidden = false;
   }
   async function check(action) {
@@ -69,12 +70,20 @@ if (api.runtime.getBrowserInfo) {
   check('desktopStatus');
 }
 const messages = {
+  different:t('Different or blocked routes. Choose the VPN city under Time zone.','Маршруты различаются или заблокированы. В разделе «Часовой пояс» выберите город VPN.'),
+  uncertain:t('Cannot compare routes. Select a time zone.','Не удалось сверить маршруты. Выберите часовой пояс вручную.'),
+  desktop:t('Connect Shifrus for Windows to compare routes.','Для сверки маршрутов подключите Shifrus для Windows.'),
+  changed:t('Route changed. Check again.','Маршрут изменился. Повторите проверку.'),
   offline: t('Could not check the time zone. Showing the normal page time.', 'Не удалось определить пояс. Страница показывает обычное время.'),
   invalid: t('Enter a valid local date and time.', 'Укажите существующую дату и время.'),
   permission: t('Allow the two time zone services or use manual mode.', 'Разрешите доступ к двум сервисам часовых поясов или выберите ручной режим.'),
   page: t('Open a regular website and click the extension in that tab.', 'Откройте обычный сайт и нажмите на значок расширения в этой вкладке.')
 };
 const form = byId('form'), tools = byId('tools'), when = byId('when');
+let canVerify = false;
+const routeCheck=byId('routeCheck');
+byId('routeText').textContent=t('Compare routes in Shifrus','Сверять маршруты в Shifrus');
+routeCheck.addEventListener('change',()=>{notice('');displayMode()});
 const reset = byId('reset'), apply = byId('apply');
 byId('vpn').textContent = t('By IP','По IP');
 byId('zoneLabel').textContent = t('Time zone','Часовой пояс');
@@ -192,7 +201,7 @@ function selectView(on) {
   reset.hidden = on || !state;
   timeView.setAttribute('aria-pressed',String(!on));
   privacyView.setAttribute('aria-pressed',String(on));
-  notice(!on && state?.offline ? messages.offline : '');
+  notice(!on && state?.offline ? messages[state.reason] || messages.offline : '');
   if (on) {
     privacy('stats');
     copy.disabled = true;
@@ -232,6 +241,7 @@ async function verifyPageZone() {
     : ownZone === expected
       ? t('Page and browser agree.', 'Пояс страницы совпадает с браузером.')
       : t('Page only. Background workers may still see ', 'Фоновые процессы сайта могут видеть пояс браузера · ') + ownZone + '.';
+  if(valid && state?.route==='match')label.textContent=t('Routing rules match. ','Правила маршрутизации совпали. ')+label.textContent;
   label.hidden = false;
 }
 function tick() {
@@ -259,7 +269,10 @@ function displayMode() {
     byId('note').textContent = t('Allow GeoJS and ipwho.is to check the time zone by IP every minute.', 'Разрешите GeoJS и ipwho.is проверять пояс по IP раз в минуту.');
   }
   if(fixed) byId('note').textContent=t('Use the selected time zone here without an IP lookup.','Установить пояс для этой вкладки без обращения к сервисам IP.');
-  else if(!manual) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
+  byId('routeChoice').hidden = manual || fixed || !canVerify;
+  if (!manual && !fixed && canVerify && routeCheck.checked) {
+    byId('note').textContent=t('Shifrus checks the site domain locally. GeoJS or ipwho.is sees your IP on refresh and each minute.','Shifrus сверяет домен на ПК. GeoJS или ipwho.is видит IP при загрузке и раз в минуту.');
+  } else if(!manual && !fixed) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
   apply.textContent = manual||fixed ? t('Apply to this tab','Применить к вкладке') :
     networkAllowed ? t('Check and apply','Определить и применить') : t('Allow and apply','Разрешить и применить');
 }
@@ -271,10 +284,10 @@ function render() {
   verifyPageZone();
   clearInterval(timer);
   timer = setInterval(tick, 1000);
-  notice(state?.offline ? messages.offline : '');
+  notice(state?.offline ? messages[state.reason] || messages.offline : '');
 }
 async function request(action, whenValue) {
-  const response = await api.runtime.sendMessage({id, origin, action, when:whenValue,zone:action==='zone'?zoneChoice.value:undefined});
+  const response = await api.runtime.sendMessage({id, origin, action, when:whenValue,verify:action==='vpn' && canVerify && routeCheck.checked,zone:action==='zone'?zoneChoice.value:undefined});
   if (!response || response.error) throw new Error(response?.error || 'page');
   state = response.state;
 }
@@ -294,8 +307,9 @@ async function run(action) {
   apply.textContent = t('Applying…','Применяем…');
   try {
     // Firefox requires the gesture in the extension document itself.
-    if (action === 'vpn' && api.runtime.getBrowserInfo && !networkAllowed) {
-      if (!await api.permissions.request({origins}).catch(()=>false)) throw Error('permission');
+    if (action === 'vpn' && api.runtime.getBrowserInfo) {
+      const grants=clockAccess(true, canVerify && routeCheck.checked);
+      if (!await api.permissions.request(grants).catch(()=>false)) throw Error('permission');
     }
     await request(action,whenValue);
     if (action === 'vpn') networkAllowed = true;
@@ -321,7 +335,7 @@ api.storage.onChanged.addListener((changes, area) => {
   reset.hidden = privacyOpen || !state;
   tick();
   verifyPageZone();
-  if (!privacyOpen) notice(state?.offline ? messages.offline : '');
+  if (!privacyOpen) notice(state?.offline ? messages[state.reason] || messages.offline : '');
 });
 
 try {
@@ -332,8 +346,16 @@ try {
   origin = url.origin;
   byId('host').textContent = url.host;
   byId('host').title = url.host;
-  networkAllowed = await api.permissions.contains({origins});
+  networkAllowed = await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo));
+  if(api.runtime.getBrowserInfo && api.runtime.getPlatformInfo) {
+    canVerify = (await api.runtime.getPlatformInfo().catch(()=>null))?.os === 'win';
+  }
   await request('read');
+  if(state?.mode==='vpn')routeCheck.checked=!!state.verify;
+  else if(canVerify) {
+    const current=(await api.storage.session.get('desktopShield')).desktopShield;
+    routeCheck.checked=['on','off','blocked'].includes(current);
+  }
   if (state) form.elements.mode.value = state.mode;
   if(state?.mode==='zone')zoneChoice.value=state.zone;
   tools.disabled = false;

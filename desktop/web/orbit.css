@@ -92,10 +92,24 @@ body.onHome::before,body.onStart::before{
 #caption{display:flex;align-items:stretch;height:36px;color:#c9cbd1;user-select:none;direction:ltr}
 #dragArea{display:flex;flex:1;align-items:center;font-size:13px;font-weight:600;letter-spacing:.15px;gap:6px;padding-inline-start:18px;touch-action:none}
 #dragArea svg{width:17px;height:17px}
-#caption button{background:transparent;color:inherit;width:40px;display:grid;place-items:center;border:0;padding:0}
-#caption button:hover{background:#ffffff19;color:white}
-#caption #closePanel:hover{background:#b93340}
-#caption button:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+#caption button,#caption #pcButton{
+  position:relative;align-self:stretch;width:40px;height:36px;padding:0;gap:0;display:grid;place-items:center;
+  border:none;border-radius:0;background:transparent;color:inherit;cursor:pointer;outline:none;
+}
+#caption button::before{
+  content:"";position:absolute;inset:4px 3px;border-radius:7px;pointer-events:none;
+  transition:background-color .12s;
+}
+#caption button:hover:enabled::before{background:#ffffff18}
+#caption button:active:enabled::before{background:#ffffff29}
+#caption #closePanel:hover:enabled::before{background:#b93340}
+#caption #closePanel:active:enabled::before{background:#962936}
+#caption button:focus-visible::before{box-shadow:inset 0 0 0 1.5px currentColor}
+#caption button svg,#caption #pcButton svg{position:relative;color:inherit}
+#caption button:hover:enabled{color:white}
+#pcButton[data-home] svg:first-child,#pcButton:not([data-home]) .homeGlyph{display:none}
+.onChoices:not(.nativeFrame) .topbar{justify-content:flex-end}
+.nativeFrame.onChoices .topbar:not(:has(.update-pill:not(.hidden))){display:none}
 .nativeFrame .app{max-width:100%;height:calc(100% - 36px);min-height:0;padding-top:7px}
 .nativeFrame:dir(rtl) #dragArea{padding:0 16px}
 .withModes .topbar{flex:none;gap:6px;min-height:32px;margin-bottom:12px}
@@ -244,12 +258,26 @@ body.onStart::before{
 #browserList small{display:block;margin-top:3px}
 #browserList [data-browser-id=auto]{border-bottom:1px solid #ffffff18}
 #browserList [role=option][aria-selected=true]::after{flex:none}
-#sessionMode:focus-visible,#caption button:focus-visible,.switchLine input:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#sessionMode:focus-visible,.switchLine input:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 #pcButton,#pcTitle,#privacyPage,#shieldIntro{user-select:none}
 #privacyPage .pcIcon{background:#ffffff09;color:#dddde6}
 #privacyPage .pcCard{background:#131315;border-color:#ffffff12;border-radius:12px;padding:8px 10px}
 #privacyPage .pcCard:hover,.pcSetting:hover{background:#1b1b1e}
 #privacyPage #privacyHub{gap:7px}
+#privacyPage #privacyHub.simple{gap:5px}
+#privacyPage #privacyHub.simple .pcCard{padding-block:5px;min-height:44px}
+@media (max-height:430px) {
+  #privacyPage #privacyHub.simple .pcCard small{display:none}
+  #privacyPage #privacyHub.simple .pcCard{min-height:36px}
+  .onChoices .topbar{margin-bottom:0;min-height:26px}
+  .onChoices .app{padding-bottom:6px}
+  .onChoices #privacyPage,.onChoices #privacyPage #privacyChoice{padding-bottom:0}
+  .onChoices #privacyPage .moreSettings{gap:4px}
+  .onChoices #versions button{min-height:20px;padding-block:0}
+  .onChoices #privacyPage,.onChoices #privacyPage #privacyChoice{gap:4px}
+  .onChoices #privacyChoice .switchLine strong{font-size:13px}
+  .onChoices #privacyChoice #loginRow{padding-block:1px}
+}
 #privacyPage .pcCard small{display:block;line-height:1.35}
 #privacyPage .pcCard strong{font-weight:560}
 #privacyPage .pcCard>span:nth-child(2){min-width:0}
@@ -452,3 +480,13 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
   #privacyChoice #choiceTip{font-size:12px}
   #privacyChoice #choiceFilter{min-height:23px}
 }
+
+#versions{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#versions button{font-size:12px;padding:4px 2px;color:#b1b5bf;min-height:26px}
+#versions button:hover{color:#fff}
+#versionNotice{font-size:12px;color:#c9cdd5}
+#appScope{padding:12px;border:1px solid #ffffff15;background:#ffffff06;border-radius:12px}
+#appScope strong{font-size:14px}
+#appScope p,#privacyWeb p{font-size:12.5px;line-height:1.45}
+#appScope .sub-btn,#features{min-height:34px;height:auto;padding:7px 10px}
+@media (max-height:430px){#versions button{font-size:11.5px;padding-block:2px;min-height:22px}}

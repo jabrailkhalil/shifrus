@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {setPageClock} from '../src/clock.js';
-import {readPageZone, matchesPageZone} from '../src/region.js';
+import {readPageZone, matchesPageZone, networkZone, checkedZone, clockAccess} from '../src/region.js';
 import {domains} from '../src/domains.js';
 
 function documentClock() {
@@ -83,4 +83,31 @@ test('domain snapshot is sorted, filtered and neither all-sites nor debugger acc
   assert.equal(mf.host_permissions,undefined);
   assert.deepEqual(mf.permissions,['activeTab','scripting','storage','alarms','declarativeNetRequest']);
   assert.deepEqual(mf.optional_host_permissions,['https://get.geojs.io/*','https://ipwho.is/*']);
+});
+
+test('split routes never contact a direct source or reuse an earlier VPN result',async()=>{
+  const ctrl=new AbortController(), signal=ctrl.signal;
+  let queried=0;
+  const ip=async()=>{queried++;return 'Europe/Paris'};
+  for(const plan of [null,{status:'different',mask:0},{status:'blocked',mask:0},{status:'unknown',mask:3}]){
+    await assert.rejects(checkedZone(signal,'test.example',async()=>plan,ip));
+  }
+  assert.equal(queried,0);
+  let stamp=0;
+  await assert.rejects(checkedZone(signal,'test.example',async()=>({status:'match',mask:1,stamp:++stamp}),ip),/changed/);
+  const ok=await checkedZone(signal,'test.example',async()=>({status:'match',mask:2,stamp:'bb'}),ip);
+  assert.equal(ok.zone,'Europe/Paris');
+  assert.equal(queried,2);
+  assert.deepEqual(clockAccess(true,true).data_collection,['locationInfo','browsingActivity']);
+  assert.equal(clockAccess(false,true).data_collection,undefined);
+});
+test('IP provider fallbacks respect per-route consent and omit credentials',async t=>{
+  const seen=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    seen.push(new URL(url).hostname);
+    assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
+    return {ok:false};
+  });
+  await assert.rejects(networkZone(undefined,2));assert.deepEqual(seen,['ipwho.is']);
+  await assert.rejects(networkZone(undefined,1));assert.deepEqual(seen,['ipwho.is','get.geojs.io']);
 });

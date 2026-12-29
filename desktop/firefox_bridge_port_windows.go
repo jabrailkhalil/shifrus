@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	"shifrus/internal/browser"
+	"shifrus/internal/routes"
 )
 
 const firefoxPulse = 15 * time.Second
@@ -177,7 +178,11 @@ func readFirefoxAck(r io.Reader) firefoxAck {
 }
 
 func writeFirefoxMode(w io.Writer, mode firefoxMode) error {
-	data, err := json.Marshal(mode)
+	return writeFirefoxFrame(w, mode)
+}
+
+func writeFirefoxFrame(w io.Writer, msg any) error {
+	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
 	}
@@ -259,18 +264,68 @@ func (b *firefoxBridge) acknowledged() firefoxAck {
 	return result
 }
 
+// Only a user-selected clock sends a bare DNS name over the local pipe.
+// It is never put into the heartbeat, a log, a file or a network request.
+type clockQuery struct{ id, host string }
+type clockReply struct {
+	Clock  string `json:"clock"`
+	Status string `json:"status"`
+	Mask   int    `json:"mask"`
+	Stamp  string `json:"stamp"`
+}
+
+func readFirefoxPacket(r io.Reader) (firefoxAck, clockQuery) {
+	var frame [324]byte
+	if _, err := io.ReadFull(r, frame[:4]); err != nil {
+		return firefoxAck{}, clockQuery{}
+	}
+	n := binary.LittleEndian.Uint32(frame[:4])
+	if n == 0 || n > 320 {
+		return firefoxAck{}, clockQuery{}
+	}
+	if _, err := io.ReadFull(r, frame[4:4+n]); err != nil {
+		return firefoxAck{}, clockQuery{}
+	}
+	if n <= 128 {
+		if ack := readFirefoxAck(bytes.NewReader(frame[:4+n])); ack.State != "" {
+			return ack, clockQuery{}
+		}
+	}
+	val := firefoxField(bytes.NewReader(frame[4:4+n]), "clock")
+	id, host, ok := strings.Cut(val, ":")
+	if !ok || len(id) != 16 || !routes.ValidDomain(host) {
+		return firefoxAck{}, clockQuery{}
+	}
+	if _, err := strconv.ParseUint(id, 16, 64); err != nil {
+		return firefoxAck{}, clockQuery{}
+	}
+	return firefoxAck{}, clockQuery{id, host}
+}
+
 func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (firefoxMode, bool), poll, pulse time.Duration) {
 	wanted, ok := mode()
 	if !ok || writeFirefoxMode(out, wanted) != nil {
 		return
 	}
 	replies := make(chan firefoxAck)
+	clocks := make(chan clockReply)
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
 		defer close(replies)
 		for {
-			ack := readFirefoxAck(in)
+			ack, query := readFirefoxPacket(in)
+			if query.id != "" {
+				// Process rules must describe the parent browser, not Shifrus.
+				parent := connectionOwner(uint32(os.Getppid()))
+				status, mask, stamp := routes.CheckClock(query.host, parent).ClockPlan()
+				select {
+				case clocks <- clockReply{query.id, status, mask, strconv.FormatUint(stamp, 16)}:
+				case <-done:
+					return
+				}
+				continue
+			}
 			if ack.State == "" {
 				return
 			}
@@ -295,6 +350,11 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 	last := sent
 	for {
 		select {
+		case plan := <-clocks:
+			// A clock check cannot renew an expired protection ACK.
+			if writeFirefoxFrame(out, plan) != nil {
+				return
+			}
 		case ack, ok := <-replies:
 			if !ok {
 				return

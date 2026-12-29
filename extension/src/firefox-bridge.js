@@ -1,4 +1,5 @@
-// Firefox only. No tab, address, cookie or browsing event is sent to the host.
+// Firefox only. Shield messages never describe browsing. A separate clock
+// check is limited to the bare domain of a tab explicitly selected for it.
 import {claudeFilter} from './claude-filter.js';
 
 const host = 'dev.clickn.shifrus';
@@ -71,7 +72,27 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
   const settings = firefoxSettings(api);
   const setClaude = claudeFilter(api);
   let port, timeout, state = 'connecting', claude = 'off', requested, quitting = false;
-  let queue = Promise.resolve();
+  let paired = false, queue = Promise.resolve();
+  const checks = new Map();
+  function cancelChecks() {
+    for (const finish of checks.values()) finish(null);
+  }
+  function checkRoute(hostname) {
+    if (!port || quitting || requested === undefined || checks.size >= 32 ||
+        typeof hostname !== 'string' || hostname.length > 253 ||
+        !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(hostname) || /^\d+(?:\.\d+)+$/.test(hostname)) return Promise.resolve(null);
+    const id = crypto.randomUUID().replaceAll('-','').slice(0,16);
+    return new Promise(resolve => {
+      const finish = result => {
+        checks.delete(id);
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const timer = setTimeout(()=>finish(null),4000);
+      checks.set(id,finish);
+      try { port.postMessage({clock:id+':'+hostname}); } catch { finish(null); }
+    });
+  }
   function serial(task) {
     queue = queue.then(task).catch(() => publish('blocked'));
     return queue;
@@ -91,12 +112,14 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
   function lost(peer) {
     if (port !== peer) return;
     port = null;
+    cancelChecks();
     clearTimeout(timeout);
     requested = undefined;
     try { peer?.disconnect(); } catch {}
     serial(async () => {
       await offline();
-      if (quitting && state !== 'restore' && claude !== 'restore') {
+      // A standalone add-on does not need a five-minute polling loop.
+      if ((quitting || !paired) && state !== 'restore' && claude !== 'restore') {
         await api.alarms.clear(retry);
         return;
       }
@@ -109,6 +132,15 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
   }
   function message(peer, data) {
     if (port !== peer || quitting) return;
+    if (typeof data?.clock === 'string') {
+      // Replies do not renew the protection watchdog.
+      const valid = Object.keys(data).length === 4 && Number.isInteger(data.mask) &&
+        data.mask >= 0 && data.mask <= 3 && typeof data.stamp === 'string' &&
+        /^[a-f0-9]{1,16}$/.test(data.stamp) &&
+        ['match','service','unknown','different','blocked'].includes(data.status);
+      checks.get(data.clock)?.(valid ? data : null);
+      return;
+    }
     // Older desktop hosts only understand the Firefox-wide switch and ACK.
     const hasClaude = data && Object.hasOwn(data,'claude');
     const quit = data && Object.hasOwn(data,'quit') && data.quit === true &&
@@ -118,7 +150,9 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
       lost(peer);
       return;
     }
+    paired = true;
     quitting = quit;
+    if (quit) cancelChecks();
     watch(peer,55000);
     serial(async () => {
       if (quit) {
@@ -188,6 +222,7 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
         if (![state,claude].some(value=>value === 'blocked' || value === 'restore')) return;
         const old = port;
         port = null;
+        cancelChecks();
         clearTimeout(timeout);
         try { old.disconnect(); } catch {}
       }
@@ -195,4 +230,5 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     }).then(()=>({desktop:state, claude}));
   });
   serial(()=>connect(false));
+  return checkRoute;
 }

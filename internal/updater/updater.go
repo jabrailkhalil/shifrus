@@ -35,9 +35,17 @@ type Updater struct {
 	Client    *http.Client
 }
 
-// This derivative has no release channel or trusted signing key yet.
-// Never install a release for a different product.
-func Default() (*Updater, error) { return nil, nil }
+// Only enable self-installation on the platform that has a Shifrus release.
+func Default() (*Updater, error) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		return nil, nil
+	}
+	key, err := PublicKey()
+	if err != nil {
+		return nil, err
+	}
+	return &Updater{PublicKey: key}, nil
+}
 
 func (u *Updater) baseURL() string {
 	b := strings.TrimRight(u.BaseURL, "/")
@@ -230,6 +238,11 @@ func (u *Updater) DownloadAndVerify(ctx context.Context, tag, destDir string) (s
 		return "", "", err
 	}
 
+	// Bind the signed checksums to the requested tag. A valid older
+	// signature must not be usable to serve an older executable here.
+	if !bytes.HasPrefix(checksumsBytes, []byte("# Shifrus "+normTag+"\n")) {
+		return "", "", errors.New("подпись относится к другой версии")
+	}
 	expectedHex, err := ParseChecksum(checksumsBytes, assetName)
 	if err != nil {
 		return "", "", err

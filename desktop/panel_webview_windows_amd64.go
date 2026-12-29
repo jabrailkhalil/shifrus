@@ -205,6 +205,7 @@ func (p *nativePanel) attach(hr uintptr, c *webObject) {
 }
 
 func (p *nativePanel) bind(v *webObject) bool {
+	current := p.controller
 	return v.on(7, "9adbe429-f36d-432b-9ddc-f8881fbd76e3", func(_ uintptr, a *webObject) {
 		if a.text(3) != p.url {
 			a.call(8, 1)
@@ -214,12 +215,14 @@ func (p *nativePanel) bind(v *webObject) bool {
 	}) && v.on(23, "15e1c6a3-c72a-4df3-91d7-d097fbec6bfd", func(_ uintptr, a *webObject) {
 		a.call(7, 2) // PermissionRequested.State = DENY
 	}) && v.on(34, "57213f19-00e6-49fa-8e07-898ea01ecbd2", func(_ uintptr, a *webObject) {
-		if p.closed || a.text(3) != p.url {
+		if p.closed || current != p.controller || a.text(3) != p.url {
 			return
 		}
 		// Never run a modal drag loop or destroy the control inside a COM callback.
 		message := a.text(5)
 		switch message {
+		case "park":
+			p.idleOK = true
 		case "minimize":
 			p.post(panelMinimize)
 		case "close":
@@ -234,6 +237,9 @@ func (p *nativePanel) bind(v *webObject) bool {
 			}
 		}
 	}) && v.on(15, "d33a35bf-1c49-4f98-93ab-006e0533fe1c", func(_ uintptr, a *webObject) {
+		if current != p.controller {
+			return
+		}
 		var ok int32
 		if !a.call(3, uintptr(unsafe.Pointer(&ok))) || ok == 0 {
 			p.failed("load")
@@ -241,6 +247,9 @@ func (p *nativePanel) bind(v *webObject) bool {
 		}
 		p.post(panelShow)
 	}) && v.on(25, "79e0aea4-990b-42d9-aa1d-0fcc2e5bc7f1", func(_ uintptr, a *webObject) {
+		if current != p.controller {
+			return
+		}
 		var kind int32
 		if a.call(3, uintptr(unsafe.Pointer(&kind))) && kind <= 1 {
 			p.failed("renderer")

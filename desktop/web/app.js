@@ -90,7 +90,7 @@ function setupFor(b) {
     el("setupTitle").textContent=word("Firefox extension","Расширение для Firefox");
     if(!isLiveSetup())el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
     if(!isLiveSetup())el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
-    el("step3").textContent=isLiveSetup()?word("The shield syncs automatically. Reload this temporary add-on after restarting Firefox.","При перезапуске Firefox загрузите дополнение заново."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
+    el("step3").textContent=isLiveSetup()?word("Your sign-ins stay in this profile.","Входы на сайтах сохранятся."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
     return;
   }
   el("step1").textContent=word("Prepare the extension and copy the folder path.","Подготовьте расширение и скопируйте путь.");
@@ -185,6 +185,15 @@ prepare.addEventListener("click", async () => {
   if (pathField.value && (!isLiveSetup()||(linkState.registered&&!linkState.stale))) {
     try {
       await navigator.clipboard.writeText(pathField.value);
+      if(isLiveSetup()){
+        prepare.disabled=true;
+        const opened=await openSetup("firefox");
+        prepare.disabled=false;
+        if(!isLiveSetup())return;
+        prepare.textContent=opened?word("Path copied","Путь скопирован"):word("Copied · Open Firefox manually","Скопировано · Откройте Firefox");
+        setTimeout(()=>{if(isLiveSetup())prepare.textContent=word("Open Firefox and copy path","Открыть Firefox и скопировать путь")},3000);
+        return;
+      }
       prepare.textContent = word("Path copied","Путь скопирован");
       setTimeout(() => {prepare.textContent = word("Copy folder path","Скопировать путь");}, 1800);
     } catch {
@@ -203,9 +212,10 @@ prepare.addEventListener("click", async () => {
     if(format!==prepare.dataset.format||state.view!=="setup")return;
     if(isLiveSetup()&&(!linkState.registered||linkState.stale)&&!await changeLink("register"))return;
     if(format!==prepare.dataset.format||state.view!=="setup"||(isLiveSetup()&&linkState.connected))return;
-    pathField.value = result.directory;
+    pathField.value = result.directory+(isLiveSetup()?"\\manifest.json":"");
     pathField.hidden = false;
-    prepare.textContent = word("Copy folder path","Скопировать путь");
+    pathField.setAttribute("aria-label",word("Extension path","Путь к расширению"));
+    prepare.textContent = isLiveSetup()?word("Open Firefox and copy path","Открыть Firefox и скопировать путь"):word("Copy folder path","Скопировать путь");
     renderLinkSetup();
   } catch {
     const folder=prepare.dataset.format==="firefox"?"extension-firefox":"extension";
@@ -339,11 +349,12 @@ function renderBrowsers(browsers, runningId) {
   el("zones").hidden=state.view!=="zones";
   document.body.classList.toggle("onHome",state.view==="home");
   el("privacyPage").hidden=!pc;
-  el("pcButton").hidden=!d.hasPCPrivacy || !primary;
+  el("pcButton").hidden=!d.hasPCPrivacy || !(primary || pc);
   el("pcButton").disabled=state.busy;
   el("browserTitle").hidden = start || configuring || pc || region || modes || details;
   el("profileMode").hidden = !configuring && !pc && !region && !details && !modes;
   el("profileMode").disabled=state.busy;
+  updateSettingsButton();
   el("picker").hidden = configuring || pc || region || start || details;
   el("modePanel").hidden=state.view!=="modes";
   const current=usingCurrent();
@@ -549,7 +560,8 @@ function render() {
 function renderUpdateButton(d) {
   const avail = d.updateAvailable || "";
   const status = d.updateStatus || "";
-  if (!avail && !status) {
+  refreshVersion(d);
+  if ((!avail && !status)||state.view==="privacy") {
     updateBtn.classList.add("hidden");
     return;
   }
@@ -561,14 +573,14 @@ function renderUpdateButton(d) {
   updateSpinIcon.classList.toggle("hidden", !isUpdating);
 
   if (status === "restarting") {
-    updateLabel.textContent = "Restarting...";
-    updateBtn.title = "Restarting with the new version";
+    updateLabel.textContent = word("Restarting…","Перезапуск…");
+    updateBtn.title = word("Restart with the new version","Перезапуск новой версии");
   } else if (status === "updating") {
-    updateLabel.textContent = "Updating...";
-    updateBtn.title = "Downloading and verifying update";
+    updateLabel.textContent = word("Updating…","Обновление…");
+    updateBtn.title = word("Downloading and verifying update","Загрузка и проверка обновления");
   } else {
     updateLabel.textContent = avail;
-    updateBtn.title = "Update to " + avail;
+    updateBtn.title = word("Update to ","Обновить до ") + avail;
   }
 }
 
@@ -640,6 +652,12 @@ updateBtn.addEventListener("click", async () => {
   const requestId = ++state.requestId;
   const st = state.data.updateStatus || "";
   if (st === "updating" || st === "restarting") return;
+  if(state.data.runningBrowserId){
+    versionNote.hidden=false;
+    versionNote.textContent=word("End the separate session first.","Сначала завершите отдельный сеанс.");
+    if(state.view!=="privacy")changeView("privacy");
+    return;
+  }
   try {
     const res = await fetch("/api/update", {
       method: "POST",

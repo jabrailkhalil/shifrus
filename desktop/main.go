@@ -414,7 +414,7 @@ func (a *appState) setError(msg string) {
 	a.mu.Unlock()
 }
 
-func (a *appState) checkUpdate(ctx context.Context) {
+func (a *appState) checkUpdate(ctx context.Context) error {
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 
@@ -423,7 +423,7 @@ func (a *appState) checkUpdate(ctx context.Context) {
 	status := a.updateStatus
 	a.mu.RUnlock()
 	if upd == nil || status != "" {
-		return
+		return errors.New("unavailable")
 	}
 
 	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -431,11 +431,12 @@ func (a *appState) checkUpdate(ctx context.Context) {
 
 	tag, available, err := upd.CheckLatest(checkCtx, appVersion)
 	if err != nil {
-		return
+		return err
 	}
 
 	a.mu.Lock()
 	if a.updateStatus == "" {
+		a.updateError = ""
 		if available {
 			a.updateAvailable = tag
 		} else {
@@ -443,6 +444,7 @@ func (a *appState) checkUpdate(ctx context.Context) {
 		}
 	}
 	a.mu.Unlock()
+	return nil
 }
 
 func (a *appState) startUpdate(ctx context.Context, shutdown context.CancelFunc) error {
@@ -457,7 +459,11 @@ func (a *appState) startUpdate(ctx context.Context, shutdown context.CancelFunc)
 		return nil
 	}
 	tag := a.updateAvailable
-	if tag == "" {
+	if a.runningBrowserID != "" {
+		a.mu.Unlock()
+		return errors.New("сначала завершите отдельный сеанс")
+	}
+	if tag == "" || !updater.IsNewer(tag, appVersion) {
 		a.mu.Unlock()
 		return errors.New("нет доступного обновления")
 	}
@@ -784,9 +790,19 @@ func main() {
 	noUI := flag.Bool("no-ui", false, "run HTTP API without opening the app window")
 	startInTray := flag.Bool("tray", false, "start in the Windows notification area and load the panel on first click")
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")
+	after := flag.Int("after-update", 0, "wait for the previous Shifrus instance to exit")
 	flag.Parse()
-
-	// Local builds do not run the upstream installer or its cleanup.
+	// Do not hand activation back to the instance that just installed us.
+	if runtime.GOOS == "windows" && *after > 0 && *after != os.Getpid() {
+		if previous, err := os.FindProcess(*after); err == nil {
+			done := make(chan struct{})
+			go func() { _, _ = previous.Wait(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(12 * time.Second):
+			}
+		}
+	}
 
 	if !*noUI {
 		release, err := claimUI()
@@ -819,30 +835,7 @@ func main() {
 	}
 	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
 
-	if upd != nil {
-		go func() {
-			initial := time.NewTimer(2 * time.Second)
-			defer initial.Stop()
-			select {
-			case <-ctx.Done():
-				return
-			case <-initial.C:
-				state.checkUpdate(ctx)
-			}
-
-			ticker := time.NewTicker(updater.CheckInterval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					state.checkUpdate(ctx)
-				}
-			}
-		}()
-	}
-
+	// GitHub is contacted only on request, never just for opening the panel.
 	go func() {
 		// A forced start can land between ticks. Limit polling to active profiles.
 		ticker := time.NewTicker(time.Second)
@@ -980,6 +973,17 @@ func main() {
 		writeJSON(w, http.StatusOK, state.snapshot())
 	})
 
+	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		if err := state.checkUpdate(r.Context()); err != nil {
+			http.Error(w, "unavailable", 502)
+			return
+		}
+		writeJSON(w, http.StatusOK, state.snapshot())
+	})
 	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

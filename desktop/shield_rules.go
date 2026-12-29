@@ -148,4 +148,16 @@ var shieldRules = []shieldRule{
 	{"yax-winners-eu-west-1-rtb.adroll.com", "ads"},
 	{"yax-winners-us-east-1-rtb.adroll.com", "ads"},
 	{"yax-winners-us-west-2-rtb.adroll.com", "ads"},
+	// Append only. Existing selections refer to literal hostnames, and
+	// concurrent elevated requests carry a mask in this exact order.
+	{"api-eu.mixpanel.com", "app"},
+	{"api-in.mixpanel.com", "app"},
+	{"dc.services.visualstudio.com", "app"},
+	{"browser-intake-datadoghq.com", "app"},
+	{"browser-intake-datadoghq.eu", "app"},
+	{"browser-intake-us3-datadoghq.com", "app"},
+	{"browser-intake-us5-datadoghq.com", "app"},
+	{"browser-intake-ap1-datadoghq.com", "app"},
+	{"browser-intake-ap2-datadoghq.com", "app"},
+	{"browser-intake-uk1-datadoghq.com", "app"},
 }

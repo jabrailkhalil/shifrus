@@ -71,6 +71,7 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	basic := &basicProtection{settings, shield}
 	firefox := newFirefoxBridge()
 	mux.Handle("/api/firefox", gate.guard(firefox))
+	mux.Handle("/api/setup", gate.guard(http.HandlerFunc(app.openSetup)))
 	mux.Handle("/api/privacy/controls", gate.guard(settings))
 	mux.Handle("/api/privacy/shield", gate.guard(shield))
 	mux.Handle("/api/privacy/audit", gate.guard(http.HandlerFunc(shield.audit)))

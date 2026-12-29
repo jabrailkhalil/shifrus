@@ -75,6 +75,12 @@ async function changeLink(action){
 }
 el("disconnectFirefox").textContent=word("Disconnect Firefox","Отключить связь с Firefox");
 el("disconnectFirefox").onclick=()=>changeLink("remove");
+async function openSetup(action){
+  try{
+    const reply=await fetch("/api/setup?"+action,{method:"POST",headers:apiHeaders()});
+    return reply.ok;
+  }catch{return false}
+}
 const debugUrl="about:debugging#/runtime/this-firefox";
 const debugPath=pcBtn(debugUrl,"link-button");
 debugPath.id="debugPath";
@@ -104,17 +110,17 @@ function renderLinkSetup(){
   const ready=linkState.registered&&!linkState.stale;
   const step=el("step1");
   if(!step.contains(debugPath)){
-    step.replaceChildren(word("In Firefox, open ","В Firefox откройте "),debugPath);
+    step.replaceChildren(word("Open Firefox below, or copy ","Нажмите кнопку внизу или скопируйте адрес "),debugPath);
   }
   el("step2").textContent=ready&&pathField.value?
-    word("Click “Load Temporary Add-on” and select manifest.json in the folder below.","Нажмите «Загрузить временное дополнение» и выберите manifest.json из папки ниже."):
+    word("Choose “Load Temporary Add-on”, paste the file path and press Enter.","В Firefox нажмите «Загрузить временное дополнение», вставьте путь и нажмите Enter."):
     word("Prepare the add-on below, then load its manifest.json as a temporary add-on.","Подготовьте дополнение внизу. В Firefox загрузите его manifest.json как временное дополнение.");
   note.textContent=linkState.error?bridgeError(linkState.error):
     linkState.stale?word("Shifrus was moved. Update the connection.","Путь к Shifrus изменился. Обновите связь."):
     linkState.connected?(firefoxFeatures(basicData).some(key=>linkState[key]==="blocked")?
         word("Firefox could not apply the settings. Check for another extension or a browser policy.","Не удалось изменить настройки Firefox. Проверьте, не управляет ли ими другое расширение или политика браузера."):
         word("Firefox is connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
-    ready?word("Waiting for the Firefox add-on","Ждём дополнение Firefox"):
+    ready?word("Temporary until Firefox closes. Already installed? Click Shifrus in Firefox first.","До закрытия Firefox. Если дополнение уже есть, нажмите его значок в Firefox."):
     word("Connect this Windows account. Firefox will receive the settings you choose.","Подключение для вашей учётной записи Windows. Firefox получит выбранные настройки.");
   note.classList.toggle("linked",!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
   if(!pathField.value)prepare.textContent=linkState.stale?word("Update connection","Обновить связь"):
