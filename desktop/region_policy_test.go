@@ -100,3 +100,23 @@ func TestUniformRouteStopsWhenTunnelChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceLaunchRequiresUnchangedLocalReport(t *testing.T) {
+	p := regionPolicy{Expected: "service"}
+	if !p.valid("launch") || p.valid("preview") || p.valid("routes") ||
+		(regionPolicy{Expected: "service", ServiceOnly: true}).valid("launch") ||
+		(regionPolicy{Expected: "service", Site: "example.test"}).valid("launch") {
+		t.Fatal("ordinary IP mode is only valid for a confirmed launch")
+	}
+	if p.warning(routes.Report{Status: "service"}) != "" {
+		t.Fatal("ordinary network should allow explicit IP mode")
+	}
+	for _, report := range []routes.Report{
+		{Status: "possible"}, {Status: "split"}, {Status: "blocked"},
+		{Status: "service", Split: true}, {Status: "service", Target: "proxy"},
+	} {
+		if p.warning(report) == "" {
+			t.Fatalf("route change accepted: %+v", report)
+		}
+	}
+}

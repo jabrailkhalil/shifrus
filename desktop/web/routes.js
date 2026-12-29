@@ -80,7 +80,9 @@ el("syncIP").onclick=async()=>{
      body:JSON.stringify({browserId:state.selectedBrowserId}),signal:AbortSignal.timeout(6000)});
    const report=await readJSONSafe(reply);
    eligible=reply.ok&&report.status==="service"&&!report.split;
-   if(eligible&&report.target)policy={expected:report.target};
+   // Distinguish an ordinary service route from the user's separate
+   // override that allows a service lookup even on split routes.
+   if(eligible)policy={expected:report.target||"service"};
  }catch{ /* Local time is safe when route checks fail. */ }
  finally{
    state.refreshing=false;

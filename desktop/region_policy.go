@@ -43,6 +43,9 @@ func (p regionPolicy) valid(action string) bool {
 			return p.Expected == "direct" || p.Expected == "proxy"
 		}
 	}
+	if p.Site == "" && p.Expected == "service" {
+		return action == "launch" && !p.ServiceOnly
+	}
 	if p.Site == "" && p.Expected != "" {
 		return (action == "preview" || action == "launch") && !p.ServiceOnly && (p.Expected == "proxy" || p.Expected == "direct")
 	}
@@ -75,6 +78,10 @@ func (p regionPolicy) warning(report routes.Report) string {
 		}
 	} else if report.Status != "service" && !p.ServiceOnly {
 		return report.Status
+	} else if p.Expected == "service" {
+		if report.Target != "" || report.Split {
+			return "changed"
+		}
 	} else if p.Expected != "" && report.Target != p.Expected {
 		return "changed"
 	}

@@ -72,7 +72,7 @@ if (api.runtime.getBrowserInfo) {
 const messages = {
   different:t('Different or blocked routes. Choose the VPN city under Time zone.','Маршруты различаются или заблокированы. В разделе «Часовой пояс» выберите город VPN.'),
   uncertain:t('Cannot compare routes. Select a time zone.','Не удалось сверить маршруты. Выберите часовой пояс вручную.'),
-  desktop:t('Connect Shifrus for Windows to compare routes.','Для сверки маршрутов подключите Shifrus для Windows.'),
+  desktop:t('Connect the Shifrus desktop app to check routes.','Для проверки маршрутов подключите приложение Shifrus на компьютере.'),
   changed:t('Route changed. Check again.','Маршрут изменился. Повторите проверку.'),
   offline: t('Could not check the time zone. Showing the normal page time.', 'Не удалось определить пояс. Страница показывает обычное время.'),
   invalid: t('Enter a valid local date and time.', 'Укажите существующую дату и время.'),
@@ -82,7 +82,7 @@ const messages = {
 const form = byId('form'), tools = byId('tools'), when = byId('when');
 let canVerify = false;
 const routeCheck=byId('routeCheck');
-byId('routeText').textContent=t('Compare routes in Shifrus','Сверять маршруты в Shifrus');
+byId('routeText').textContent=t('Send this hostname to Shifrus on this computer for a route check','Передать домен в Shifrus на этом компьютере для проверки маршрута');
 routeCheck.addEventListener('change',()=>{notice('');displayMode()});
 const reset = byId('reset'), apply = byId('apply');
 byId('vpn').textContent = t('By IP','По IP');
@@ -363,11 +363,8 @@ try {
     canVerify = ['win','mac'].includes((await api.runtime.getPlatformInfo().catch(()=>null))?.os);
   }
   await request('read');
-  if(state?.mode==='vpn')routeCheck.checked=!!state.verify;
-  else if(canVerify) {
-    const current=(await api.storage.session.get('desktopShield')).desktopShield;
-    routeCheck.checked=['on','off','blocked'].includes(current);
-  }
+  // A desktop connection does not authorize sharing a tab's hostname.
+  routeCheck.checked=canVerify && state?.mode==='vpn' && !!state.verify;
   if (state) form.elements.mode.value = state.mode;
   if(state?.mode==='zone')zoneChoice.value=state.zone;
   tools.disabled = false;

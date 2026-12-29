@@ -176,6 +176,20 @@ async function exercise(firefox) {
   }
   assert.equal(session['clock:7'],undefined);
   assert.equal(session['filter:7'],undefined);
+  // An earlier network selection must not override a newer manual choice,
+  // even when a Chromium permission prompt outlives the original popup.
+  const prompt = Promise.withResolvers();
+  const request = api.permissions.request;
+  if (!firefox) api.permissions.request = () => prompt.promise;
+  const superseded = command('vpn');
+  assert.equal((await command('zone',{zone:'Europe/Paris'})).state.zone,'Europe/Paris');
+  prompt.resolve(true);
+  assert.ok((await superseded).error);
+  api.permissions.request = request;
+  assert.equal(session['clock:7'].mode,'zone');
+  assert.equal(session['clock:7'].zone,'Europe/Paris');
+  assert.equal(external.length,3);
+  await command('reset');
   for (const cancel of ['revoke','late','reset','close','navigate']) {
     const before = external.length;
     const complete = delayNextLookup();
