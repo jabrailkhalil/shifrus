@@ -585,16 +585,14 @@ function renderUpdateButton(d) {
 }
 
 async function fetchState() {
-  if (state.busy || state.fetchingState) return;
+  if (state.busy || state.fetchingState || document.documentElement.dataset.session==="closed") return;
   state.fetchingState = true;
   const requestId = state.requestId;
   try {
-    const res = await panelFetch("/api/state", {
-      cache: "no-store",
-
-    });
-    if (!res.ok) return;
+    const res = await panelFetch("/api/state", {signal:AbortSignal.timeout(6000)});
+    if (!res.ok) throw Error();
     const data = await readJSONSafe(res);
+    if (!data?.appVersion) throw Error();
     if (state.busy || state.refreshing || requestId !== state.requestId) return;
     const first=!state.data;
     state.data = data;
@@ -603,9 +601,11 @@ async function fetchState() {
       if(state.hasBasic&&!data.runningBrowserId)state.view="start";
     }
     render();
+    setPanelConnectivity("connected");
     if(first && state.view==="start")updateBasic("status");
     if(state.hasBasic&&(first||isLiveSetup()||linkState.registered||usingCurrent()&&state.view==="home"))refreshConnection();
   } catch {
+    if(requestId===state.requestId)setPanelConnectivity("offline");
   } finally {
     state.fetchingState = false;
   }

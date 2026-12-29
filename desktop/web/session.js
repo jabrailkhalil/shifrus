@@ -18,19 +18,7 @@ const panelFetch = (() => {
     } catch {return null}
   };
   const authorized=authorize();
-  const unavailable=()=>{
-    document.documentElement.dataset.session="closed";
-    document.title="Shifrus";
-    const note=document.createElement("p");
-    note.className="sessionNotice";
-    note.setAttribute("role","alert");
-    note.textContent=navigator.language.toLowerCase().startsWith("ru")?
-      "Нет связи с приложением. Закройте это окно и откройте Shifrus заново.":
-      "This panel is disconnected. Close this window and reopen Shifrus.";
-    const main=document.querySelector("main");
-    if(main)main.inert=true;
-    if(!document.querySelector(".sessionNotice"))document.body.append(note);
-  };
+  const unavailable=()=>setPanelConnectivity("closed");
   document.addEventListener("DOMContentLoaded",async()=>{
     if(!await authorized)unavailable();
   });
@@ -47,6 +35,29 @@ const panelFetch = (() => {
     return response;
   };
 })();
+
+// Hide any previously confirmed status until a complete local state response
+// arrives. A revoked credential must not be reactivated by a late response.
+function setPanelConnectivity(next) {
+  const page=document.documentElement.dataset;
+  if(page.session==="closed"||page.session===next)return;
+  page.session=next;
+  const main=document.querySelector("main");
+  if(main)main.inert=next!=="connected";
+  const old=document.querySelector(".sessionNotice");
+  if(next==="connected"){old?.remove();return}
+  document.title="Shifrus";
+  const note=old||document.createElement("p");
+  note.className="sessionNotice";
+  note.setAttribute("role","alert");
+  const ru=navigator.language.toLowerCase().startsWith("ru");
+  note.textContent=next==="closed"?(ru?
+    "Нет связи с приложением. Закройте это окно и откройте Shifrus заново.":
+    "This panel is disconnected. Close this window and reopen Shifrus."):(ru?
+    "Состояние защиты неизвестно. Восстанавливаем связь с Shifrus…":
+    "Protection status is unknown. Reconnecting to Shifrus…");
+  if(!old)document.body.append(note);
+}
 
 // This stream only keeps the native lifetime in sync. fetch allows a private
 // request header, whereas EventSource would put the credential in the URL.

@@ -462,5 +462,5 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
  #privacyPage #shieldActions button {min-height:31px;}
 }
 
-html[data-session="closed"] main { visibility:hidden }
+html:is([data-session="closed"],[data-session="offline"]) :is(main,#pcButton) { visibility:hidden }
 .sessionNotice { position:fixed; inset:24% 28px auto; color:#f0f3f5; font-size:15px; line-height:1.55; text-align:center }

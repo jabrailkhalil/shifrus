@@ -193,7 +193,15 @@ async function loadShield(action="status"){
 }
 el("shieldDetails").addEventListener("click",()=>shieldDetails(true));
 el("shieldDone").addEventListener("click",()=>shieldDetails(false));
-el("shieldSearch").addEventListener("input",showShieldDomains);
+const searchField=el("shieldSearch");
+installDomainPaste(searchField);
+searchField.addEventListener("input",showShieldDomains);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&searchField.value){
+    searchField.value="";
+    showShieldDomains();
+  }
+});
 el("shieldList").addEventListener("keydown",event=>{
   if(event.isComposing || event.altKey || event.ctrlKey || event.metaKey)return;
   const field=el("shieldSearch");

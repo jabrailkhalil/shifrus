@@ -1,0 +1,231 @@
+"""CI only. Exercise the shipped DNR module in temporary Chromium and Firefox extensions."""
+
+import http.client
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PASS_TITLE = "Shifrus DNR PASS on/on/blocked/off/on/off"
+FAIL_TITLE = "Shifrus DNR FAIL "
+
+SCENARIO = r"""
+import {claudeFilter, claudeRuleID} from './claude-filter.js';
+import {domains} from './domains.js';
+import {setFilter, filterCommand} from './privacy.js';
+const api = globalThis.browser ?? globalThis.chrome;
+const dnr = api.declarativeNetRequest;
+const set = claudeFilter(api);
+const states = [];
+let phase = 'start';
+
+async function checkRegions() {
+  phase = 'optional-permissions';
+  for (const host of ['https://get.geojs.io/*','https://ipwho.is/*']) {
+    if (await api.permissions.contains({origins:[host]})) throw Error();
+  }
+}
+async function expectRules(enabled) {
+  const rules = await dnr.getSessionRules();
+  const rule = rules[0];
+  if (rules.length !== Number(enabled)) throw Error();
+  if (enabled && (rule.id !== claudeRuleID || rule.action.type !== 'block' ||
+      rule.condition.initiatorDomains?.join() !== 'claude.ai' ||
+      rule.condition.requestDomains?.length !== domains.length)) throw Error();
+}
+async function step(enabled, expected) {
+  phase = 'step-' + (states.length + 1) + '-expect-' + expected;
+  const actual = await set(enabled);
+  states.push(actual);
+  phase += '-got-' + actual;
+  if (actual !== expected) throw Error();
+  await expectRules(expected === 'on');
+}
+async function checkTabFilter() {
+  phase = 'current-tab';
+  const {id} = await api.tabs.getCurrent();
+  if (!Number.isInteger(id) || id < 1) throw Error();
+  // This is just an initiator condition. Never navigate the test tab.
+  const origin = 'https://example.test';
+  const key = 'filter:' + id;
+  const read = () => filterCommand({id,origin,action:'privacy'});
+  phase = 'tab-enable';
+  await setFilter(id,origin,true);
+  phase = 'tab-rule';
+  const rules = await dnr.getSessionRules();
+  if (rules.length !== 1 || rules[0].action.type !== 'block' ||
+      rules[0].condition.tabIds?.join() !== String(id) ||
+      rules[0].condition.initiatorDomains?.join() !== 'example.test') throw Error();
+  phase = 'tab-state';
+  const state = await read();
+  const saved = (await api.storage.session.get(key))[key];
+  if (!state.external || state.aliases || state.paused || saved?.origin !== origin ||
+      saved.ids?.join() !== String(rules[0].id)) throw Error();
+  phase = 'tab-disable';
+  await setFilter(id,origin,false);
+  await expectRules(false);
+  phase = 'tab-cleanup';
+  if ((await read()).external || Object.hasOwn(await api.storage.session.get(key),key)) throw Error();
+}
+try {
+  await checkRegions();
+  phase = 'initial-rules';
+  await expectRules(false);
+  await step(true,'on');
+  await step(true,'on');
+  phase = 'external-removal';
+  await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
+  await expectRules(false);
+  await step(true,'blocked');
+  await step(false,'off');
+  await step(true,'on');
+  await step(false,'off');
+  await checkTabFilter();
+  await checkRegions();
+  document.title = 'Shifrus DNR PASS ' + states.join('/');
+} catch {
+  document.title = 'Shifrus DNR FAIL ' + phase;
+}
+"""
+
+
+def build_extension(directory, firefox=True):
+    """Create an unpacked test copy. Both browsers use the same local page."""
+    directory = Path(directory)
+    shutil.copytree(ROOT / "src", directory)
+    if firefox:
+        shutil.copyfile(ROOT / "firefox/manifest.json", directory / "manifest.json")
+    # Keep the distribution manifest and permissions. Replace only the copy's
+    # entry point so no native-messaging watchdog competes with the DNR test.
+    (directory / "worker.js").write_text(
+        "const api = globalThis.browser ?? globalThis.chrome;\n"
+        "api.tabs.create({url:api.runtime.getURL('smoke.html')});\n",
+        encoding="utf-8",
+    )
+    (directory / "smoke.html").write_text(
+        '<!doctype html><meta charset="utf-8"><title>Shifrus DNR loading</title>'
+        '<script type="module" src="smoke.js"></script>',
+        encoding="utf-8",
+    )
+    (directory / "smoke.js").write_text(SCENARIO, encoding="utf-8")
+    return directory
+
+
+def run(temp, browser):
+    firefox = browser == "firefox"
+    unpacked = build_extension(temp / "extension", firefox=firefox)
+    if firefox:
+        xpi = temp / "smoke.xpi"
+        with zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as archive:
+            for file in unpacked.iterdir():
+                archive.write(file, file.name)
+
+    host = "127.0.0.1"
+    with socket.socket() as sock:
+        sock.bind((host, 0))
+        port = sock.getsockname()[1]
+
+    def request(method, path, body=None):
+        connection = http.client.HTTPConnection(host, port, timeout=45)
+        try:
+            data = None if body is None else json.dumps(body)
+            connection.request(method, path, data, {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            if response.status != 200:
+                # Driver error bodies may include profile paths or page data.
+                raise RuntimeError(f"WebDriver {method} {path.rsplit('/', 1)[-1]} HTTP {response.status}")
+            return json.load(response)["value"]
+        finally:
+            connection.close()
+
+    # Geckodriver creates a fresh profile in TMPDIR. No host browser profile,
+    # public sites or remote HTTP endpoints are required for this test.
+    env = dict(os.environ, TMPDIR=str(temp), MOZ_DISABLE_NONLOCAL_CONNECTIONS="1")
+    command = (["geckodriver", "--host", host, "--port", str(port)] if firefox
+               else ["msedgedriver", f"--port={port}"])
+    driver = subprocess.Popen(
+        command,
+        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    session = None
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and driver.poll() is None:
+            try:
+                if request("GET", "/status")["ready"]:
+                    break
+            except ConnectionRefusedError:
+                pass
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("WebDriver did not start")
+        prefs = {
+            "network.proxy.type": 1,
+            "network.proxy.socks": host, "network.proxy.socks_port": 9,
+            "network.proxy.socks_remote_dns": True, "network.proxy.no_proxies_on": host,
+            "network.dns.disablePrefetch": True, "network.trr.mode": 5,
+            "network.captive-portal-service.enabled": False,
+            "network.connectivity-service.enabled": False,
+            "datareporting.healthreport.uploadEnabled": False,
+        }
+        capabilities = {
+            "browserName": "firefox",
+            "moz:firefoxOptions": {"args": ["-headless"], "prefs": prefs},
+        } if firefox else {
+            "browserName": "MicrosoftEdge",
+            "ms:edgeOptions": {
+                "excludeSwitches": ["disable-extensions"],
+                "args": ["--headless=new", "--no-first-run", "--disable-background-networking",
+                         "--proxy-server=http://127.0.0.1:9", "--disable-sync",
+                         f"--user-data-dir={temp / 'profile'}", f"--load-extension={unpacked}"],
+            },
+        }
+        info = request("POST", "/session", {"capabilities": {"alwaysMatch": capabilities}})
+        session = "/session/" + info["sessionId"]
+        print(browser, info["capabilities"]["browserVersion"], flush=True)
+        if firefox:
+            addon = request("POST", session + "/moz/addon/install", {"path": str(xpi), "temporary": True})
+            manifest = json.loads((unpacked / "manifest.json").read_text(encoding="utf-8"))
+            if addon != manifest["browser_specific_settings"]["gecko"]["id"]:
+                raise RuntimeError("Unexpected temporary add-on ID")
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            for handle in request("GET", session + "/window/handles"):
+                request("POST", session + "/window", {"handle": handle})
+                title = request("GET", session + "/title")
+                if title == PASS_TITLE:
+                    print(title, "with tab filter cleanup and no region host grants")
+                    return
+                if title.startswith(FAIL_TITLE):
+                    raise RuntimeError(title[:100])
+            time.sleep(0.2)
+        raise RuntimeError("The extension did not report the DNR result")
+    finally:
+        try:
+            if session:
+                request("DELETE", session)
+        finally:
+            driver.terminate()
+            try:
+                driver.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                driver.kill()
+                driver.wait()
+
+
+if __name__ == "__main__":
+    if (sys.platform != "linux" or os.getenv("CI") != "true" or
+            os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"):
+        sys.exit("This smoke test requires a disposable GitHub-hosted Linux runner.")
+    with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as folder:
+        if len(sys.argv) != 2 or sys.argv[1] not in ("firefox", "edge"):
+            sys.exit("Specify firefox or edge")
+        run(Path(folder), sys.argv[1])

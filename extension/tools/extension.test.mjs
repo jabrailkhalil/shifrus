@@ -111,3 +111,66 @@ test('IP provider fallbacks respect per-route consent and omit credentials',asyn
   await assert.rejects(networkZone(undefined,2));assert.deepEqual(seen,['ipwho.is']);
   await assert.rejects(networkZone(undefined,1));assert.deepEqual(seen,['ipwho.is','get.geojs.io']);
 });
+
+test('Pausing a tab retains only its origin and switches, and resume counts from a new interval',async t=>{
+  const session={}, rules=new Map(), samples=[], requests=[];
+  const asset='chrome-extension://test/aliases.dat';
+  const tab={id:7,origin:'https://www.microsoft.com'};
+  const key='filter:'+tab.id;
+  const switches={external:true,aliases:true};
+  let now=1000, fail=false;
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',async url=>{
+    requests.push(url);
+    return new Response(readFileSync(new URL('../src/aliases.dat',import.meta.url)));
+  });
+  globalThis.chrome={
+    runtime:{getURL:name=>'chrome-extension://test/'+name},
+    storage:{session:{
+      async get(){return structuredClone(session)},
+      async set(values){if(fail) throw Error('storage');Object.assign(session,structuredClone(values))},
+      async remove(name){delete session[name]}
+    }},
+    declarativeNetRequest:{
+      async getSessionRules(){return [...rules.values()]},
+      async updateSessionRules({removeRuleIds,addRules}){
+        for(const id of removeRuleIds) rules.delete(id);
+        for(const rule of addRules) rules.set(rule.id,rule);
+      },
+      async getMatchedRules(query){
+        samples.push(query);
+        return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId}}))};
+      }
+    }
+  };
+  t.after(()=>{delete globalThis.chrome;});
+  const {filterCommand,checkFilter}=await import('../src/privacy.js');
+  const send=action=>filterCommand({...tab,action,...switches});
+  assert.equal((await send('filter')).blocked,2);
+  assert.equal(rules.size,2);
+  const active=structuredClone(session);
+  fail=true;
+  await assert.rejects(send('pause'),/storage/);
+  assert.deepEqual(session,active);
+  assert.equal(rules.size,2);
+  fail=false;
+  assert.equal((await send('pause')).paused,true);
+  assert.equal((await send('stats')).blocked,null);
+  assert.deepEqual(session,{[key]:{origin:tab.origin,paused:switches}});
+  assert.equal(rules.size,0);
+  assert.deepEqual(samples,[{tabId:tab.id,minTimeStamp:1000}]);
+  fail=true;
+  await assert.rejects(send('resume'),/storage/);
+  assert.equal(rules.size,0);
+  assert.deepEqual(session,{[key]:{origin:tab.origin,paused:switches}});
+  fail=false;
+  now=2000;
+  const resumed=await send('resume');
+  assert.equal(resumed.blocked,2);
+  assert.equal(resumed.external && resumed.aliases,true);
+  assert.deepEqual(samples.at(-1),{tabId:tab.id,minTimeStamp:2000});
+  assert.deepEqual(requests,[asset]);
+  await send('pause');
+  await checkFilter(tab.id,'https://different.test');
+  assert.deepEqual(session,{});
+});

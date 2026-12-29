@@ -230,6 +230,13 @@ async function compareRoutes(){
 }
 el("siteForm").onsubmit=event=>{event.preventDefault();compareRoutes()};
 el("siteName").oninput=resetCheck;
+installDomainPaste(el("siteName"));
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden||state.view!=="routes"||!state.data)return;
+ el("siteName").value="";
+ el("routeTable").replaceChildren();
+ resetCheck();
+});
 el("useRoute").onclick=()=>{
  if(!checked||el("useRoute").hidden)return;
  const {r,site}=checked;

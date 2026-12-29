@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shifrus",
   "description": "Adjust time, filter known trackers in the current tab and copy a link without campaign tags.",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "alarms", "declarativeNetRequest"],
   "optional_host_permissions": ["https://get.geojs.io/*", "https://ipwho.is/*"],

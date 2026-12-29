@@ -11,6 +11,20 @@ env:
   GOTOOLCHAIN: local
   VERSION: 1.4.8
 jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, edge]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native filtering and local state in a disposable browser
+        run: python3 -B extension/tools/browser_smoke.py ${{ matrix.browser }}
+
   mac:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -80,7 +94,7 @@ jobs:
           go test -count=1 -v ./...
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem desktop/web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
-          node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
+          node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
       - name: Package and test the Windows panel in an empty profile
         run: |
           go build -trimpath -ldflags "-s -w -X main.appVersion=$env:VERSION -H=windowsgui" -o dist/Shifrus.exe ./desktop

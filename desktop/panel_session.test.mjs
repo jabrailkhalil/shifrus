@@ -46,3 +46,26 @@ test("exchange once, scrub history, bind requests to this panel and omit cookies
     assert.equal(calls.length,3);
   }
 });
+
+test("hide stale results on disconnect and never revive a closed session",()=>{
+  let note;
+  const main={inert:false}, dataset={};
+  const document={documentElement:{dataset},addEventListener(){},
+    querySelector:key=>key==="main"?main:note,
+    createElement:()=>({setAttribute(){},remove(){note=undefined}}),
+    body:{append:node=>{note=node}}};
+  const update=vm.runInNewContext(script+"\nsetPanelConnectivity",{
+    location:{hash:""},document,window:{addEventListener(){}},navigator:{language:"en"}
+  });
+  update("offline");
+  assert.equal(main.inert,true);
+  assert.match(note.textContent,/unknown/);
+  update("connected");
+  assert.equal(main.inert,false);
+  assert.equal(note,undefined);
+  update("closed");
+  update("connected");
+  assert.equal(dataset.session,"closed");
+  assert.equal(main.inert,true);
+  assert.match(note.textContent,/reopen/);
+});

@@ -30,14 +30,17 @@ async function replace(id, origin, external, aliases, paused) {
   }
   if (external) block('thirdParty', domains);
   if (aliases) block('firstParty', extra);
-  const state = {origin,external,aliases,paused,ids:rules.map(r=>r.id),since:Date.now()};
+  // Pausing ends the counting interval. Keep only the site and switches
+  // needed to resume, and start a fresh interval when rules are reinstalled.
+  const ids = rules.map(r=>r.id);
+  const state = paused ? {origin,paused} : {origin,external,aliases,paused,ids,since:Date.now()};
   await dnr.updateSessionRules({removeRuleIds:old.map(r=>r.id),addRules:rules});
   try {
     if (rules.length || paused) await api.storage.session.set({[key(id)]:state});
     else await api.storage.session.remove(key(id));
   } catch (error) {
     // The switches must never show a change that could not be saved.
-    await dnr.updateSessionRules({removeRuleIds:state.ids,addRules:old});
+    await dnr.updateSessionRules({removeRuleIds:ids,addRules:old});
     throw error;
   }
   return rules.length || paused ? state : null;

@@ -19,3 +19,26 @@ test("group plus search terms, no regex or HTML interpretation", () => {
   assert.deepEqual(query(".*"), []);
   assert.equal(query("  ").length, rules.length);
 });
+
+test("user paste inserts the host only before the input event", () => {
+  let onpaste;
+  const events=[];
+  context.Event=Event;
+  const field={value:"old.test",maxLength:253,
+    addEventListener(type,listener){assert.equal(type,"paste");onpaste=listener},
+    dispatchEvent(event){events.push([event.type,this.value])}};
+  context.installDomainPaste(field);
+  for(const [text,host] of [
+    ["https://name:password@EXAMPLE.test:443/callback?token=abcd#p","example.test"],
+    ["//login.test/path","login.test"],["login.test?session=abc","login.test"],
+    ["x@y.test","y.test"],["file:///private.txt",""],["https://",""],
+    ["https://example.test\nhttps://second.test",""]
+  ]){
+    let blocked=false;
+    onpaste({clipboardData:{getData:()=>text},preventDefault(){blocked=true}});
+    assert.equal(blocked,true);
+    assert.deepEqual(events.pop(),["input",host]);
+  }
+  assert.equal(context.pastedDomain("ads pixel"),null);
+  assert.equal(context.pastedDomain("name.test"),null);
+});
