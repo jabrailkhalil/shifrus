@@ -127,6 +127,7 @@ choice.addEventListener("keydown",event=>{
   }
 });
 function backToParent(){
+  if(state.view==="privacy"&&pcScreen==="Shield"&&!el("shieldList").hidden){shieldDetails(false);return;}
   if(state.view==="privacy" && pcScreen!=="hub")showPrivacy("hub");
   else changeView("home");
 }

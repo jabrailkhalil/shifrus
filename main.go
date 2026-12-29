@@ -715,6 +715,9 @@ func withSecurityMiddleware(next http.Handler, expectedHost, expectedOrigin, api
 
 func main() {
 	runtime.LockOSThread()
+	if len(os.Args) > 1 && os.Args[1] == "--tracking-filter" {
+		os.Exit(applyShieldCommand(os.Args[2:]))
+	}
 
 	noUI := flag.Bool("no-ui", false, "run HTTP API without opening the app window")
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")

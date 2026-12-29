@@ -7,6 +7,7 @@ el("pcButton").addEventListener("click",()=>changeView("privacy"));
 let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
+  Shield:[word("Tracker filter","Фильтр трекеров"),word("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
   Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Персонализация и история запусков"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Отдельный профиль без Claude Desktop"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
   Links:[word("Access and activity","Доступ и активность"),word("Permissions and recent use","Разрешения и обращения за 7 дней"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
@@ -50,6 +51,7 @@ function pcStatus(text){
   el("pcStatus").hidden=!text;
 }
 function closePrivacy(){
+  leaveShield();
   clearIsolationScreens();
   clearPCResults();
   el("wsbDirectory").value="";
@@ -65,6 +67,7 @@ function showPrivacy(id){
   el("privacyHub").hidden=id!=="hub";
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
   el("privacyPage").scrollTop=0;
+  if(id==="Shield"||id==="hub")loadShield();
   if(id==="Options")loadOptions();
   if(id==="Web")renderWeb();
   if(id==="Links")toggleActivity(false);

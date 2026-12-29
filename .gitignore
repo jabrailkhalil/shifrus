@@ -17,3 +17,10 @@ dist/
 /instance.json
 /browser-choice.json
 /ui.lock
+
+# go mod vendor copies upstream docs and CI configuration too.
+# Track the library and its license for offline builds.
+/vendor/github.com/txn2/txeh/*
+!/vendor/github.com/txn2/txeh/*.go
+!/vendor/github.com/txn2/txeh/LICENSE
+!/vendor/github.com/txn2/txeh/NOTICE

@@ -317,10 +317,10 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 #privacyPage :is(p,ol) {margin:0;color:#b9b9c3;font-size:13px;line-height:1.45}
 .pcStack {display:flex;flex-direction:column;gap:9px;min-width:0;}
 #privacyPage .sub-btn {min-height:36px;padding:7px 10px;flex:none;}
-#privacyHub {gap:6px;}
+#privacyHub {gap:5px;}
 .pcCard {display:flex;align-items:center;gap:11px;width:100%;text-align:start;
   background:var(--surface);border:1px solid var(--border);border-radius:11px;
-  min-height:55px;cursor:pointer;padding:9px 10px;color:var(--text);}
+  min-height:46px;cursor:pointer;padding:5px 10px;flex-shrink:0;color:var(--text);}
 .pcCard:hover {background:var(--surface-elevated);border-color:var(--border-strong);}
 .pcCard:active {background:#232326;}
 .pcCard>svg {width:15px;height:15px;flex:none;color:#a6a6b0;margin-inline-start:auto;}
@@ -329,7 +329,7 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
   background:rgba(242,184,141,.09);display:grid;place-items:center;}
 .pcIcon svg {height:19px;width:19px;}
 .pcCard strong,.pcSetting strong {font-weight:550;font-size:14px;line-height:1.3;display:block;}
-.pcCard small,.pcState {display:block;margin-top:3px;color:#b5b5bf;font-size:12px;line-height:1.32;}
+.pcCard small,.pcState {display:block;margin-top:2px;color:#b5b5bf;font-size:12px;line-height:1.25;}
 .pcSetting {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;
   padding:10px 11px;background:var(--surface);border:1px solid var(--border);border-radius:11px;}
 .pcSetting p {grid-column:1/-1;}
@@ -406,4 +406,48 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 @media (max-width:330px),(max-height:350px) {
  #privacyPage :is(#portableIntro,#historyTip) {font-size:12px;}
  #privacyPage #portableCard {padding:9px;}
+}
+
+#navShield.enabled small,#navShield.enabled .pcIcon,#shieldStatus.enabled {color:#91d6af;}
+#navShield.enabled .pcIcon {background:rgba(120,212,162,.1);}
+#privacyShield {gap:6px;}
+#shieldStatus {font-size:13px;font-weight:550;line-height:1.4;color:#c1c1c9;}
+#shieldStatus.issue {color:var(--accent);}
+#shieldBody,#shieldMain,#shieldList {gap:7px;}
+#privacyPage :is(#shieldIntro,#shieldNote,#shieldListTip) {font-size:12px;line-height:1.38;}
+#shieldActions {display:flex;gap:8px;align-items:center;}
+#privacyPage #shieldActions button {min-width:0;flex:1;min-height:34px;padding:6px 9px;}
+#shieldApply:enabled {color:#181411;background:var(--accent);border-color:transparent;font-weight:600;}
+#shieldApply:hover:enabled {filter:brightness(1.07);}
+#shieldApply:disabled {opacity:.65;}
+#privacyPage :is(#shieldDetails,#shieldDone) {padding:4px 8px;color:var(--accent);}
+.shieldRows {border:1px solid var(--border);border-radius:11px;background:var(--surface);padding:0 10px;}
+.shieldRows label {display:flex;align-items:center;gap:9px;min-height:34px;padding:5px 0;cursor:pointer;font-size:13px;}
+.shieldRows label+label {border-top:1px solid var(--border);}
+.shieldRows label:has(input:disabled) {cursor:default;color:#ababaf;}
+.shieldRows input {margin:0;flex:none;width:15px;height:15px;accent-color:var(--accent);}
+.shieldRows small {font-size:12px;font-variant-numeric:tabular-nums;color:#b5b5bf;margin-inline-start:auto;white-space:nowrap;}
+#shieldSearch {padding:7px 10px;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);font-size:13px;border-radius:9px;min-width:0;width:100%;}
+#shieldSearch::placeholder {color:#ababaf;}
+#shieldDomains {max-height:clamp(98px,29vh,235px);overflow-y:auto;scrollbar-width:thin;scroll-padding-block:4px;}
+#shieldDomains p {padding:8px 0;}
+#shieldDomains label {min-height:32px;font-size:12px;}
+#shieldDomains bdi {word-break:break-word;min-width:0;}
+@media (max-width:330px),(max-height:350px){
+ #privacyHub .pcCard {padding:5px 8px;min-height:44px;}
+ #privacyHub .pcCard small {font-size:11px;}
+ #privacyHub .pcCard strong{font-size:13px;}
+ #privacyHub .pcCard {min-height:37px;padding-block:2px;}
+ #privacyHub {gap:3px;}
+ #privacyHub .pcCard:not(#navShield) small {display:none;}
+ #privacyHub .pcIcon {width:27px;height:27px;}
+ #privacyHub .pcIcon svg {width:17px;height:17px;}
+ #privacyPage:has(#privacyHub:not([hidden])) {gap:5px;}
+ #privacyPage #shieldNote {font-size:11.5px;}
+ #privacyPage #shieldListTip {font-size:11.5px;}
+ #privacyPage #shieldDomains {max-height:86px;}
+ #privacyPage #shieldDomains label {min-height:28px;padding-block:4px;}
+ #privacyPage #shieldList {gap:4px;}
+ #privacyPage #shieldBody {gap:4px;}
+ #privacyPage #shieldActions button {min-height:31px;}
 }

@@ -48,6 +48,7 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	}}
 	mux.HandleFunc("/api/privacy/isolate", tools.serveIsolation)
 	mux.HandleFunc("/api/privacy/activity", serveActivity)
+	mux.Handle("/api/privacy/shield", &shieldService{read: readSystemShield, apply: requestSystemShield})
 	return func() {
 		cancel()
 		tools.mu.Lock()

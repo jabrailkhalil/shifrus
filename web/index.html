@@ -49,6 +49,28 @@
     <section id="privacyPage" hidden aria-labelledby="pcTitle">
       <h1 id="pcTitle" tabindex="-1"></h1>
       <nav id="privacyHub" class="pcStack"></nav>
+      <section id="privacyShield" class="pcStack" hidden>
+        <div id="shieldStatus" role="status" aria-live="polite"></div>
+        <div class="pcStack" id="shieldBody" hidden>
+          <div class="pcStack" id="shieldMain">
+            <p id="shieldIntro"></p>
+            <div class="shieldRows" id="shieldGroups"></div>
+            <button type="button" class="link-button" id="shieldDetails"></button>
+          </div>
+          <div class="pcStack" id="shieldList" hidden>
+            <input id="shieldSearch" type="search" dir="auto" spellcheck="false" autocomplete="off">
+            <p id="shieldListTip"></p>
+            <div class="shieldRows" id="shieldDomains"></div>
+            <button type="button" class="link-button" id="shieldDone"></button>
+          </div>
+          <div id="shieldActions">
+            <button type="button" class="sub-btn" id="shieldApply"></button>
+            <button type="button" class="sub-btn" id="shieldDisable" hidden></button>
+          </div>
+          <p id="shieldNote"></p>
+        </div>
+        <button id="shieldReload" type="button" class="link-button" hidden></button>
+      </section>
       <section id="privacyOptions" class="pcStack" hidden>
         <p id="pcTip" role="status"></p>
         <div id="settingRows" class="pcStack"></div>
@@ -149,5 +171,6 @@
   <script src="/app.js"></script>
   <script src="/pc.js"></script>
   <script src="/isolation.js"></script>
+  <script src="/shield.js"></script>
 </body>
 </html>
