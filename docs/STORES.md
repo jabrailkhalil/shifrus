@@ -2,6 +2,15 @@
 
 The desktop and extension releases have separate approval processes. The ZIP packages in GitHub Releases are source packages for manual loading. They are not signed Firefox installers.
 
+## Extension previews
+
+The packaged popup is shown with a sample page. The desktop connection in Firefox is optional.
+
+<p>
+  <img src="chrome-time.png" alt="Chrome extension with the time zone selector" width="49%">
+  <img src="firefox-filter.png" alt="Firefox standalone tab filter and link cleaner" width="49%">
+</p>
+
 ## Store listing
 
 **Shifrus** · Privacy controls for the active tab
