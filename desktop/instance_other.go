@@ -14,4 +14,5 @@ func claimUI() (func(), error) {
 func restoreUI(_ *exec.Cmd, _ int, _ bool) bool { return false }
 
 func panelWindow(_ *exec.Cmd) uintptr { return 0 }
+func pinPanel(_ *exec.Cmd)            {}
 func startTray(_ func()) func()       { return func() {} }

@@ -2,5 +2,5 @@ package web
 
 import "embed"
 
-//go:embed index.html styles.css orbit.css app.js pc.js isolation.js shield.js routes.js favicon.png earth.jpg
+//go:embed index.html styles.css orbit.css app.js pc.js isolation.js shield.js routes.js basic.js favicon.png earth.jpg
 var Assets embed.FS

@@ -6,6 +6,7 @@ const shieldGroupNames={
   ads:word("Ad networks","Рекламные сети")
 };
 const shieldErrors={
+  history:word("Check the filter and undo data before retrying.","Проверьте фильтр и данные отката в настройках."),
   changed:word("Another app changed the file. Check the current rules and try again.","Файл изменён другой программой. Проверьте обновлённый список."),
   modified:word("The filter section was edited. Restore it before applying changes.","Блок Shifrus в hosts изменён вручную. Проверьте файл перед повторной попыткой."),
   format:word("The hosts file is too large or uses an unsupported format.","Файл hosts слишком большой или имеет неподдерживаемый формат."),

@@ -11,11 +11,16 @@
   <link rel="stylesheet" href="/orbit.css">
 </head>
 <body>
-  <main class="app">
+  <main class="app" id="app">
     <header class="topbar">
+      <nav id="mainModes" hidden>
+        <button id="safetyMode" type="button" aria-pressed="true" aria-controls="protection"></button>
+        <button id="browserMode" type="button" aria-pressed="false" aria-controls="picker"></button>
+      </nav>
       <span id="browserTitle">Browser</span>
       <button id="profileMode" class="link-button" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span id="backLabel">Back</span></button>
-      <button id="pcButton" class="link-button" type="button" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v5c0 5 4 8.5 8 10 4-1.5 8-5 8-10V6Z"/><path d="m8.6 12 2.3 2.3 4.7-5"/></svg><span id="pcLabel"></span></button>
+      <h1 id="basicDetailsTitle" tabindex="-1" hidden></h1>
+      <button id="pcButton" class="link-button" type="button" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><g fill="#060a10"><circle cx="8" cy="5" r="2.35"/><circle cx="16" cy="12" r="2.35"/><circle cx="10" cy="19" r="2.35"/></g></svg><span id="pcLabel"></span></button>
       <button class="update-pill hidden" id="updateBtn" type="button" title="Update app">
         <svg class="update-icon" id="updateArrowIcon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8 12V4"></path>
@@ -28,6 +33,59 @@
       </button>
     </header>
 
+    <section id="protection" aria-labelledby="basicTitle" hidden>
+      <div id="basicHero">
+        <svg id="protectionIcon" width="102" height="112" viewBox="0 0 102 112" fill="none" aria-hidden="true">
+          <defs>
+            <path id="shell" d="M47 6Q51 4 55 6C65 11.6 77 15.4 90 18.5Q95 19.7 95 26V43C95 72 82 92 55 105Q51 107 47 105C20 92 7 72 7 43V26Q7 19.7 12 18.5C25 15.4 37 11.6 47 6Z"/>
+            <linearGradient id="titanium" x1=".1" y1="0" x2=".8" y2="1">
+              <stop stop-color="#65676c"/><stop offset=".14" stop-color="#fcfcfc"/>
+              <stop offset=".25" stop-color="#88898c"/><stop offset=".42" stop-color="#1b1c21"/>
+              <stop offset=".54" stop-color="#54575f"/><stop offset=".73" stop-color="#b8bec8"/>
+              <stop offset=".9" stop-color="#303137"/><stop offset="1" stop-color="#707379"/>
+            </linearGradient>
+            <linearGradient id="bevel" x1=".1" y1=".1" x2=".86" y2="1">
+              <stop stop-color="#101113"/><stop offset=".25" stop-color="#393a3e"/>
+              <stop offset=".4" stop-color="#121315"/><stop offset=".67" stop-color="#0b0b0c"/>
+              <stop offset=".87" stop-color="#383a3f"/><stop offset="1" stop-color="#010102"/>
+            </linearGradient>
+            <linearGradient id="ceramic" x1=".18" y1="0" x2=".8" y2="1">
+              <stop stop-color="#414246"/><stop offset=".27" stop-color="#242528"/>
+              <stop offset=".58" stop-color="#101113"/><stop offset=".85" stop-color="#050506"/>
+              <stop offset="1" stop-color="#191a1d"/>
+            </linearGradient>
+            <linearGradient id="cut" x1="0" y1="0" x2=".05" y2="1">
+              <stop stop-color="#fff" stop-opacity=".24"/><stop offset=".72" stop-color="#fff" stop-opacity=".045"/>
+              <stop offset="1" stop-color="#fff" stop-opacity=".16"/>
+            </linearGradient>
+            <linearGradient id="steel" x1=".23" y1=".1" x2=".81" y2="1">
+              <stop stop-color="#fff"/><stop offset=".45" stop-color="#dfe1e5"/>
+              <stop offset=".85" stop-color="#a1a5b0"/><stop offset="1" stop-color="#c1c3c9"/>
+            </linearGradient>
+          </defs>
+          <use href="#shell" fill="url(#bevel)" stroke="url(#titanium)" stroke-width="1.6"/>
+          <use href="#shell" transform="translate(2.55 2.8) scale(.95)" fill="#050508" stroke="#010102" stroke-width="1.2"/>
+          <use href="#shell" transform="translate(4.08 4.48) scale(.92)" fill="url(#ceramic)" stroke="url(#cut)" stroke-width="1.25"/>
+          <path d="M51 9.5V101C77 88 91 70 91 43V25Q91 22.8 89 22.4C76 19.6 63 15.5 51 9.5Z" fill="#000" opacity=".19"/>
+          <path id="lockGlyph" d="M51 36.5a11 11 0 0 0-5.8 20.35l-3.1 13A1.8 1.8 0 0 0 44 72h14a1.8 1.8 0 0 0 1.9-2.15l-3.1-13A11 11 0 0 0 51 36.5Z" fill="url(#steel)" stroke="#fff" stroke-opacity=".35" stroke-width=".8"/>
+          <path id="okGlyph" d="m34.5 54 11.8 11.3L68 41" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div id="basicCopy" role="status" aria-live="polite" aria-atomic="true">
+        <h1 id="basicTitle"></h1>
+        <p id="basicDescription"></p>
+      </div>
+      <div id="basicActions">
+        <button class="cta-btn" type="button" id="protect" aria-describedby="basicDescription" disabled></button>
+        <button class="link-button" type="button" id="basicDetails" hidden></button>
+      </div>
+    </section>
+    <section id="protectionDetails" class="regionPage pcStack" aria-labelledby="basicDetailsTitle" hidden>
+      <div id="basicList" class="routeBox" tabindex="0" role="region" aria-labelledby="basicDetailsTitle"></div>
+      <p id="basicNote" role="status" tabindex="-1"></p>
+      <button type="button" class="cta-btn" id="applyBasic" hidden></button>
+      <button type="button" class="sub-btn" id="undoBasic" hidden></button>
+    </section>
     <div id="picker">
       <button id="choiceBtn" type="button" aria-expanded="false" aria-haspopup="listbox" aria-controls="browserList" aria-labelledby="browserTitle choiceName" disabled>
         <span class="browser-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></span>
@@ -201,5 +259,6 @@
   <script src="/isolation.js"></script>
   <script src="/shield.js"></script>
   <script src="/routes.js"></script>
+  <script src="/basic.js"></script>
 </body>
 </html>

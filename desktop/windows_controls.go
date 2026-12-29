@@ -36,8 +36,10 @@ type preferenceStore interface {
 }
 
 type changeHistory struct {
-	Version int            `json:"version"`
-	Before  map[string]int `json:"before"`
+	Version     int             `json:"version"`
+	Before      map[string]int  `json:"before"`
+	Quick       map[string]bool `json:"quick,omitempty"`
+	QuickFilter string          `json:"quickFilter,omitempty"`
 }
 type controls struct {
 	mu          sync.Mutex
@@ -95,6 +97,14 @@ func (c *controls) load() (changeHistory, error) {
 			return h, os.ErrInvalid
 		}
 	}
+	for id, owned := range loaded.Quick {
+		if _, ok := loaded.Before[id]; !owned || !ok {
+			return h, os.ErrInvalid
+		}
+	}
+	if loaded.QuickFilter != "" && len(loaded.QuickFilter) != 64 {
+		return h, os.ErrInvalid
+	}
 	return loaded, nil
 }
 
@@ -151,6 +161,10 @@ func (c *controls) inspect(s settingSpec, h changeHistory) toggle {
 }
 
 func (c *controls) apply(req changeRequest, h changeHistory) string {
+	return c.applySetting(req, h, false)
+}
+
+func (c *controls) applySetting(req changeRequest, h changeHistory, quick bool) string {
 	spec, ok := specFor(req.ID)
 	if !ok || req.Expected == nil {
 		return "invalid"
@@ -166,6 +180,7 @@ func (c *controls) apply(req changeRequest, h changeHistory) string {
 			return "changed"
 		}
 		delete(h.Before, spec.id)
+		delete(h.Quick, spec.id)
 		if c.save(h) != nil {
 			return "history"
 		}
@@ -175,6 +190,12 @@ func (c *controls) apply(req changeRequest, h changeHistory) string {
 			return "changed"
 		}
 		h.Before[spec.id] = entry.Value
+		if quick {
+			if h.Quick == nil {
+				h.Quick = make(map[string]bool)
+			}
+			h.Quick[spec.id] = true
+		}
 		// Write-ahead undo. Refuse to touch the preference if saving fails.
 		if c.save(h) != nil {
 			return "history"
@@ -194,6 +215,7 @@ func (c *controls) apply(req changeRequest, h changeHistory) string {
 	failed := func(reason string) string {
 		if req.Action == "limit" {
 			delete(h.Before, spec.id)
+			delete(h.Quick, spec.id)
 			if c.save(h) != nil {
 				return "history"
 			}
@@ -215,6 +237,7 @@ func (c *controls) apply(req changeRequest, h changeHistory) string {
 	}
 	if req.Action == "restore" {
 		delete(h.Before, spec.id)
+		delete(h.Quick, spec.id)
 		if c.save(h) != nil {
 			return "history"
 		}

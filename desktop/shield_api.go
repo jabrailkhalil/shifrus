@@ -8,9 +8,10 @@ import (
 )
 
 type shieldService struct {
-	mu    sync.Mutex
-	read  func() (shieldFile, error)
-	apply func(revision, mask string) error
+	mu           sync.Mutex
+	read         func() (shieldFile, error)
+	apply        func(revision, mask string) error
+	manualChange func() error
 }
 
 type shieldRequest struct {
@@ -104,6 +105,11 @@ func (s *shieldService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		current.view.Error = shieldError(err)
+		writeJSON(w, 409, current.view)
+		return
+	}
+	if s.manualChange != nil && s.manualChange() != nil {
+		current.view.Error = "history"
 		writeJSON(w, 409, current.view)
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -61,6 +62,9 @@ var (
 	isIconic            = user32.NewProc("IsIconic")
 	showWindowAsync     = user32.NewProc("ShowWindowAsync")
 	setForegroundWindow = user32.NewProc("SetForegroundWindow")
+	panelOwner          = user32.NewProc("GetWindow")
+	panelStyle          = user32.NewProc("GetWindowLongW")
+	positionPanel       = user32.NewProc("SetWindowPos")
 )
 
 // Only touch a top-level window belonging to our own app-mode browser.
@@ -71,7 +75,11 @@ func panelWindow(cmd *exec.Cmd) uintptr {
 		return 0
 	}
 	// The same process owns visible IME and input-indicator windows.
-	class, _ := syscall.UTF16PtrFromString("Chrome_WidgetWin_1")
+	className := "Chrome_WidgetWin_1"
+	if strings.EqualFold(filepath.Base(cmd.Path), "firefox.exe") {
+		className = "MozillaWindowClass"
+	}
+	class, _ := syscall.UTF16PtrFromString(className)
 	var hwnd uintptr
 	for {
 		hwnd, _, _ = findWindowEx.Call(0, hwnd, uintptr(unsafe.Pointer(class)), 0)
@@ -86,9 +94,31 @@ func panelWindow(cmd *exec.Cmd) uintptr {
 		if visible, _, _ := isWindowVisible.Call(hwnd); visible == 0 {
 			continue
 		}
+		if owner, _, _ := panelOwner.Call(hwnd, 4 /* GW_OWNER */); owner != 0 {
+			continue
+		}
 		return hwnd
 	}
 	return 0
+}
+
+// Do not steal focus or bring back a minimized window. Chromium can recreate
+// the app HWND, so re-check on the regular UI heartbeat, not on a busy loop.
+func pinPanel(cmd *exec.Cmd) {
+	hwnd := panelWindow(cmd)
+	if hwnd == 0 {
+		return
+	}
+	if minimized, _, _ := isIconic.Call(hwnd); minimized != 0 {
+		return
+	}
+	const exStyle = ^uintptr(19) // GWL_EXSTYLE = -20
+	style, _, _ := panelStyle.Call(hwnd, exStyle)
+	if style&0x8 != 0 { // WS_EX_TOPMOST
+		return
+	}
+	const noMoveSizeActivate = 0x0002 | 0x0001 | 0x0010 | 0x0200 | 0x4000
+	positionPanel.Call(hwnd, ^uintptr(0), 0, 0, 0, 0, noMoveSizeActivate)
 }
 
 func restoreUI(cmd *exec.Cmd, clients int, opening bool) bool {
@@ -97,6 +127,7 @@ func restoreUI(cmd *exec.Cmd, clients int, opening bool) bool {
 			const swRestore = 9
 			showWindowAsync.Call(hwnd, swRestore)
 		}
+		pinPanel(cmd)
 		setForegroundWindow.Call(hwnd)
 		return true
 	}

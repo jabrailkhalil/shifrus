@@ -115,6 +115,10 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			state.mu.RLock()
+			panel := state.uiCmd
+			state.mu.RUnlock()
+			pinPanel(panel)
 			if state.shouldShutdown() {
 				cancel()
 				return

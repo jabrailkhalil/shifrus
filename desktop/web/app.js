@@ -104,6 +104,7 @@ function changeView(view, intent="home", last=false) {
   if (state.busy || !state.data) return;
   if (state.data.runningBrowserId && view==="catalog") return;
   const before=state.view;
+  if (view==="privacy"&&(before==="start"||before==="home"||before==="details")) state.pcOrigin=before;
   if(before==="privacy") closePrivacy();
   state.view=view;
   state.intent=intent;
@@ -112,6 +113,16 @@ function changeView(view, intent="home", last=false) {
   const entries = state.data.browsers || [];
   state.highlight=selected ? entries.indexOf(selected) : last ? entries.length-1 : 0;
   render();
+  if(view==="start"||view==="details") {
+    if(view==="details"){
+      el("basicList").scrollTop=0;
+      el("basicDetailsTitle").focus({preventScroll:true});
+    }
+    else if(before==="details")el(el("basicDetails").hidden?"protect":"basicDetails").focus({preventScroll:true});
+    else if(before==="privacy")el("pcButton").focus({preventScroll:true});
+    updateBasic("status");
+    return;
+  }
   if(view==="routes"||view==="zones"){startRegionPage(view);return}
   if (view === "catalog") {
     (entries.length ? browserList : el("rescan")).focus({preventScroll:true});
@@ -120,7 +131,7 @@ function changeView(view, intent="home", last=false) {
     if(view==="privacy") showPrivacy("hub"); else el("profileMode").focus();
   } else if (before==="setup") el("tabMode").focus();
   else if (before==="privacy") el("pcButton").focus();
-  else if (!choice.disabled) choice.focus();
+  else if (before!=="start" && !choice.disabled) choice.focus();
 }
 choice.addEventListener("click", () => changeView(state.view==="catalog" ? "home" : "catalog"));
 choice.addEventListener("keydown",event=>{
@@ -130,9 +141,12 @@ choice.addEventListener("keydown",event=>{
   }
 });
 function backToParent(){
+  if(state.busy)return;
+  if(state.view==="details"){changeView("start");return;}
   if(state.view==="routes"||state.view==="zones"){leaveRegionPage();return}
   if(state.view==="privacy"&&pcScreen==="Shield"&&!el("shieldList").hidden){shieldDetails(false);return;}
   if(state.view==="privacy" && pcScreen!=="hub")showPrivacy("hub");
+  else if(state.view==="privacy")changeView(state.pcOrigin||"home");
   else changeView("home");
 }
 el("profileMode").addEventListener("click",backToParent);
@@ -141,7 +155,7 @@ el("tabMode").addEventListener("click",()=>{
   else changeView("setup");
 });
 document.addEventListener("keydown",event=>{
-  if (event.key==="Escape" && state.view!=="home" && !state.busy) {
+  if (event.key==="Escape" && !["home","start"].includes(state.view) && !state.busy) {
     event.preventDefault();
     backToParent();
   }
@@ -268,15 +282,28 @@ function renderBrowsers(browsers, runningId) {
     : runningId ? word("Active profile","Активный профиль") : word("Browser","Браузер");
   const pc=state.view==="privacy";
   const region=state.view==="routes"||state.view==="zones";
+  const start=state.view==="start", details=state.view==="details";
+  const primary=start||state.view==="home";
+  const modes=primary && state.hasBasic;
+  el("protection").hidden=!start;
+  el("protectionDetails").hidden=!details;
+  el("basicDetailsTitle").hidden=!details;
+  el("mainModes").hidden=!modes;
+  el("safetyMode").setAttribute("aria-pressed",String(start));
+  el("browserMode").setAttribute("aria-pressed",String(!start));
+  el("safetyMode").disabled=el("browserMode").disabled=state.busy;
+  document.body.classList.toggle("onStart",start);
+  document.body.classList.toggle("withModes",Boolean(modes));
   el("routes").hidden=state.view!=="routes";
   el("zones").hidden=state.view!=="zones";
   document.body.classList.toggle("onHome",state.view==="home");
   el("privacyPage").hidden=!pc;
-  el("pcButton").hidden=!d.hasPCPrivacy || state.view!=="home";
+  el("pcButton").hidden=!d.hasPCPrivacy || !primary;
   el("pcButton").disabled=state.busy;
-  el("browserTitle").hidden = configuring || pc || region;
-  el("profileMode").hidden = !configuring && !pc && !region;
-  el("picker").hidden = configuring || pc || region;
+  el("browserTitle").hidden = configuring || pc || region || modes || details;
+  el("profileMode").hidden = !configuring && !pc && !region && !details;
+  el("profileMode").disabled=state.busy;
+  el("picker").hidden = configuring || pc || region || start || details;
   el("regionChoice").hidden=state.view!=="home" || Boolean(runningId);
   el("syncIP").setAttribute("aria-pressed",String(state.syncIP));
   el("localOnly").setAttribute("aria-pressed",String(!state.syncIP&&!state.zone));
@@ -446,7 +473,7 @@ function render() {
   const temporary = d.choiceTemporary && word("Choice saved for this session only.", "Выбор сохранён только до закрытия программы.");
   const early=d.lastError==="browserClosedBeforeReady";
   const warning = home && (early ? word("The browser closed before sync started. Try the installed version or another browser.", "Браузер закрылся до синхронизации. Выберите установленную версию или другой браузер.") : ((state.syncIP || running) && locationWarning(d)) || errors[d.lastError] || (!d.geoUnavailable && d.lastError) || d.updateError);
-  const errMsg = state.busy || state.view==="setup" || state.view==="privacy" || state.view==="routes"||state.view==="zones" ? "" :
+  const errMsg = state.busy || (!home&&state.view!=="catalog") ? "" :
     (missing && !state.feedback ? errors.missing : state.feedback || warning || temporary || "");
   errorText.textContent = errMsg;
   errorText.classList.toggle("hidden", !errMsg);
@@ -494,8 +521,14 @@ async function fetchState() {
     if (!res.ok) return;
     const data = await readJSONSafe(res);
     if (state.busy || state.refreshing || requestId !== state.requestId) return;
+    const first=!state.data;
     state.data = data;
+    if(first){
+      state.hasBasic=Boolean(data.basicAvailable);
+      if(state.hasBasic&&!data.runningBrowserId)state.view="start";
+    }
     render();
+    if(first && state.view==="start")updateBasic("status");
   } catch {
   } finally {
     state.fetchingState = false;
@@ -603,7 +636,9 @@ const closeEvents = () => eventSource.close();
 window.addEventListener("pagehide", closeEvents);
 window.addEventListener("beforeunload", closeEvents);
 
-updateClocks();
-setInterval(updateClocks, 1000);
-fetchState();
-setInterval(fetchState, 2000);
+document.addEventListener("DOMContentLoaded",()=>{
+  updateClocks();
+  setInterval(updateClocks, 1000);
+  fetchState();
+  setInterval(fetchState, 2000);
+});

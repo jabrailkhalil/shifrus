@@ -101,6 +101,7 @@ static void runNativeWebView(const char *urlCStr) {
 														   defer:NO];
 		[window setReleasedWhenClosed:NO];
 		[window setTitle:@"Shifrus"];
+		[window setLevel:NSFloatingWindowLevel];
 		[window setTitlebarAppearsTransparent:YES];
 		[window setBackgroundColor:[NSColor colorWithSRGBRed:13.0/255.0
 													   green:13.0/255.0

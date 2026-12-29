@@ -59,6 +59,7 @@ type appState struct {
 	selectedBrowserID string
 	choiceTemporary   bool
 	canPick           bool
+	basicAvailable    bool
 	geo               geo.Info
 	hasGeo            bool
 	lastGeoAttempt    time.Time
@@ -91,6 +92,7 @@ type stateResponse struct {
 	SelectedBrowserID string            `json:"selectedBrowserId"`
 	WebBrowsers       []string          `json:"webBrowsers,omitempty"`
 	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
+	BasicAvailable    bool              `json:"basicAvailable"`
 	SandboxLauncher   bool              `json:"sandboxLauncher"`
 	CanPick           bool              `json:"canPick"`
 	HasManual         bool              `json:"hasManual"`
@@ -119,6 +121,7 @@ func (a *appState) snapshot() stateResponse {
 		SelectedBrowserID: a.selectedBrowserID,
 		CanPick:           a.canPick,
 		HasPCPrivacy:      runtime.GOOS == "windows",
+		BasicAvailable:    a.basicAvailable,
 		SandboxLauncher:   sandboxLauncher(),
 		HasManual:         a.choice.ManualPath != "",
 		ChoiceTemporary:   a.choiceTemporary,
@@ -163,10 +166,12 @@ func (a *appState) snapshot() stateResponse {
 
 func (a *appState) uiConnected() {
 	a.mu.Lock()
+	panel := a.uiCmd
 	a.uiClients++
 	a.hadUI = true
 	a.uiExitedAt = time.Time{}
 	a.mu.Unlock()
+	pinPanel(panel)
 }
 
 func (a *appState) uiDisconnected() {
@@ -770,7 +775,7 @@ func main() {
 		log.Printf("updater disabled: %v", err)
 	}
 
-	state := &appState{upd: upd}
+	state := &appState{upd: upd, basicAvailable: runtime.GOOS == "windows" && !*noUI}
 	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
 
 	if upd != nil {
@@ -832,7 +837,6 @@ func main() {
 	if runtime.GOOS == "windows" {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
 		if !*noUI {
-			mux.Handle("/api/privacy/controls", newControls())
 			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
 			mux.Handle("/api/privacy/offline", &offlineFolder{})
 			defer registerPrivacyTools(ctx, mux, state)()
