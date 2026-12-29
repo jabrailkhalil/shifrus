@@ -1,0 +1,22 @@
+name: Shifrus browser checks
+on:
+  push:
+    branches: [macos]
+    paths: ['extension/**', '.github/workflows/extensions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, edge]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native filtering and local state in a disposable browser
+        run: xvfb-run -a python3 -B extension/tools/browser_smoke.py ${{ matrix.browser }}

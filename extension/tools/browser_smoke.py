@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -140,15 +141,22 @@ def run(temp, browser):
             connection.request(method, path, data, {"Content-Type": "application/json"})
             response = connection.getresponse()
             if response.status != 200:
-                # Driver error bodies may include profile paths or page data.
-                raise RuntimeError(f"WebDriver {method} {path.rsplit('/', 1)[-1]} HTTP {response.status}")
+                # Limit diagnostics to the driver's first line. No stack,
+                # profile path, session ID or page contents.
+                failure = json.load(response)["value"]
+                reason = re.sub(r"(?:[a-z]+:)?/\S+|[a-f0-9]{16,}", "...",
+                                failure.get("message", "").split("\n")[0][:160])
+                raise RuntimeError(f"WebDriver {method} {response.status} {failure.get('error')} {reason}")
             return json.load(response)["value"]
         finally:
             connection.close()
 
     # Geckodriver creates a fresh profile in TMPDIR. No host browser profile,
     # public sites or remote HTTP endpoints are required for this test.
-    env = dict(os.environ, TMPDIR=str(temp), MOZ_DISABLE_NONLOCAL_CONNECTIONS="1")
+    env = dict(os.environ, TMPDIR=str(temp), MOZ_CRASHREPORTER_DISABLE="1")
+    if not firefox:
+        subprocess.run(["microsoft-edge", "--version"], check=True)
+        subprocess.run(["msedgedriver", "--version"], check=True)
     command = (["geckodriver", "--host", host, "--port", str(port)] if firefox
                else ["msedgedriver", f"--port={port}"])
     driver = subprocess.Popen(
@@ -183,9 +191,9 @@ def run(temp, browser):
             "browserName": "MicrosoftEdge",
             "ms:edgeOptions": {
                 "excludeSwitches": ["disable-extensions"],
-                "args": ["--headless=new", "--no-first-run", "--disable-background-networking",
+                "args": ["--no-first-run", "--disable-background-networking",
                          "--proxy-server=http://127.0.0.1:9", "--disable-sync",
-                         f"--user-data-dir={temp / 'profile'}", f"--load-extension={unpacked}"],
+                         f"--load-extension={unpacked}"],
             },
         }
         info = request("POST", "/session", {"capabilities": {"alwaysMatch": capabilities}})

@@ -2,7 +2,7 @@ name: Shifrus desktop
 on:
   push:
     branches: [macos]
-    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/**', 'build.sh', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/src/**', 'extension/firefox/**', 'extension/*.go', 'extension/tools/*.mjs', 'build.sh', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,20 +11,6 @@ env:
   GOTOOLCHAIN: local
   VERSION: 1.4.8
 jobs:
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [firefox, edge]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify native filtering and local state in a disposable browser
-        run: python3 -B extension/tools/browser_smoke.py ${{ matrix.browser }}
-
   mac:
     runs-on: ${{ matrix.os }}
     strategy:
