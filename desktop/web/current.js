@@ -155,7 +155,7 @@ function renderCurrent(){
     bridgeOn()?word("Cookie protection active","Защита cookie работает"):
     connected?(basicData?.enabled?word("Waiting for Firefox","Ждём ответ Firefox"):word("Connected · Turn on the shield","Подключено · Включите щит")):
     linkState.stale?word("Update the app location","Обновите путь к Shifrus"):
-    linkState.registered?word("Waiting for the Firefox add-on","Ждём дополнение Firefox"):
+    linkState.registered?word("Open Shifrus in Firefox to reconnect","Для связи откройте Shifrus в Firefox"):
     word("Firefox add-on required","Требуется дополнение Firefox");
   const choose=ff&&!enabled;
   const shield=connected&&enabled&&!blocked;
@@ -171,6 +171,35 @@ function renderCurrent(){
   manage.hidden=choose&&!connected;
 }
 
+const loginSwitch=el("startWindows");
+el("loginTitle").textContent=word("Start in tray with Windows","Запускать с Windows в трее");
+el("loginRow").title=word("Start Shifrus at sign-in without opening a window. The shield stays off after an explicit exit.","При входе в Windows запустится только значок в трее. После выхода защиту нужно включить заново.");
+let loginBusy=false;
+async function loginAction(action){
+  if(loginBusy||!state.hasBasic)return;
+  loginBusy=loginSwitch.disabled=true;
+  const label=el("loginIssue");
+  el("loginRow").hidden=false;
+  try{
+    const reply=await fetch("/api/login",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+      body:JSON.stringify({action}),signal:AbortSignal.timeout(6000)});
+    const data=await readJSONSafe(reply);
+    if(!reply.ok||typeof data?.enabled!=="boolean")throw Error();
+    loginSwitch.checked=data.enabled;
+    const problems={
+      moved:word("Turn on to use this copy.","Включите, чтобы обновить путь к программе."),
+      conflict:word("Another app uses this entry.","Запись автозапуска занята."),
+      location:word("Move the EXE to a permanent local folder.","Перенесите EXE в постоянную папку на ПК.")
+    };
+    label.textContent=data.error?problems[data.error]||word("Check Windows startup apps.","Проверьте автозагрузку Windows."):"";
+    loginSwitch.disabled=["conflict","location","read"].includes(data.error);
+  }catch{
+    if(action!=="status")loginSwitch.checked=!loginSwitch.checked;
+    label.textContent=word("Could not verify startup.","Не удалось проверить автозапуск.");
+    loginSwitch.disabled=true;
+  }finally{loginBusy=false}
+}
+loginSwitch.onchange=()=>loginAction(loginSwitch.checked?"enable":"disable");
 let choiceSeq=0,choiceData=null;
 const controlsToFollow={
   browser:[word("Block tracking cookies","Блокировать cookie трекеров"),word("Firefox keeps the cookies needed to sign in.","В Firefox останутся cookie для входа на сайты.")],
@@ -238,6 +267,7 @@ async function loadChoices(excluded){
     render();
   }else{
     choiceData=null;
+    loginAction("status");
     refreshConnection();
   }
   for(const box of Object.values(followControls))box.disabled=true;

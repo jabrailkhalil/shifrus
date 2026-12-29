@@ -84,7 +84,7 @@ function fixture(behavior = 'allow_all', control = available) {
 test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.4');
+  assert.equal(firefox.version,'1.4.5');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);
@@ -170,6 +170,41 @@ test('Firefox replies with state only, rechecks heartbeats and restores on disco
   await tick();
   assert.equal(cookies.writes.length,2);
   assert.equal(peers[1].replies.length,0);
+});
+
+test('Desktop Quit restores Firefox, ends tab sessions, and does not keep waking the host',async()=>{
+  const {api,cookies,peers,session,alarms} = fixture();
+  let resets = 0;
+  startFirefoxBridge(api,async () => {resets++;});
+  await tick();
+  const [peer] = peers;
+  peer.onMessage.send({enabled:true,claude:true});
+  await tick();
+  peer.onMessage.send({enabled:false,claude:false});
+  await tick();
+  assert.equal(resets,0);
+  peer.onMessage.send({enabled:true,claude:true});
+  await tick();
+  peer.onMessage.send({enabled:false,claude:false,quit:true});
+  await tick();
+  assert.deepEqual(peer.replies.at(-1),{state:'off',claude:'off'});
+  peer.onDisconnect.send();
+  await tick();
+  assert.equal(resets,1);
+  assert.equal(session.desktopQuit,true);
+  assert.equal(session.desktopShield,'offline');
+  assert.equal(cookies.clears,2);
+  assert.equal(alarms.size,0);
+  api.runtime.onStartup.send();
+  await tick();
+  assert.equal(peers.length,1);
+  await api.runtime.onMessage.send({action:'desktopStatus'},sender);
+  assert.equal(peers.length,2);
+  assert.equal(session.desktopQuit,undefined);
+  peers[1].onMessage.send({enabled:true,claude:false,quit:true});
+  await tick();
+  assert.equal(resets,1);
+  assert.equal(peers[1].closed,true);
 });
 
 test('Firefox rolls back partial failure and only allows the extension popup to reconnect',async()=>{

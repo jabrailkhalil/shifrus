@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shifrus",
   "description": "Adjust time, filter known trackers in the current tab and copy a link without campaign tags.",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "permissions": [
     "activeTab",
     "scripting",

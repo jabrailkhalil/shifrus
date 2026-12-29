@@ -54,6 +54,9 @@
           <svg id="protectionIcon" width="146" height="166" viewBox="0 0 146 166" fill="none" aria-hidden="true">
             <defs>
               <path id="halfEdge" pathLength="100" d="M73 155C67.5 155 43 142 28 120C13 98 9 73 9 41Q9 33 17 30C37 24 48 19 63 12Q69 9 73 9"/>
+              <linearGradient id="litGlass" x1="0" x2=".28" y1="0" y2="1">
+                <stop stop-color="#6cf5ca" stop-opacity=".24"/><stop offset=".58" stop-color="#107967" stop-opacity=".23"/><stop offset="1" stop-color="#079378" stop-opacity=".45"/>
+              </linearGradient>
               <linearGradient id="litEdge" x1="0" x2="0" y1="0" y2="1">
                 <stop stop-color="#adffe1"/><stop offset=".48" stop-color="#57ebc1"/><stop offset="1" stop-color="#26d2b4"/>
               </linearGradient>
@@ -61,6 +64,7 @@
                 <stop stop-color="#ffffff"/><stop offset=".6" stop-color="#e6eaef"/><stop offset="1" stop-color="#b7c1d0"/>
               </linearGradient>
             </defs>
+            <path id="glass" fill="url(#litGlass)" d="M73 155C67.5 155 43 142 28 120C13 98 9 73 9 41Q9 33 17 30C37 24 48 19 63 12Q69 9 73 9Q77 9 83 12C98 19 109 24 129 30Q137 33 137 41C137 73 133 98 118 120C103 142 78.5 155 73 155Z"/>
             <g stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
               <g id="shieldEdge" stroke="url(#edge)">
                 <use href="#halfEdge"/><use href="#halfEdge" transform="translate(146 0) scale(-1 1)"/>
@@ -69,6 +73,7 @@
                 <use href="#halfEdge"/><use href="#halfEdge" transform="translate(146 0) scale(-1 1)"/>
               </g>
             </g>
+            <path id="activeMark" d="M50 79L66 95L97 61" pathLength="100" stroke="#baffea" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
             <path id="powerMark" d="M73 56V78 M59.5 64a21 21 0 1 0 27 0" stroke="currentColor" stroke-width="4.25" stroke-linecap="round"/>
           </svg>
           <span id="powerLabel"></span>
@@ -119,6 +124,10 @@
       <nav id="privacyHub" class="pcStack">
       </nav>
       <section id="privacyChoice" class="pcStack" hidden>
+        <label id="loginRow" class="switchLine" hidden>
+          <span><strong id="loginTitle"></strong><small id="loginIssue" role="status"></small></span>
+          <input type="checkbox" role="switch" id="startWindows" aria-labelledby="loginTitle" aria-describedby="loginIssue" disabled>
+        </label>
         <p id="choiceTip" role="status"></p>
         <div id="choiceOptions" class="routeBox"></div>
         <div class="moreSettings">

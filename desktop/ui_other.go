@@ -104,33 +104,58 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 	_ = writeInstanceFile(url, token)
 	defer os.Remove(instanceFilePath())
 
-	stopTray := startTray(func() { state.openUI(url) }, cancel)
+	// Keep the shell's menu message loop free during a Windows prompt.
+	quit := make(chan struct{}, 1)
+	stopTray := startTray(func() { state.openUI(url) }, func() {
+		select {
+		case quit <- struct{}{}:
+		default:
+		}
+	})
 	defer stopTray()
 	// No WebView until the first click. If Explorer cannot host the
 	// notification icon, keep a visible way to control and close the app.
-	waitForClick := state.startInTray && trayAvailable()
+	// A user login can start the app before Explorer publishes its tray.
+	// Allow one tray refresh cycle before falling back to a visible window.
+	waitForClick := state.startInTray
+	trayDeadline := time.Now().Add(3 * time.Second)
 	if !waitForClick {
 		state.openUI(url)
 	}
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
+	finish := func() bool {
+		if state.quitProtection != nil && !state.quitProtection(ctx) {
+			state.openUI(url)
+			return false
+		}
+		cancel()
+		return true
+	}
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-quit:
+			if finish() {
+				return
+			}
+			select {
+			case <-quit:
+			default:
+			}
 		case <-ticker.C:
 			state.mu.RLock()
 			panel := state.uiCmd
 			waitForClick = waitForClick && !state.hadUI
 			state.mu.RUnlock()
-			if waitForClick && !trayAvailable() {
+			if waitForClick && !trayAvailable() && !time.Now().Before(trayDeadline) {
 				waitForClick = false
 				state.openUI(url)
 			}
 			pinPanel(panel)
-			if state.shouldShutdown() {
-				cancel()
+			if state.shouldShutdown() && finish() {
 				return
 			}
 		}

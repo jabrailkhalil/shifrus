@@ -53,14 +53,14 @@ type firefoxStatus struct {
 func newFirefoxBridge() *firefoxBridge {
 	b := &firefoxBridge{root: syscall.HKEY_CURRENT_USER}
 	home, err := os.UserCacheDir()
-	if err == nil && localFirefoxPath(home) {
+	if err == nil && localWindowsPath(home) {
 		b.manifest = filepath.Join(home, "Shifrus", "firefox", firefoxHostName+".json")
 	}
 	b.exe, _ = os.Executable()
 	return b
 }
 
-func localFirefoxPath(path string) bool {
+func localWindowsPath(path string) bool {
 	return filepath.IsAbs(path) && len(filepath.VolumeName(path)) == 2 && path == filepath.Clean(path)
 }
 
@@ -89,7 +89,7 @@ func (b *firefoxBridge) owner() (string, error) {
 	defer f.Close()
 	var m firefoxManifest
 	data, err := io.ReadAll(io.LimitReader(f, 128<<10))
-	if err != nil || json.Unmarshal(data, &m) != nil || !localFirefoxPath(m.Path) || !strings.EqualFold(filepath.Ext(m.Path), ".exe") || !bytes.Equal(data, firefoxBytes(m.Path)) {
+	if err != nil || json.Unmarshal(data, &m) != nil || !localWindowsPath(m.Path) || !strings.EqualFold(filepath.Ext(m.Path), ".exe") || !bytes.Equal(data, firefoxBytes(m.Path)) {
 		return "", os.ErrInvalid
 	}
 	return m.Path, nil
@@ -160,7 +160,7 @@ func (b *firefoxBridge) createKey() error {
 	if disposition != 1 {
 		return os.ErrExist
 	}
-	code, _, _ = setDWORD.Call(uintptr(key), 0, 0, syscall.REG_SZ, uintptr(unsafe.Pointer(&path[0])), uintptr(len(path)*2))
+	code, _, _ = setRegistryValue.Call(uintptr(key), 0, 0, syscall.REG_SZ, uintptr(unsafe.Pointer(&path[0])), uintptr(len(path)*2))
 	if code != 0 {
 		_ = b.deleteKey()
 		return syscall.Errno(code)
@@ -194,7 +194,7 @@ func (b *firefoxBridge) writeManifest(before string) error {
 func (b *firefoxBridge) action(action string) firefoxStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !localFirefoxPath(b.manifest) || !localFirefoxPath(b.exe) || !strings.EqualFold(filepath.Ext(b.exe), ".exe") {
+	if !localWindowsPath(b.manifest) || !localWindowsPath(b.exe) || !strings.EqualFold(filepath.Ext(b.exe), ".exe") {
 		return firefoxStatus{Error: "unsupported"}
 	}
 	keyed, err := b.registeredKey()

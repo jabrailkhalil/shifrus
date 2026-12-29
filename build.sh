@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 rm -rf dist
 mkdir -p dist
 
-VERSION="${VERSION:-1.4.4}"
+VERSION="${VERSION:-1.4.5}"
 LDFLAGS="-s -w -X main.appVersion=${VERSION}"
 
 echo "Building macOS arm64 (native WKWebView)..."

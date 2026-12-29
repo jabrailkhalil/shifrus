@@ -21,6 +21,9 @@ button:focus-visible, #when:focus-visible, .modes label:has(:focus-visible) span
 #reset:hover { color: var(--ink); background: var(--well); }
 #clock { font-size: 44px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; text-align:center; margin-top: 16px; }
 #detail { color: var(--muted); min-height: 19px; font-size: 13px; text-align:center; margin-bottom: 22px; overflow-wrap: anywhere; }
+#detail:has(+ #zoneCheck:not([hidden])) { margin-bottom: 4px; }
+#zoneCheck { color: var(--muted); font-size: 12px; text-align: center; margin: 0 2px 12px; overflow-wrap: anywhere; }
+#zoneCheck[data-failed="true"] { color: var(--warn); }
 fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
 .modes { display: flex; gap: 4px; background: var(--well); border-radius: 12px; border: 1px solid var(--line); padding: 4px; }
 .modes label { flex: 1; position: relative; }

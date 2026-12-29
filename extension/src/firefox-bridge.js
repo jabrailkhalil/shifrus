@@ -4,6 +4,7 @@ import {claudeFilter} from './claude-filter.js';
 const host = 'dev.clickn.shifrus';
 const retry = 'shifrus-native-retry';
 const statusKey = 'desktopShield';
+const quitKey = 'desktopQuit';
 const layersKey = 'desktopShieldLayers';
 const target = 'reject_trackers_and_partition_foreign';
 const cookieOK = value => [target, 'reject_third_party', 'reject_all'].includes(value?.behavior);
@@ -66,10 +67,10 @@ export function firefoxSettings(api) {
   return {enable, release};
 }
 
-export function startFirefoxBridge(api) {
+export function startFirefoxBridge(api, onQuit = async () => {}) {
   const settings = firefoxSettings(api);
   const setClaude = claudeFilter(api);
-  let port, timeout, state = 'connecting', claude = 'off', requested;
+  let port, timeout, state = 'connecting', claude = 'off', requested, quitting = false;
   let queue = Promise.resolve();
   function serial(task) {
     queue = queue.then(task).catch(() => publish('blocked'));
@@ -95,6 +96,10 @@ export function startFirefoxBridge(api) {
     try { peer?.disconnect(); } catch {}
     serial(async () => {
       await offline();
+      if (quitting && state !== 'restore' && claude !== 'restore') {
+        await api.alarms.clear(retry);
+        return;
+      }
       await api.alarms.create(retry, {delayInMinutes: state === 'restore' || claude === 'restore' ? 1 : 5});
     });
   }
@@ -103,16 +108,25 @@ export function startFirefoxBridge(api) {
     timeout = setTimeout(()=>lost(peer), delay);
   }
   function message(peer, data) {
-    if (port !== peer) return;
+    if (port !== peer || quitting) return;
     // Older desktop hosts only understand the Firefox-wide switch and ACK.
     const hasClaude = data && Object.hasOwn(data,'claude');
+    const quit = data && Object.hasOwn(data,'quit') && data.quit === true &&
+      data.enabled === false && data.claude === false && hasClaude;
     if (typeof data?.enabled !== 'boolean' || !Object.hasOwn(data,'enabled') ||
-        (hasClaude && typeof data.claude !== 'boolean') || Object.keys(data).length !== (hasClaude ? 2 : 1)) {
+        (hasClaude && typeof data.claude !== 'boolean') || Object.keys(data).length !== (quit ? 3 : hasClaude ? 2 : 1)) {
       lost(peer);
       return;
     }
+    quitting = quit;
     watch(peer,55000);
     serial(async () => {
+      if (quit) {
+        // A deliberate exit also ends the add-on's tab sessions. A dropped
+        // connection or an ordinary shield-off must not clear those choices.
+        await api.storage.session.set({[quitKey]:true}).catch(()=>{});
+        await onQuit().catch(()=>{});
+      }
       if (port !== peer) return;
       const verifyOnly = requested === true;
       requested = data.enabled;
@@ -136,10 +150,16 @@ export function startFirefoxBridge(api) {
   }
   async function connect(force) {
     if (port) return;
+    if (!force && (await api.storage.session.get(quitKey))[quitKey]) {
+      await offline();
+      return;
+    }
     if (!force && await api.alarms.get(retry)) {
       await offline();
       return;
     }
+    quitting = false;
+    await api.storage.session.remove(quitKey);
     await api.alarms.clear(retry);
     await publish('connecting');
     try {
@@ -160,7 +180,8 @@ export function startFirefoxBridge(api) {
     if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html') ||
         !['desktopStatus','desktopReconnect'].includes(request?.action)) return;
     return serial(async () => {
-      if (request.action !== 'desktopReconnect') return;
+      // The panel may have restarted while Firefox was waiting to retry.
+      if (request.action !== 'desktopReconnect' && port) return;
       if (port) {
         // Retry using a fresh message from the host, never a popup-provided
         // or cached value that may have changed in the meantime.

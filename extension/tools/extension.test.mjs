@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {setPageClock} from '../src/clock.js';
+import {readPageZone, matchesPageZone} from '../src/region.js';
 import {domains} from '../src/domains.js';
 
 function documentClock() {
@@ -17,6 +18,23 @@ function documentClock() {
   const apply = read('(' + setPageClock.toString() + ')');
   return {read, apply: (opts,site = context.location.origin)=>apply(site,opts), leave:()=>events.dispatchEvent(new Event('pagehide'))};
 }
+
+test('Time check reads the expected origin only and requires matching zone AND offset',()=>{
+  const {read, apply} = documentClock();
+  const sample = read('(' + readPageZone.toString() + ')');
+  assert.equal(apply({zone:'Asia/Kathmandu',offset:0}),true);
+  assert.equal(sample('https://other.test'),null);
+  const stamp=sample('https://demo.test');
+  assert.equal(stamp.offset,-345);
+  assert.equal(matchesPageZone(stamp,'Asia/Kathmandu'),true);
+  assert.equal(matchesPageZone({...stamp,offset:-330},'Asia/Kathmandu'),false);
+  assert.equal(matchesPageZone({zone:'Asia/Tokyo',offset:-345},'Asia/Kathmandu'),false);
+  assert.equal(matchesPageZone({zone:'<img onerror=alert()>',offset:0},'UTC'),false);
+  assert.equal(matchesPageZone({zone:'UTC',offset:0},'UTC'),true);
+  const zone='America/New_York';
+  assert.equal(matchesPageZone({zone,offset:240},zone,Date.UTC(2026,6,9)),true);
+  assert.equal(matchesPageZone({zone,offset:240},zone,Date.UTC(2026,0,9)),false);
+});
 
 test('manual time is a moving offset, does not change timestamps or zone, and resets exactly',()=>{
   const {read, apply} = documentClock();

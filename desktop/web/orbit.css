@@ -1,5 +1,5 @@
 /* One local image, no frames or animation. Keep the limb just above the clock. */
-:root{--bg:#060607;--surface:#141416;--surface-elevated:#232326;--accent:#e0e2e8;--accent-hover:#fff;--primary-face:linear-gradient(180deg,#313235,#1b1b1e);--primary-edge:linear-gradient(164deg,#818288,#48494e 42%,#3b3c40 78%,#66676a)}
+:root{--bg:#060607;--surface:#141416;--surface-elevated:#232326;--accent:#e0e2e8;--accent-hover:#fff;--primary-face:linear-gradient(180deg,#313235,#1b1b1e);--primary-edge:linear-gradient(#ffffff16,#ffffff08)}
 body{background-color:#060607;background-image:linear-gradient(#070709ee,#070709f7),url(earth.jpg);background-position:center;background-size:cover;background-attachment:fixed}
 .app{padding-bottom:14px}
 #choiceBtn,#regionChoice{background:#131315f2;border-color:#ffffff21}
@@ -82,7 +82,7 @@ body.onHome::before,body.onStart::before{
   text-shadow:0 1px 2px #0007
 }
 :is(#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):hover:enabled{
-  --primary-face:linear-gradient(#414246,#252528);--primary-edge:linear-gradient(#949599,#5b5b60)
+  --primary-face:linear-gradient(#414246,#252528)
 }
 :is(#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):active:enabled{
   --primary-face:linear-gradient(#141416,#27272a)
@@ -127,22 +127,29 @@ body.onStart::before{
 }
 #protectionIcon{height:var(--size);width:auto;overflow:visible;filter:drop-shadow(0 2px 6px #000b)}
 #powerMark{color:#eceef3}
-.enabled #powerMark{color:#9df4d7}
-@media (prefers-reduced-motion:no-preference){#powerMark{transition:color .36s}}
-/* Both strokes start at the point. Keep the centre optically clear. */
+#powerMark{transform-origin:73px 78px}
+#glass,#activeMark{opacity:0}
+#activeMark{stroke-dasharray:100 100;stroke-dashoffset:100}
+.enabled #glass,.enabled #activeMark{opacity:1}
+.enabled #activeMark{stroke-dashoffset:0}
+.enabled #powerMark{opacity:0;transform:scale(.7)}
+/* The edge traces upwards and closes at the top. Only the text and
+   details report missing browser confirmation, never a broken edge. */
 #shieldTrace{stroke-dasharray:100 100;stroke-dashoffset:100;opacity:0}
 #shieldEdge{opacity:.94}
 .enabled #shieldTrace{stroke-dashoffset:0;opacity:1}
 .enabled #shieldEdge{opacity:.5}
 .enabled #protectionIcon{filter:drop-shadow(0 0 9px #16f7bb52) drop-shadow(0 1px 5px #000b)}
-.partial #shieldTrace{stroke-dashoffset:24}
+.partial #shieldTrace,.partial #activeMark{stroke:#f2ca89}
+.partial #glass{fill:#946227;opacity:.2}
+.partial #protectionIcon{filter:drop-shadow(0 0 7px #bc8e3d40)}
 .partial #shieldEdge,.filling #shieldEdge,.emptying #shieldEdge{opacity:.54}
 .filling #shieldTrace{stroke-dashoffset:62;opacity:1}
 .emptying.enabled #shieldTrace{stroke-dashoffset:40;opacity:1}
 #powerLabel{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;font-size:15px;
- font-weight:550;min-width:145px;color:#fafafa;min-height:41px;padding:8px 18px;border:1px solid #ffffff3a;
- background:linear-gradient(#232428ed,#131417f2);border-radius:26px;box-shadow:0 4px 18px #0004}
-#protect:hover:enabled #powerLabel{border-color:#ffffff60;background:#303135}
+ font-weight:550;min-width:145px;color:#fafafa;min-height:41px;padding:8px 18px;border:0;
+ background:#202125;border-radius:26px;box-shadow:0 4px 18px #0003}
+#protect:hover:enabled #powerLabel{background:#2b2c31}
 #protect:disabled{cursor:progress}
 #basicCopy{width:100%;margin-top:clamp(20px,8vh,40px)}
 .statusLine{display:flex;align-items:center;justify-content:center;gap:3px;margin-bottom:5px}
@@ -160,6 +167,7 @@ body.onStart::before{
 .basicRow.isOn span{color:#95e4bf}
 .basicRow p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #basicNote{margin:2px 1px}
+#basicNote.warning{color:#ffcca2}
 #applyBasic{flex:none;height:38px}
 #undoBasic{background:#1a1a1d;min-height:38px;flex:none}
 #applyBasic,#undoBasic{width:min(270px,94%);align-self:center;border-radius:23px}
@@ -171,10 +179,16 @@ body.onStart::before{
 @media (prefers-reduced-motion:no-preference){
   #shieldTrace{transition:stroke-dashoffset .74s cubic-bezier(.36,.03,.17,1),opacity .08s linear .67s}
   #shieldEdge{transition:opacity .72s}
+  #glass{transition:opacity .45s}
+  #powerMark{transition:transform .28s,opacity .18s ease-out}
+  #activeMark{transition:stroke-dashoffset .2s,opacity .15s}
+  .enabled #activeMark{transition:stroke-dashoffset .32s ease-out .29s,opacity .12s .28s}
+  .enabled #glass{transition-delay:.16s}
+  .emptying #activeMark,.emptying #glass{transition-delay:0s;opacity:.25}
   .enabled #shieldTrace,.filling #shieldTrace{transition-delay:0s}
   .filling #shieldTrace,.emptying #shieldTrace{transition-duration:1s,.08s}
   #protectionIcon,#powerLabel{transition:transform .18s ease,filter .4s ease,background-color .15s ease}
-  #protect:hover:enabled #protectionIcon{transform:translateY(-2px)}
+
   #protect:active:enabled #protectionIcon{transform:scale(.97)}
   #protect:active:enabled #powerLabel{transform:scale(.98)}
   .checking #protectionIcon{animation:checkPulse .8s ease-in-out infinite alternate}
@@ -355,9 +369,13 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
 #currentAction{background:var(--primary-face) padding-box,var(--primary-edge) border-box;color:#fff;border:1px solid transparent;min-height:40px;height:auto;padding-block:10px;font-size:14px;line-height:1.25}
 #currentAction:hover{--primary-face:linear-gradient(#414246,#252528)}
 #currentManage,#disconnectFirefox{min-height:27px;align-self:center;line-height:1.25;padding:4px 7px;font-size:13px;color:#d8d8e2}
-#privacyChoice .switchLine{margin:0;padding:9px 0;border:none;background:none;gap:6px;border-radius:0}
+#privacyChoice .switchLine{margin:0;padding:7px 0;border:none;background:none;gap:6px;border-radius:0}
 #privacyChoice .switchLine+.switchLine{border-top:1px solid #ffffff17}
 #privacyChoice .switchLine small{display:none}
+#privacyChoice #loginRow{padding-block:3px}
+#privacyChoice #loginIssue:not(:empty){display:block;font-size:12px;line-height:1.28}
+#loginRow input{margin-inline-end:10px}
+#privacyChoice #loginRow + #choiceTip:empty{display:none}
 #privacyChoice .switchLine strong{font-size:13px;overflow-wrap:anywhere}
 #privacyChoice .switchLine>span{min-width:0}
 #privacyPage #privacyChoice{gap:7px}
@@ -398,7 +416,7 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
  #currentHelp,#currentStatus{font-size:12px}
  #currentTitle{font-size:15px}
  #currentStatus{margin-top:0;padding-top:5px}
- #privacyChoice .switchLine{padding:5px 0}
+ #privacyChoice .switchLine{padding:4px 0}
  #privacyChoice .switchLine small{font-size:11.5px}
  #currentSession #currentTitle{display:none}
  #currentHelp{line-height:1.25}
@@ -410,7 +428,8 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
 }
 @media(forced-colors:active){
  #shieldEdge{stroke:GrayText}
- #shieldTrace{stroke:Highlight}
+ #shieldTrace,#activeMark{stroke:Highlight}
+ #glass{display:none}
  #workspaceMode button[aria-pressed=true]{outline:1px solid Highlight}
  #privacyChoice .switchLine input{appearance:auto}
 }
@@ -422,6 +441,7 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
   #privacyPage #privacyChoice{gap:4px}
   #privacyPage:has(#privacyChoice:not([hidden])),#privacyPage #privacyChoice{gap:4px}
   #privacyChoice .switchLine{padding:2px 0}
+  #privacyChoice #loginRow{padding-block:1px}
   #privacyChoice .switchLine input{height:19px;width:35px}
   #privacyChoice .switchLine input::after{top:2px;inset-inline-start:2px}
   #privacyChoice .switchLine input:checked::after{inset-inline-start:18px}

@@ -1,6 +1,6 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {cleanLink} from './clean-link.js';
-import {origins} from './region.js';
+import {origins, readPageZone, matchesPageZone} from './region.js';
 
 const byId = id => document.getElementById(id);
 const ru = api.i18n.getUILanguage().startsWith('ru');
@@ -186,6 +186,7 @@ alias.addEventListener('change',()=>privacy('filter'));
 refresh.addEventListener('click',()=>privacy('stats'));
 function selectView(on) {
   privacyOpen = on;
+  if (!on) verifyPageZone();
   byId('timePanel').hidden = on;
   byId('protection').hidden = !on;
   reset.hidden = on || !state;
@@ -211,6 +212,28 @@ function notice(message) {
   byId('status').textContent = message || '';
   byId('status').hidden = !message;
 }
+let checkSerial = 0;
+async function verifyPageZone() {
+  const seq = ++checkSerial, expected = state?.zone;
+  const label = byId('zoneCheck');
+  label.hidden = true;
+  if (!expected || privacyOpen || state?.offline) return;
+  let valid = false;
+  try {
+    const result = await api.scripting.executeScript({
+      target: {tabId:id}, world:'MAIN', func: readPageZone, args: [origin]
+    });
+    valid = matchesPageZone(result[0]?.result, expected);
+  } catch { /* No access after navigation, or execution denied. */ }
+  if (seq !== checkSerial || privacyOpen) return;
+  label.dataset.failed = String(!valid);
+  label.textContent = !valid
+    ? t('Could not confirm the time zone on this page.', 'Не удалось подтвердить пояс на странице.')
+    : ownZone === expected
+      ? t('Page and browser agree.', 'Пояс страницы совпадает с браузером.')
+      : t('Page only. Background workers may still see ', 'Фоновые процессы сайта могут видеть пояс браузера · ') + ownZone + '.';
+  label.hidden = false;
+}
 function tick() {
   const now = new Date(Date.now() + (state?.offset || 0));
   const options = {timeZone: state?.zone || undefined, hourCycle:'h23'};
@@ -231,9 +254,9 @@ function displayMode() {
   when.disabled = !manual;
   byId('note').textContent = manual
     ? t('Only the date and time on this page change. The clock keeps running.', 'Меняет дату и время на странице. Часы продолжат идти. Часовой пояс останется системным.')
-    : t('Check the browser’s public IP every minute. Language and location stay unchanged.', 'Проверяем пояс по внешнему IP браузера раз в минуту. Язык и координаты не меняются.');
+    : t('Check the IP seen by the time service every minute.', 'Раз в минуту определяем пояс по IP, который видит сервис времени.');
   if (!manual && !networkAllowed) {
-    byId('note').textContent = t('Allow GeoJS and ipwho.is to check the time zone by IP every minute. A TZ badge confirms activation.', 'Разрешите GeoJS и ipwho.is проверять пояс по IP раз в минуту. Когда пояс применится, на значке появится TZ.');
+    byId('note').textContent = t('Allow GeoJS and ipwho.is to check the time zone by IP every minute.', 'Разрешите GeoJS и ipwho.is проверять пояс по IP раз в минуту.');
   }
   if(fixed) byId('note').textContent=t('Use the selected time zone here without an IP lookup.','Установить пояс для этой вкладки без обращения к сервисам IP.');
   else if(!manual) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
@@ -245,6 +268,7 @@ function render() {
   when.value = localInput(new Date(Date.now() + (state?.offset || 0)));
   displayMode();
   tick();
+  verifyPageZone();
   clearInterval(timer);
   timer = setInterval(tick, 1000);
   notice(state?.offline ? messages.offline : '');
@@ -296,6 +320,7 @@ api.storage.onChanged.addListener((changes, area) => {
   state = change.newValue || null;
   reset.hidden = privacyOpen || !state;
   tick();
+  verifyPageZone();
   if (!privacyOpen) notice(state?.offline ? messages.offline : '');
 });
 

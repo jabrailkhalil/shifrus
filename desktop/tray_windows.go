@@ -93,6 +93,25 @@ func trayExitText(language uintptr) string {
 	return "Exit"
 }
 
+func confirmExitFailure(reason string) bool {
+	lang, _, _ := trayKernel.NewProc("GetUserDefaultUILanguage").Call()
+	msg := "Some settings could not be restored. Choose No to return and retry, or Yes to exit with changes still applied."
+	if reason == "elevation" {
+		msg = "Windows did not grant permission to remove the tracker filter. Exit with the current settings still applied?"
+	}
+	if lang&0x3ff == 0x19 {
+		msg = "Не все изменения удалось отменить. Нажмите «Нет», чтобы вернуться и повторить. Выйти с оставшимися изменениями?"
+		if reason == "elevation" {
+			msg = "Windows не дала разрешение убрать фильтр трекеров. Выйти и оставить текущие настройки?"
+		}
+	}
+	body := syscall.StringToUTF16Ptr(msg)
+	title := syscall.StringToUTF16Ptr("Shifrus")
+	// Yes/No, warning, default No. The user can always choose to exit.
+	answer, _, _ := user32.NewProc("MessageBoxW").Call(nativePanelWindow(), uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), 0x00050134)
+	return answer == 6
+}
+
 func (t *trayWindow) menu() {
 	if t.inMenu {
 		return

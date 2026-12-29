@@ -67,7 +67,7 @@ test('lookup respects label boundaries and excludes the initiating host and its 
 
 test('privacy modules do not expand required browser or provider access',()=>{
   const mf=JSON.parse(readFileSync(new URL('../src/manifest.json',import.meta.url)));
-  assert.equal(mf.version,'1.4.4');
+  assert.equal(mf.version,'1.4.5');
   assert.equal(mf.host_permissions,undefined);
   assert.equal(mf.content_scripts,undefined);
   assert.ok(!mf.permissions.some(p=>['webRequest','clipboardRead','clipboardWrite','tabs','debugger','declarativeNetRequestFeedback'].includes(p)));

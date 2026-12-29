@@ -132,7 +132,7 @@ button svg { flex:none; }
 #choiceBtn { width:100%; min-height:50px; border:1px solid var(--border-strong); border-radius:12px;
   background:var(--surface); padding:10px 14px; text-align:start; font-size:15px; font-weight:550; }
 #choiceName { min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#choiceBtn:hover:enabled,.sub-btn:hover:enabled { background:var(--surface-elevated); border-color:#55555b; }
+#choiceBtn:hover:enabled,.sub-btn:hover:enabled { background:var(--surface-elevated); }
 #choiceBtn[aria-expanded="true"] { border-color:var(--accent); }
 #choiceBtn:disabled { cursor:default; }
 #choiceBtn:disabled #choiceArrow { display:none; }
@@ -321,7 +321,7 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 .pcCard {display:flex;align-items:center;gap:11px;width:100%;text-align:start;
   background:var(--surface);border:1px solid var(--border);border-radius:11px;
   min-height:46px;cursor:pointer;padding:5px 10px;flex-shrink:0;color:var(--text);}
-.pcCard:hover {background:var(--surface-elevated);border-color:var(--border-strong);}
+.pcCard:hover {background:var(--surface-elevated);}
 .pcCard:active {background:#232326;}
 .pcCard>svg {width:15px;height:15px;flex:none;color:#a6a6b0;margin-inline-start:auto;}
 .pcCard:dir(rtl)>svg,#profileMode:dir(rtl)>svg {transform:scaleX(-1);}

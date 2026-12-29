@@ -65,6 +65,41 @@ function basicError(key){
   if(key==="elevation")return word("Windows needs permission to change the filter.","Для изменения фильтра нужно разрешение Windows.");
   return shieldErrors[key]||pcErrors[key]||errors.network;
 }
+// Check the local cache and local routing rules only on the details page.
+let auditID=0,auditText="";
+async function inspectLocalProtection(d){
+  const current=++auditID;
+  auditText="";
+  el("basicNote").classList.remove("warning");
+  const read=async(route,payload)=>{
+    const res=await fetch("/api/"+route,{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+      body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(6000)});
+    if(!res.ok)throw Error();
+    return readJSONSafe(res);
+  };
+  const [cache,routing]=await Promise.allSettled([
+    limited(d.filter)?read("privacy/audit"):Promise.resolve(null),
+    read("routes",{browserId:state.selectedBrowserId||""})
+  ]);
+  if(current!==auditID||basicWriting||state.view!=="details"||basicData?.revision!==d.revision)return;
+  const result=cache.value;
+  const items=[];
+  if(limited(d.filter)){
+    const checked=result?.active>0&&!result.error;
+    const count=checked?result.verified+" / "+result.active:"";
+    const warning=!checked||result.active!==result.verified;
+    el("basicNote").classList.toggle("warning",warning);
+    if(!checked)items.push(word("DNS cache not verified","Кэш DNS не проверен"));
+    else if(result.conflict)items.push(word("Conflicting DNS entries","Конфликты DNS")+" · "+result.conflict);
+    else if(result.unknown)items.push(word("DNS verified","Проверено в DNS")+" · "+count);
+    else items.push(word("DNS cache","Кэш DNS")+" · "+count);
+  }
+  if(routing.value?.split)items.push(word("Split routing. The IP time zone may differ from the VPN.","Раздельный маршрут. Пояс по IP может отличаться от пояса VPN."));
+  if(items.length){
+    auditText=items.join(" · ");
+    el("basicNote").textContent=auditText;
+  }
+}
 function basicRows(d){
   const rows=document.createDocumentFragment();
   function add(name,status,detail,on){
@@ -78,7 +113,7 @@ function basicRows(d){
   }
   const enabled=limited(d.filter);
   const filterStatus=d.filter==="unavailable"?optionStatus.unavailable:
-    d.alwaysOn&&enabled?word("Always on","Всегда включён"):
+    d.alwaysOn&&enabled?word("Independent","Отдельно"):
     enabled?word("On","Включён"):word("Off","Выключен");
   const count=enabled&&d.domains&&d.filter==="reversible"?" · "+d.domains:"";
   add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.filter==="empty"?
@@ -100,7 +135,7 @@ function basicRows(d){
     add(name,text,controlsToFollow[id][1],want&&value==="on");
   }
   el("basicList").replaceChildren(rows);
-  el("basicNote").textContent=d.error?basicError(d.error):d.enabled?
+  el("basicNote").textContent=d.error?basicError(d.error):auditText?auditText:d.enabled?
     word("Turning off restores prior settings and leaves your windows open.","Вернём прежние настройки. Окна останутся открытыми."):
     word("Sites can still see your IP.","Сайты по-прежнему видят ваш IP.");
   el("undoBasic").hidden=!d.enabled;
@@ -122,7 +157,7 @@ function basicText(title,description,button,extra=""){
     copy.append(action);
   }
   el("powerLabel").textContent=button;
-  el("protect").title=button;
+  el("protect").setAttribute("aria-label",button);
   el("basicDetails").title=extra||word("About protection","О защите");
   el("basicDetails").setAttribute("aria-label",el("basicDetails").title);
   el("basicDetails").hidden=!extra;
@@ -168,7 +203,7 @@ function showBasic(d){
   const noEffects=ok&&nothingSelected(d);
   root.classList.toggle("enabled",ok&&d.enabled);
   root.classList.toggle("partial",Boolean(ok&&d.enabled&&(d.partial||d.canApply||noEffects||
-    firefoxFeatures(d).some(key=>!linkState.connected||linkState[key]!=="on"))));
+    firefoxFeatures(d).some(key=>linkState.connected&&linkState[key]==="blocked"))));
   el("protect").disabled=el("applyBasic").disabled=el("undoBasic").disabled=false;
   if(!ok){
     el("protect").removeAttribute("aria-pressed");
@@ -195,6 +230,9 @@ async function updateBasic(action){
   const writing=action!=="status";
   if(writing&&(!basicData||state.busy))return;
   const seq=++basicSeq;
+  ++auditID;
+  auditText="";
+  el("basicNote").classList.remove("warning");
   if(action==="apply"&&!basicData.enabled&&nothingSelected(basicData)){openChoices();return}
   const payload={action};
   if(writing){
@@ -232,6 +270,7 @@ async function updateBasic(action){
       lastCheck=Date.now();
       el("customizeBasic").disabled=false;
       showBasic(result);
+      if(!writing&&basicData&&!result?.error&&state.view==="details")inspectLocalProtection(basicData);
       if(writing&&state.view==="details"&&!result?.error)changeView("start");
     }
   }

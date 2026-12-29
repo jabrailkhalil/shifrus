@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -21,6 +22,7 @@ const firefoxPulse = 15 * time.Second
 type firefoxMode struct {
 	Enabled bool `json:"enabled"`
 	Claude  bool `json:"claude"`
+	Quit    bool `json:"quit,omitempty"`
 }
 
 type firefoxAck struct {
@@ -43,10 +45,13 @@ func firefoxNativeEntry(args []string) bool {
 	}
 	settings := newControls()
 	b.generation = b.manifestGeneration()
-	if b.generation == 0 {
+	if b.generation == 0 || !b.sessionOpen() {
 		return true
 	}
 	b.servePort(os.Stdin, os.Stdout, func() (firefoxMode, bool) {
+		if !b.sessionOpen() {
+			return firefoxMode{Quit: true}, false
+		}
 		if !b.current() || b.manifestGeneration() != b.generation {
 			return firefoxMode{}, false
 		}
@@ -57,6 +62,43 @@ func firefoxNativeEntry(args []string) bool {
 		return firefoxProtectionMode(h), true
 	}, time.Second, firefoxPulse)
 	return true
+}
+
+// An old registration or an old saved mode cannot keep a native host alive
+// after exit. The handle is scoped to this user session and this executable.
+func (b *firefoxBridge) sessionName() *uint16 {
+	scope := shieldDigest([]byte(strings.ToLower(b.manifest + "|" + b.exe)))[:24]
+	return syscall.StringToUTF16Ptr("Local\\Shifrus.Panel." + scope)
+}
+
+func beginFirefoxSession() func() {
+	name := newFirefoxBridge().sessionName()
+	handle, _, _ := createFirefoxEvent.Call(0, 1, 1, uintptr(unsafe.Pointer(name)))
+	return sync.OnceFunc(func() {
+		if handle != 0 {
+			syscall.CloseHandle(syscall.Handle(handle))
+		}
+	})
+}
+
+func (b *firefoxBridge) sessionOpen() bool {
+	name := b.sessionName()
+	handle, _, _ := openFirefoxEvent.Call(syscall.SYNCHRONIZE, 0, uintptr(unsafe.Pointer(name)))
+	if handle == 0 {
+		return false
+	}
+	syscall.CloseHandle(syscall.Handle(handle))
+	return true
+}
+
+func (b *firefoxBridge) waitForRelease() {
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if !b.action("status").Connected {
+			return
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
 }
 
 func firefoxPipes() bool {
@@ -266,9 +308,8 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 		case now := <-check.C:
 			next, registered := mode()
 			if !registered || now.Sub(last) > pulse*3 {
-				hold(0)
 				// Let the extension release only its own settings before disconnecting.
-				if writeFirefoxMode(out, firefoxMode{}) == nil {
+				if writeFirefoxMode(out, firefoxMode{Quit: !registered && next.Quit}) == nil {
 					select {
 					case <-replies:
 					case <-time.After(1500 * time.Millisecond):

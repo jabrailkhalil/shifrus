@@ -15,7 +15,7 @@ const shieldErrors={
   verify:word("Could not verify the file. Check the status again.","Проверка результата не прошла. Обновите статус."),
   busy:word("A change is in progress. Refresh in a moment.","Изменения сохраняются. Обновите статус чуть позже.")
 };
-el("shieldAlwaysLabel").textContent=word("Always on","Всегда включён");
+el("shieldAlwaysLabel").textContent=word("Keep until exit","Сохранять до выхода");
 el("shieldDetails").textContent=word("Domains and exceptions","Домены и исключения");
 el("shieldReload").textContent=word("Refresh status","Обновить статус");
 el("shieldDone").textContent=word("Back to categories","К категориям");
@@ -111,7 +111,7 @@ function updateShieldActions(){
   toggle.disabled=shieldBusy||!count||changed;
   el("shieldIntro").textContent=changed?word("Save categories before changing this.","Сначала сохраните выбор категорий."):
     !count?word("Choose at least one category.","Выберите хотя бы одну категорию."):
-    toggle.checked?word("Stays on when the shield is off.","Работает даже при выключенном щите."):
+    toggle.checked?word("Stays on until you exit Shifrus.","Даже с выключенным щитом. До выхода из Shifrus."):
     word("Turns on and off with the shield.","Включается и выключается вместе со щитом.");
   el("shieldNote").textContent=changed&&!shieldData.enabled&&!toggle.checked&&count?
     word("These rules will take effect next time you turn on the shield.","Выбор начнёт действовать при включении щита."):

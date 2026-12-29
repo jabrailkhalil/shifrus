@@ -4,12 +4,41 @@ import {setPageClock} from './clock.js';
 import {origins, networkZone} from './region.js';
 import {startFirefoxBridge} from './firefox-bridge.js';
 
-if (api.runtime.getBrowserInfo) startFirefoxBridge(api);
-
 const key = id => 'clock:' + id;
 const get = async id => (await api.storage.session.get(key(id)))[key(id)];
 const pending = new Map();
 const alarm = 'network-clock';
+let clockSession = new AbortController();
+let closing = false;
+if (api.runtime.getBrowserInfo) startFirefoxBridge(api, closeTabSessions);
+
+// Only touch this extension's own tab sessions in a paired Firefox. No tab
+// enumeration and no navigation. Do not retry an IP lookup after desktop exit.
+async function closeTabSessions() {
+  closing = true;
+  clockSession.abort();
+  try {
+    await api.alarms.clear(alarm);
+    const ids = new Set(pending.keys());
+    for (const name of Object.keys(await api.storage.session.get(null))) {
+      const match = /^(?:clock|filter):(\d+)$/.exec(name);
+      if (match) ids.add(Number(match[1]));
+    }
+    await Promise.allSettled([...ids].map(id => enqueue(id, async () => {
+      const state = await get(id);
+      await checkFilter(id,null).catch(()=>{});
+      if (!state) return;
+      if (await currentOrigin(id).catch(()=>null) === state.origin) {
+        await write(id,state,null).catch(()=>{});
+      }
+      await save(id,null);
+    })));
+    await api.alarms.clear(alarm);
+  } finally {
+    clockSession = new AbortController();
+    closing = false;
+  }
+}
 
 // Keep writes in order even if the popup is closed while checking a provider.
 function enqueue(id, task) {
@@ -52,7 +81,7 @@ function networkStates(store) {
 
 async function schedule() {
   const active = networkStates(await api.storage.session.get(null));
-  if (!active.length) {
+  if (closing || !active.length) {
     await api.alarms.clear(alarm);
   } else if (!await api.alarms.get(alarm)) {
     await api.alarms.create(alarm, {periodInMinutes: 1});
@@ -62,7 +91,9 @@ async function schedule() {
 async function sync(id, origin, previous, lookup = networkZone, fromPopup = false) {
   if (!await api.permissions.contains({origins})) throw new Error('permission');
   let zone = null;
-  try { zone = await lookup(); } catch { /* clear a previously active override below */ }
+  if (closing) throw new Error('offline');
+  try { zone = await lookup(clockSession.signal); } catch { /* clear a previously active override below */ }
+  if (closing) throw new Error('offline');
   if (await currentOrigin(id, fromPopup) !== origin) throw new Error('page');
   if (zone === null && previous?.mode !== 'vpn') throw new Error('offline');
   const state = {mode:'vpn', origin, zone, offset:0, offline:!zone};
@@ -72,6 +103,7 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
 }
 
 async function command(message) {
+  if (closing) throw new Error('page');
   const {id, action, origin} = message;
   if (await currentOrigin(id, true) !== origin) throw new Error('page');
   if (['privacy','filter','stats','pause','resume'].includes(action)) return filterCommand(message);
@@ -160,12 +192,12 @@ api.permissions.onRemoved.addListener(async removed => {
 });
 
 api.alarms.onAlarm.addListener(async event => {
-  if (event.name !== alarm) return;
+  if (closing || event.name !== alarm) return;
   const tabs = networkStates(await api.storage.session.get(null));
   if (!tabs.length) return schedule();
   let zone;
   // Share one lookup across selected tabs. Nothing is sent about the sites.
-  const lookup = () => zone ??= networkZone();
+  const lookup = signal => zone ??= networkZone(signal);
   await Promise.all(tabs.map(([name]) => {
     const id = Number(name.split(':')[1]);
     return enqueue(id, async () => {

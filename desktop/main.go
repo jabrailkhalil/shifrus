@@ -62,6 +62,7 @@ type appState struct {
 	canPick           bool
 	basicAvailable    bool
 	startInTray       bool
+	quitProtection    func(context.Context) bool
 	geo               geo.Info
 	hasGeo            bool
 	lastGeoAttempt    time.Time
@@ -877,7 +878,6 @@ func main() {
 	if runtime.GOOS == "windows" {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
 		if !*noUI {
-			mux.Handle("/api/firefox", newFirefoxBridge())
 			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
 			mux.Handle("/api/privacy/offline", &offlineFolder{})
 			defer registerPrivacyTools(ctx, mux, state)()

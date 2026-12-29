@@ -62,10 +62,30 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	mux.HandleFunc("/api/privacy/activity", serveActivity)
 	settings := newControls()
 	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, controls: settings}
-	mux.Handle("/api/privacy/controls", settings)
-	mux.Handle("/api/privacy/shield", shield)
-	mux.Handle("/api/privacy/basic", &basicProtection{settings, shield})
+	gate := &exitGate{}
+	login := loginForCurrentUser()
+	if app.basicAvailable && !app.startInTray {
+		login.run("first")
+	}
+	mux.Handle("/api/login", gate.guard(login))
+	basic := &basicProtection{settings, shield}
+	firefox := newFirefoxBridge()
+	mux.Handle("/api/firefox", gate.guard(firefox))
+	mux.Handle("/api/privacy/controls", gate.guard(settings))
+	mux.Handle("/api/privacy/shield", gate.guard(shield))
+	mux.Handle("/api/privacy/audit", gate.guard(http.HandlerFunc(shield.audit)))
+	mux.Handle("/api/privacy/basic", gate.guard(basic))
+	stopBrowser := beginFirefoxSession()
+	app.quitProtection = func(ctx context.Context) bool {
+		if !gate.finish(ctx, basic, confirmExitFailure) {
+			return false
+		}
+		stopBrowser()
+		firefox.waitForRelease()
+		return true
+	}
 	return func() {
+		stopBrowser()
 		cancel()
 		tools.mu.Lock()
 		done := tools.done

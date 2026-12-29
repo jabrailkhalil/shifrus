@@ -14,9 +14,9 @@ import (
 type registrySettings struct{}
 
 var (
-	registryLib = browser.SystemDLL("advapi32.dll")
-	setDWORD    = registryLib.NewProc("RegSetValueExW")
-	unsetDWORD  = registryLib.NewProc("RegDeleteValueW")
+	registryLib         = browser.SystemDLL("advapi32.dll")
+	setRegistryValue    = registryLib.NewProc("RegSetValueExW")
+	deleteRegistryValue = registryLib.NewProc("RegDeleteValueW")
 )
 
 func newControls() *controls {
@@ -113,10 +113,10 @@ func (registrySettings) replace(s settingSpec, from, to int) error {
 	}
 	var code uintptr
 	if to == absentValue {
-		code, _, _ = unsetDWORD.Call(uintptr(key), uintptr(unsafe.Pointer(n)))
+		code, _, _ = deleteRegistryValue.Call(uintptr(key), uintptr(unsafe.Pointer(n)))
 	} else {
 		value := uint32(to)
-		code, _, _ = setDWORD.Call(uintptr(key), uintptr(unsafe.Pointer(n)), 0, syscall.REG_DWORD, uintptr(unsafe.Pointer(&value)), 4)
+		code, _, _ = setRegistryValue.Call(uintptr(key), uintptr(unsafe.Pointer(n)), 0, syscall.REG_DWORD, uintptr(unsafe.Pointer(&value)), 4)
 	}
 	if code != 0 {
 		return syscall.Errno(code)
