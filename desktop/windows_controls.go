@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -45,6 +46,30 @@ type changeHistory struct {
 	Mode      string   `json:"mode,omitempty"`
 	AlwaysOn  bool     `json:"alwaysOn,omitempty"`
 	Selection []string `json:"selection"`
+	Excluded  []string `json:"excluded,omitempty"`
+}
+
+// Exclusions are opt-outs: an older history file includes every feature.
+// Validate the whole allowlist and return a stable order for the revision.
+func orderedExclusions(ids []string) ([]string, bool) {
+	list := make([]string, 0, len(preferences)+1)
+	for _, spec := range preferences {
+		if slices.Contains(ids, spec.id) {
+			list = append(list, spec.id)
+		}
+	}
+	if slices.Contains(ids, "browser") {
+		list = append(list, "browser")
+	}
+	return list, len(list) == len(ids) // Reject unknown IDs and duplicates.
+}
+
+func (h changeHistory) switchEnabled() bool {
+	return h.Mode == "on" || (h.Mode == "" && (len(h.Quick) > 0 || h.QuickFilter != ""))
+}
+
+func (h changeHistory) browserProtection() bool {
+	return h.switchEnabled() && !slices.Contains(h.Excluded, "browser")
 }
 
 const historyLimit = 20 << 10
@@ -79,7 +104,7 @@ func specFor(id string) (settingSpec, bool) {
 }
 
 func (c *controls) load() (changeHistory, error) {
-	h := changeHistory{Version: 1, Before: map[string]int{}}
+	h := changeHistory{Version: 1, Before: map[string]int{}, Excluded: []string{}}
 	if c.historyFile == "" {
 		return h, os.ErrInvalid
 	}
@@ -116,6 +141,11 @@ func (c *controls) load() (changeHistory, error) {
 	if loaded.Mode != "" && loaded.Mode != "on" && loaded.Mode != "off" {
 		return h, os.ErrInvalid
 	}
+	ids, valid := orderedExclusions(loaded.Excluded)
+	if !valid {
+		return h, os.ErrInvalid
+	}
+	loaded.Excluded = ids
 	seen := map[string]bool{}
 	for _, host := range loaded.Selection {
 		if !validEndpoint(host) || seen[host] {

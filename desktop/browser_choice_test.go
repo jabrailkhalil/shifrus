@@ -128,15 +128,19 @@ func TestSessionOnlyChoice(t *testing.T) {
 	}
 }
 
-func TestShieldBrowserPreferencePersists(t *testing.T) {
-	cfg := t.TempDir() + "/choice.json"
+func TestLegacyShieldChoiceCannotTriggerPrivateLaunch(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "choice.json")
+	if err := os.WriteFile(cfg, []byte(`{"id":"firefox","pinned":true,"shieldOnly":false}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	saved := readChoice(cfg)
+	if saved.ID != "firefox" || !saved.Pinned {
+		t.Fatal(saved)
+	}
 	a := appState{canPick: true, choiceFile: cfg}
-	for _, action := range []string{"shieldOnly", "withShield"} {
-		if a.browserAction(browserRequest{Action: action}) != "" {
-			t.Fatal(action)
-		}
-		if a.snapshot().ShieldOnly != (action == "shieldOnly") || readChoice(cfg).ShieldOnly != (action == "shieldOnly") {
-			t.Fatal("choice not saved")
+	for _, action := range []string{"withShield", "shieldOnly"} {
+		if a.browserAction(browserRequest{Action: action}) != "invalid" {
+			t.Fatal("obsolete action accepted", action)
 		}
 	}
 }

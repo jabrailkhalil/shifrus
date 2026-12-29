@@ -92,7 +92,6 @@ type stateResponse struct {
 	Browsers          []browser.Browser `json:"browsers"`
 	SelectedBrowserID string            `json:"selectedBrowserId"`
 	AutoBrowser       bool              `json:"autoBrowser"`
-	ShieldOnly        bool              `json:"shieldOnly"`
 	ActiveBrowsers    []string          `json:"activeBrowsers"`
 	WebBrowsers       []string          `json:"webBrowsers,omitempty"`
 	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
@@ -125,7 +124,6 @@ func (a *appState) snapshot() stateResponse {
 		Browsers:          a.browsers,
 		SelectedBrowserID: a.selectedBrowserID,
 		AutoBrowser:       a.canPick && !a.choice.Pinned,
-		ShieldOnly:        a.choice.ShieldOnly,
 		ActiveBrowsers:    append([]string{}, a.activeBrowsers...),
 		CanPick:           a.canPick,
 		HasPCPrivacy:      runtime.GOOS == "windows",
@@ -771,6 +769,9 @@ func withSecurityMiddleware(next http.Handler, expectedHost, expectedOrigin, api
 }
 
 func main() {
+	if firefoxNativeEntry(os.Args[1:]) {
+		return
+	}
 	runtime.LockOSThread()
 	if len(os.Args) > 1 && os.Args[1] == "--tracking-filter" {
 		os.Exit(applyShieldCommand(os.Args[2:]))
@@ -868,6 +869,7 @@ func main() {
 	if runtime.GOOS == "windows" {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
 		if !*noUI {
+			mux.Handle("/api/firefox", newFirefoxBridge())
 			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
 			mux.Handle("/api/privacy/offline", &offlineFolder{})
 			defer registerPrivacyTools(ctx, mux, state)()

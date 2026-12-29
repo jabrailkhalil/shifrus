@@ -7,6 +7,7 @@ el("pcButton").addEventListener("click",()=>changeView("privacy"));
 let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
+  Choice:[word("Protection options","Состав защиты"),word("Choose what turns on with the shield","Что включать вместе со щитом"),"M9 5h11M9 12h11M9 19h11M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5"],
   Shield:[word("Tracker filter","Фильтр трекеров"),word("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
   Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
@@ -34,37 +35,8 @@ function pcBtn(label,cls="sub-btn"){
   return button;
 }
 el("privacyHub").setAttribute("aria-label",pcName);
-el("openWhenLabel").textContent=word("Open browser with protection","Браузер вместе с защитой");
-function renderPrivateSwitch(){
-  const control=el("privateOnEnable");
-  el("privateSwitch").hidden=!state.data.basicAvailable;
-  control.checked=!state.data.shieldOnly;
-  control.disabled=Boolean(state.data.runningBrowserId||state.busy);
-  const b=selectedBrowser();
-  el("openWhenInfo").textContent=control.disabled?word("Stop the active profile to change this.","Сначала остановите профиль."):
-    !control.checked?word("Open windows from the Browser tab.","Открывайте окна во вкладке «Браузер»."):
-    b&&!b.custom&&cookieCapable(b)?word("Opens "+browserName(b)+" without cookies.","Откроется "+browserName(b)+" без cookie."):
-    word("Select an installed Chrome, Firefox or Edge.","Выберите установленный Chrome, Firefox или Edge.");
-}
-el("privateOnEnable").onchange=async e=>{
-  if(state.busy||pcScreen!=="hub")return;
-  const action=e.target.checked?"withShield":"shieldOnly";
-  ++state.requestId;
-  state.busy=true;
-  render();
-  e.target.disabled=true;
-  try{
-    const r=await fetch("/api/browsers",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action})});
-    const d=await readJSONSafe(r);
-    if(!r.ok||!d.appVersion)throw Error();
-    state.data=d;
-    pcStatus(d.choiceTemporary?word("Saved for this session only.","Выбор сохранён только на этот сеанс."):"");
-  }catch{pcStatus(errors.network)}
-  finally{state.busy=false;render();renderPrivateSwitch()}
-};
 for(const [id,[title,description,symbol]] of Object.entries(pcScreens)){
   if(id==="Web"){
-    el("privacyHub").append(el("privateSwitch"));
     const heading=pcText("h2",word("Other tools","Другие инструменты"));
     heading.className="pcHeading";
     el("privacyHub").append(heading);
@@ -100,11 +72,12 @@ function showPrivacy(id){
   pcScreen=id;
   el("pcTitle").textContent=id==="hub"?pcName:pcScreens[id][0];
   el("privacyHub").hidden=id!=="hub";
-  if(id==="hub")renderPrivateSwitch();
+  el("navChoice").hidden=!state.hasBasic;
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
   el("privacyPage").scrollTop=0;
   if(id==="Shield"||id==="hub")loadShield();
   if(id==="Options")loadOptions();
+  if(id==="Choice")loadChoices();
   if(id==="Web")renderWeb();
   if(id==="Links")toggleActivity(false);
   if(id==="Offline"){
@@ -113,7 +86,7 @@ function showPrivacy(id){
       ?word("Open the folder in Windows Sandbox. The configuration only applies to this session.","Для запуска нужна Песочница Windows. Ограничения действуют только внутри неё.")
       :word("Windows Sandbox launcher not found. You can prepare a folder, but the file may not open on this PC.","Песочница Windows не найдена. Папку можно подготовить, но файл на этом ПК может не открыться.");
   }
-  if(id==="hub" && previous!=="hub")el("nav"+previous).focus({preventScroll:true});
+  if(id==="hub" && previous!=="hub" && document.activeElement.matches(":focus-visible"))el("nav"+previous).focus({preventScroll:true});
   else el("pcTitle").focus({preventScroll:true});
 }
 

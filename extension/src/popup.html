@@ -9,6 +9,13 @@
 <body>
   <header><img src="icon.png" alt="" width="22" height="22"><span id="host"></span><button type="button" id="reset" hidden></button></header>
   <main>
+    <section id="desktopShield" aria-labelledby="desktopTitle" hidden>
+      <div role="status" aria-live="polite">
+        <strong id="desktopTitle"></strong>
+        <p id="desktopHint"></p>
+      </div>
+      <button id="desktopRetry" type="button" hidden></button>
+    </section>
     <div id="views" role="group" hidden>
       <button id="timeView" type="button" aria-controls="timePanel" aria-pressed="true"></button>
       <button id="privacyView" type="button" aria-controls="protection" aria-pressed="false"></button>

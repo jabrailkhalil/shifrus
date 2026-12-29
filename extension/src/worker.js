@@ -2,6 +2,9 @@ const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : g
 import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
 import {origins, networkZone} from './region.js';
+import {startFirefoxBridge} from './firefox-bridge.js';
+
+if (api.runtime.getBrowserInfo) startFirefoxBridge(api);
 
 const key = id => 'clock:' + id;
 const get = async id => (await api.storage.session.get(key(id)))[key(id)];

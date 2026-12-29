@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -17,8 +18,27 @@ type basicProtection struct {
 }
 
 type basicRequest struct {
-	Action   string `json:"action"`
-	Revision string `json:"revision,omitempty"`
+	Action   string   `json:"action"`
+	Revision string   `json:"revision,omitempty"`
+	Excluded []string `json:"excluded"`
+}
+
+func (q basicRequest) valid() bool {
+	if q.Action == "status" {
+		return q.Revision == "" && q.Excluded == nil
+	}
+	if len(q.Revision) != 64 {
+		return false
+	}
+	switch q.Action {
+	case "apply", "undo", "always", "linked":
+		return q.Excluded == nil
+	case "configure":
+		_, valid := orderedExclusions(q.Excluded)
+		return q.Excluded != nil && valid
+	default:
+		return false
+	}
 }
 
 type basicView struct {
@@ -29,6 +49,7 @@ type basicView struct {
 	Filter   string   `json:"filter,omitempty"`
 	Domains  int      `json:"domains"`
 	Items    []toggle `json:"items,omitempty"`
+	Excluded []string `json:"excluded"`
 	CanApply bool     `json:"canApply"`
 	CanUndo  bool     `json:"canUndo"`
 	Error    string   `json:"error,omitempty"`
@@ -89,7 +110,7 @@ func (s *protectionState) inspectFilter() {
 			}
 		}
 	}
-	v.Enabled = h.Mode == "on" || (h.Mode == "" && (len(h.Quick) > 0 || h.QuickFilter != ""))
+	v.Enabled = h.switchEnabled()
 	v.AlwaysOn = h.AlwaysOn
 	s.selected = availableSelection(s.file, h.Selection)
 	switch {
@@ -102,6 +123,9 @@ func (s *protectionState) inspectFilter() {
 		v.Filter = "limited"
 		if h.QuickFilter == selectedDigest(active) {
 			if !v.AlwaysOn {
+				// If execution stopped between the successful hosts write
+				// and committing "on", the verified block is still reversible.
+				v.Enabled, h.Mode = true, "on"
 				v.Filter = "reversible"
 			}
 			// Remember the exact list before disabling it, never expand exceptions.
@@ -124,6 +148,7 @@ func (s *protectionState) inspectFilter() {
 func (b *basicProtection) inspect() protectionState {
 	var s protectionState
 	h, err := b.controls.load()
+	s.view.Excluded = h.Excluded
 	if err != nil {
 		s.view.Error = "history"
 		return s
@@ -143,14 +168,16 @@ func (b *basicProtection) inspect() protectionState {
 			v.Enabled = true
 			v.Partial = true
 		}
-		v.CanApply = v.CanApply || item.Status == "available" || item.Status == "default"
+		if !slices.Contains(v.Excluded, item.ID) {
+			v.CanApply = v.CanApply || item.Status == "available" || item.Status == "default"
+		}
 		v.Items = append(v.Items, item)
 	}
 	v.CanUndo = v.Enabled
 	v.CanApply = v.CanApply || !v.Enabled
 	if v.Enabled {
 		for _, item := range v.Items {
-			if item.Status != "limited" && item.Status != "reversible" {
+			if !slices.Contains(v.Excluded, item.ID) && item.Status != "limited" && item.Status != "reversible" {
 				v.Partial = true
 			}
 		}
@@ -232,6 +259,10 @@ func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, nex
 	staged := next
 	if len(wanted) == 0 {
 		staged = s.history
+	} else {
+		// Native browser helpers read the committed switch, too. Never
+		// expose an activation to them while UAC approval is pending.
+		staged.Mode = s.history.Mode
 	}
 	if b.controls.save(staged) != nil {
 		return "history"
@@ -250,33 +281,39 @@ func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, nex
 		}
 		return "verify"
 	}
-	if len(wanted) == 0 && b.controls.save(next) != nil {
+	if (len(wanted) == 0 || staged.Mode != next.Mode) && b.controls.save(next) != nil {
 		return "history"
 	}
 	return ""
 }
 
+func (b *basicProtection) changeOption(entry toggle, restore bool) string {
+	action := "limit"
+	if restore {
+		if entry.Status != "reversible" {
+			return ""
+		}
+		action = "restore"
+	} else if entry.Status != "available" && entry.Status != "default" {
+		return ""
+	}
+	h, err := b.controls.load()
+	if err != nil {
+		return "history"
+	}
+	if restore && !h.Quick[entry.ID] {
+		return "changed"
+	}
+	return b.controls.applySetting(changeRequest{Action: action, ID: entry.ID, Expected: &entry.Value}, h, true)
+}
+
 func (b *basicProtection) changeOptions(v basicView, undo bool) string {
 	var reason string
 	for _, entry := range v.Items {
-		action := "limit"
-		if undo {
-			if entry.Status != "reversible" {
-				continue
-			}
-			action = "restore"
-		} else if entry.Status != "available" && entry.Status != "default" {
+		if !undo && slices.Contains(v.Excluded, entry.ID) {
 			continue
 		}
-		h, err := b.controls.load()
-		if err != nil {
-			return "history"
-		}
-		if undo && !h.Quick[entry.ID] {
-			reason = "changed"
-			continue
-		}
-		result := b.controls.applySetting(changeRequest{Action: action, ID: entry.ID, Expected: &entry.Value}, h, true)
+		result := b.changeOption(entry, undo)
 		if result == "history" {
 			return result
 		}
@@ -287,17 +324,69 @@ func (b *basicProtection) changeOptions(v basicView, undo bool) string {
 	return reason
 }
 
+// Changing membership must never apply a pending filter, request elevation,
+// or reassert a setting the user edited separately. Save browser intent here,
+// but leave browser work to the opt-in extension.
+func (b *basicProtection) configure(s protectionState, next changeHistory) string {
+	if slices.Equal(next.Excluded, s.view.Excluded) {
+		return ""
+	}
+	if b.controls.save(next) != nil {
+		return "history"
+	}
+	if !next.switchEnabled() {
+		return ""
+	}
+	var reason string
+	wanted := slices.Clone(next.Excluded)
+	for _, item := range s.view.Items {
+		restore := slices.Contains(next.Excluded, item.ID)
+		if restore == slices.Contains(s.view.Excluded, item.ID) {
+			continue
+		}
+		if result := b.changeOption(item, restore); result != "" {
+			if result == "history" {
+				return result
+			}
+			// A refused change must remain retryable. Preserve successful
+			// choices and undo records from the other settings in this batch.
+			reason = result
+			if restore {
+				i := slices.Index(wanted, item.ID)
+				wanted = slices.Delete(wanted, i, i+1)
+			} else {
+				wanted = append(wanted, item.ID)
+			}
+		}
+	}
+	if reason != "" {
+		h, err := b.controls.load()
+		if err != nil {
+			return "history"
+		}
+		h.Excluded, _ = orderedExclusions(wanted)
+		if b.controls.save(h) != nil {
+			return "history"
+		}
+	}
+	return reason
+}
+
 func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
 	if req.Action == "status" {
 		b.shield.mu.Lock()
 	} else if !b.shield.mu.TryLock() {
-		return basicView{Error: "busy"}
+		return basicView{Error: "busy", Excluded: []string{}}
 	}
 	defer b.shield.mu.Unlock()
 	b.controls.mu.Lock()
 	defer b.controls.mu.Unlock()
 	s := b.inspect()
 	v := s.view
+	if !req.valid() {
+		v.Error = "invalid"
+		return v
+	}
 	if v.Error != "" || req.Action == "status" {
 		return v
 	}
@@ -307,6 +396,14 @@ func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
 	}
 	next := s.history
 	switch req.Action {
+	case "configure":
+		next.Excluded, _ = orderedExclusions(req.Excluded)
+		reason := b.configure(s, next)
+		current := b.inspect().view
+		if current.Error == "" {
+			current.Error = reason
+		}
+		return current
 	case "apply":
 		next.Mode = "on"
 	case "undo":
@@ -358,9 +455,8 @@ func (b *basicProtection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req basicRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF ||
-		!(req.Action == "status" && req.Revision == "" || (req.Action == "apply" || req.Action == "undo" || req.Action == "always" || req.Action == "linked") && len(req.Revision) == 64) {
-		writeJSON(w, 400, basicView{Error: "invalid"})
+	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || !req.valid() {
+		writeJSON(w, 400, basicView{Error: "invalid", Excluded: []string{}})
 		return
 	}
 	v := b.run(r.Context(), req)

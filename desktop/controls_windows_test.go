@@ -162,3 +162,42 @@ func TestBasicOnWindows(t *testing.T) {
 		t.Fatal("returning to linked mode did not restore original hosts")
 	}
 }
+
+func TestConfigureWindowsAndFirefoxFollowTheSameSwitch(t *testing.T) {
+	b, fixture := fixtureBasic(t)
+	store := temporaryStore{volatileTestKey(t)}
+	b.controls.store = store
+	check := func(v basicView, wantBrowser bool, protected ...string) {
+		t.Helper()
+		if v.Error != "" || v.Partial || fixture.prompts != 0 {
+			t.Fatal(v)
+		}
+		h, err := b.controls.load()
+		// Avoid probing the system hosts even via the migration path.
+		if err != nil || h.Mode == "" || firefoxProtectionEnabled(h) != wantBrowser {
+			t.Fatal("unexpected browser setting", err)
+		}
+		for _, spec := range preferences {
+			want := absentValue
+			for _, id := range protected {
+				if spec.id == id {
+					want = spec.limited
+				}
+			}
+			if got, err := store.read(spec); err != nil || got != want {
+				t.Fatal(spec.id, got, err)
+			}
+		}
+	}
+	start := readFilter(t, b)
+	empty := editFilter(t, b, shieldRequest{"save", start.Revision, []string{}}, 200)
+	off := configure(b, basicView{Revision: empty.BasicRevision}, "usage", "language")
+	check(off, false)
+	on := stepBasic(b, "apply", off)
+	check(on, true, "ads", "offers")
+	changed := configure(b, on, "ads", "browser")
+	check(changed, false, "offers", "language", "usage")
+	included := configure(b, changed)
+	check(included, true, "ads", "offers", "language", "usage")
+	check(stepBasic(b, "undo", included), false)
+}

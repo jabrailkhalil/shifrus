@@ -18,7 +18,6 @@ type browserChoice struct {
 	// Pre-1.4.2 files only have an ID. Keep it as a fallback in Auto until the
 	// user explicitly picks a browser from the new list.
 	Pinned     bool   `json:"pinned,omitempty"`
-	ShieldOnly bool   `json:"shieldOnly,omitempty"`
 	ID         string `json:"id"`
 	ManualPath string `json:"manualPath,omitempty"`
 }
@@ -197,11 +196,6 @@ func (a *appState) browserAction(req browserRequest) string {
 		return "running"
 	}
 	switch req.Action {
-	case "shieldOnly", "withShield":
-		if !canPick || req.BrowserID != "" {
-			return "invalid"
-		}
-		choice.ShieldOnly = req.Action == "shieldOnly"
 	case "auto", "active":
 		if !canPick || req.BrowserID != "" {
 			return "invalid"

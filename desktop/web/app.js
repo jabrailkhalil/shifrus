@@ -85,13 +85,15 @@ el("step1").textContent = word("Prepare the extension and copy the folder path."
 el("step3").textContent = word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
 function setupFor(b) {
   const family=familyOf(b);
+  renderLinkSetup();
   if(family.startsWith("firefox")){
     el("setupTitle").textContent=word("Firefox extension","Расширение для Firefox");
-    el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
-    el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
-    el("step3").textContent=word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
+    if(!isLiveSetup())el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
+    if(!isLiveSetup())el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
+    el("step3").textContent=isLiveSetup()?word("The shield syncs automatically. Reload this temporary add-on after restarting Firefox.","При перезапуске Firefox загрузите дополнение заново."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
     return;
   }
+  el("step1").textContent=word("Prepare the extension and copy the folder path.","Подготовьте расширение и скопируйте путь.");
   el("step3").textContent=word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
   const target = family === "edge" ? "edge://extensions" : family==="chrome" || family.startsWith("chromium") ? "chrome://extensions" : "";
   el("setupTitle").textContent = b ? word("Extension for ","Расширение для ") + browserName(b) : word("Chrome or Edge extension","Расширение для Chrome или Edge");
@@ -107,7 +109,7 @@ pathField.addEventListener("click", () => pathField.select());
 prepare.textContent = word("Prepare extension","Подготовить расширение");
 
 function changeView(view, intent="home", last=false) {
-  if (state.busy || !state.data) return;
+  if (state.busy || linkBusy || !state.data) return;
   if (state.data.runningBrowserId && view==="catalog") return;
   const before=state.view;
   if (view==="privacy"&&(before==="start"||before==="home"||before==="details")) state.pcOrigin=before;
@@ -131,13 +133,14 @@ function changeView(view, intent="home", last=false) {
   }
   if(view==="routes"||view==="zones"){startRegionPage(view);return}
   if(view==="modes"){el("modeTitle").focus({preventScroll:true});return}
+  if(view==="home"&&usingCurrent())refreshConnection(true);
   if(view==="home"&&before!=="catalog"&&before!=="modes"&&before!=="routes"&&before!=="zones")refreshActiveBrowsers();
   if (view === "catalog") {
     (entries.length ? browserList : el("rescan")).focus({preventScroll:true});
     highlightChoice(state.highlight);
   } else if (view==="setup"||view==="privacy") {
     if(view==="privacy") showPrivacy("hub"); else el("profileMode").focus();
-  } else if (before==="setup") el("tabMode").focus();
+  } else if (before==="setup") el(usingCurrent()?"currentAction":"tabMode").focus();
   else if (before==="privacy") el("pcButton").focus();
   else if (before==="modes"&&!el("sessionMode").hidden) el("sessionMode").focus();
   else if (before!=="start" && !choice.disabled) choice.focus();
@@ -174,7 +177,7 @@ document.addEventListener("keydown",event=>{
 prepare.addEventListener("click", async () => {
   const err = el("exportError");
   err.hidden = true;
-  if (pathField.value) {
+  if (pathField.value && (!isLiveSetup()||(linkState.registered&&!linkState.stale))) {
     try {
       await navigator.clipboard.writeText(pathField.value);
       prepare.textContent = word("Path copied","Путь скопирован");
@@ -192,10 +195,13 @@ prepare.addEventListener("click", async () => {
     const response = await fetch("/api/extension?format="+format, {method:"POST", headers:apiHeaders()});
     const result = await readJSONSafe(response);
     if (!response.ok || !result.directory) throw Error();
-    if(format!==prepare.dataset.format) return;
+    if(format!==prepare.dataset.format||state.view!=="setup")return;
+    if(isLiveSetup()&&(!linkState.registered||linkState.stale)&&!await changeLink("register"))return;
+    if(format!==prepare.dataset.format||state.view!=="setup"||(isLiveSetup()&&linkState.connected))return;
     pathField.value = result.directory;
     pathField.hidden = false;
     prepare.textContent = word("Copy folder path","Скопировать путь");
+    renderLinkSetup();
   } catch {
     const folder=prepare.dataset.format==="firefox"?"extension-firefox":"extension";
     err.textContent = word("Could not save files. Use "+folder+" from the ZIP.", "Не удалось записать файлы. Выберите папку "+folder+" из архива.");
@@ -338,7 +344,9 @@ function renderBrowsers(browsers, runningId) {
   el("profileMode").disabled=state.busy;
   el("picker").hidden = configuring || pc || region || start || details;
   el("modePanel").hidden=state.view!=="modes";
-  el("sessionMode").hidden=state.view!=="home"||Boolean(runningId);
+  const current=usingCurrent();
+  renderCurrent();
+  el("sessionMode").hidden=state.view!=="home"||Boolean(runningId)||current;
   el("sessionMode").disabled=state.busy||state.refreshing;
   el("sessionName").textContent=sessionTitle();
   el("privateOnly").setAttribute("aria-pressed",String(state.privateMode&&!state.allowSite));
@@ -347,8 +355,7 @@ function renderBrowsers(browsers, runningId) {
   el("localOnly").setAttribute("aria-pressed",String(!state.privateMode&&!state.syncIP&&!state.zone));
   el("manualZone").setAttribute("aria-pressed",String(Boolean(state.zone)));
   el("privateSite").disabled=el("privateOnly").disabled=el("localOnly").disabled=el("syncIP").disabled=el("manualZone").disabled=state.busy || state.refreshing;
-  el("clockPanel").hidden = state.view!=="home";
-  el("controls").hidden = state.view!=="home";
+  el("clockPanel").hidden=el("controls").hidden=state.view!=="home"||current;
   setup.hidden=!configuring;
   if(configuring) {
     const format=familyOf(selected).startsWith("firefox")?"firefox":"chromium";
@@ -525,7 +532,7 @@ function render() {
   el("routeLabel").textContent=state.policy.site||(state.policy.serviceOnly?word("Service IP only","Только IP сервиса"):word("Check a site","Проверить для сайта"));
   const temporary = d.choiceTemporary && word("Choice saved for this session only.", "Выбор сохранён только до закрытия программы.");
   const early=d.lastError==="browserClosedBeforeReady";
-  const warning = home && (early ? word("The browser closed before sync started. Try the installed version or another browser.", "Браузер закрылся до синхронизации. Выберите установленную версию или другой браузер.") : ((state.syncIP || running) && locationWarning(d)) || errors[d.lastError] || (!d.geoUnavailable && d.lastError) || d.updateError);
+  const warning = home && !usingCurrent() && (early ? word("The browser closed before sync started. Try the installed version or another browser.", "Браузер закрылся до синхронизации. Выберите установленную версию или другой браузер.") : ((state.syncIP || running) && locationWarning(d)) || errors[d.lastError] || (!d.geoUnavailable && d.lastError) || d.updateError);
   const errMsg = state.busy || (!home&&state.view!=="catalog") ? "" :
     (missing && !state.feedback ? errors.missing : state.feedback || warning || temporary || "");
   errorText.textContent = errMsg;
@@ -582,6 +589,7 @@ async function fetchState() {
     }
     render();
     if(first && state.view==="start")updateBasic("status");
+    if(state.hasBasic&&(first||isLiveSetup()||linkState.registered||usingCurrent()&&state.view==="home"))refreshConnection();
   } catch {
   } finally {
     state.fetchingState = false;
@@ -589,7 +597,7 @@ async function fetchState() {
 }
 
 async function refreshGeoOnFocus(preview=false) {
-  if (state.refreshing || state.busy || state.view !== "home") return;
+  if (state.refreshing || state.busy || state.view !== "home" || usingCurrent()) return;
   state.refreshing = true;
   el("preview").disabled=true;
   render();
@@ -647,7 +655,7 @@ updateBtn.addEventListener("click", async () => {
 });
 
 ctaBtn.addEventListener("click", async () => {
-  if (state.busy || state.refreshing || !state.data || state.view !== "home" || (!state.data.runningBrowserId && !selectedBrowser())) return;
+  if (usingCurrent() || state.busy || state.refreshing || !state.data || state.view !== "home" || (!state.data.runningBrowserId && !selectedBrowser())) return;
   state.feedback = "";
   state.busy = true;
   // Late polling and focus responses must not undo the result of Start or Stop.
@@ -682,12 +690,12 @@ ctaBtn.addEventListener("click", async () => {
 
 el("regionChoice").setAttribute("aria-label",word("Profile region","Регион профиля"));
 el("sessionMode").onclick=()=>changeView("modes");
-el("modeTitle").textContent=word("Browsing mode","Как открыть браузер");
+el("modeTitle").textContent=word("Separate window","Отдельное окно");
 el("modeHint").textContent=word("Only the new window uses these settings. Sites can still see the IP you connect from.","Применяется к новому окну. Сайты могут видеть IP, с которого вы к ним подключаетесь.");
 const sessionOptions={
   privateOnly:[word("Block cookies","Блокировать cookie"),word("For reading sites without signing in.","Для просмотра сайтов без входа.")],
   privateSite:[word("Private sign-in","Для входа"),word("Allow site cookies for one private session.","Разрешить cookie сайта на один сеанс.")],
-  localOnly:[word("Keep me signed in","Сохранять входы"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
+  localOnly:[word("Save new sign-ins","Постоянный профиль"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
   syncIP:[word("Time by IP","Время по IP"),word("Check the route first. If unclear, use a private window.","Сначала проверим маршрут. Если он неясен, откроем приватное окно.")],
   manualZone:[word("Choose time zone","Выбрать часовой пояс"),word("Set the time for a separate profile by city.","Задайте время в отдельном профиле по городу.")]
 };

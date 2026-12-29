@@ -125,15 +125,16 @@ body.onStart::before{
  border-radius:32px;user-select:none;-webkit-tap-highlight-color:transparent
 }
 #protectionIcon{height:var(--size);width:auto;overflow:visible;filter:drop-shadow(0 2px 6px #000b)}
-#shieldFill{transform:translateY(168px)}
-#shieldFill path:last-child{opacity:.9}
-.enabled #shieldFill{transform:translateY(-3px)}
-.enabled #shieldEdge{stroke:#b6ffe4;stroke-width:3px}
-.enabled #protectionIcon{filter:drop-shadow(0 0 18px #3deeb342)}
-.partial #shieldFill{transform:translateY(86px)}
-.partial #shieldEdge{stroke:#d9f9ee}
-.filling #shieldFill{transform:translateY(101px)}
-.emptying.enabled #shieldFill{transform:translateY(60px)}
+/* Both strokes start at the point. Keep the centre optically clear. */
+#shieldTrace{stroke-dasharray:100 100;stroke-dashoffset:100;opacity:0}
+#shieldEdge{opacity:.94}
+.enabled #shieldTrace{stroke-dashoffset:0;opacity:1}
+.enabled #shieldEdge{opacity:.5}
+.enabled #protectionIcon{filter:drop-shadow(0 0 6px #16f7bb73) drop-shadow(0 1px 5px #000b)}
+.partial #shieldTrace{stroke-dashoffset:40}
+.partial #shieldEdge,.filling #shieldEdge,.emptying #shieldEdge{opacity:.54}
+.filling #shieldTrace{stroke-dashoffset:62;opacity:1}
+.emptying.enabled #shieldTrace{stroke-dashoffset:40;opacity:1}
 #powerLabel{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;font-size:15px;
  font-weight:550;min-width:212px;color:#fafafa;min-height:45px;padding:8px 18px;border:1px solid #ffffff3a;
  background:linear-gradient(#292a2def,#1a1b1ef5);border-radius:26px;box-shadow:0 6px 12px #0003}
@@ -164,8 +165,10 @@ body.onStart::before{
 #protection button:focus-visible,#mainModes button:focus-visible{outline-offset:-2px;outline:2px solid #fff}
 #basicDetailsTitle:focus,#basicNote:focus,#modeTitle:focus{outline:none}
 @media (prefers-reduced-motion:no-preference){
-  #shieldFill{transition:transform .73s cubic-bezier(.36,.03,.17,1)}
-  .filling #shieldFill,.emptying #shieldFill{transition-duration:1.2s}
+  #shieldTrace{transition:stroke-dashoffset .74s cubic-bezier(.36,.03,.17,1),opacity .08s linear .67s}
+  #shieldEdge{transition:opacity .72s}
+  .enabled #shieldTrace,.filling #shieldTrace{transition-delay:0s}
+  .filling #shieldTrace,.emptying #shieldTrace{transition-duration:1s,.08s}
   #protectionIcon,#powerLabel{transition:transform .18s ease,filter .4s ease,background-color .15s ease}
   #protect:hover:enabled #protectionIcon{transform:translateY(-2px)}
   #protect:active:enabled #protectionIcon{transform:scale(.97)}
@@ -288,14 +291,13 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
 
 /* Keep the primary choices visible without scrolling the tools list. */
 #privacyPage #privacyHub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#privacyHub :is(.switchLine,#navShield,#navOptions,.pcHeading){grid-column:1/-1}
+#privacyHub :is(#navChoice,#navShield,#navOptions,.pcHeading){grid-column:1/-1}
 #privacyHub .pcCard,#privacyHub .switchLine{margin:0;min-width:0;min-height:49px;gap:8px;padding:6px 10px}
-#privacyHub .switchLine{order:0}
+#privacyHub #navChoice{order:-3}
 #privacyHub #navShield{order:-2}
 #privacyHub #navOptions{order:-1}
 #privacyHub .pcHeading{margin-top:5px}
-#privacyHub .switchLine strong{font-size:13px}
-#privacyHub .switchLine small{font-size:12px}
+#navChoice .pcIcon{color:#93e5c4}
 #privacyHub .pcHeading~.pcCard{display:flex;flex-direction:column;justify-content:center;align-items:start;gap:4px;padding:8px 10px}
 #privacyHub .pcHeading~.pcCard>svg{display:none}
 #privacyHub .pcHeading~.pcCard .pcIcon{width:18px;height:18px;background:none;color:#b9c1ce}
@@ -312,7 +314,7 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
  #privacyHub .pcHeading~.pcCard .pcIcon{display:none}
  #privacyPage #privacyHub{gap:5px}
  #privacyHub .pcHeading~.pcCard{min-height:37px}
- #privacyHub :is(#navShield,#navOptions,.switchLine){min-height:41px;padding:5px 8px}
+ #privacyHub :is(#navChoice,#navShield,#navOptions){min-height:41px;padding:5px 8px}
  .nativeFrame #privacyPage .pcHeading{margin-top:2px}
  #protectionDetails .basicRow{padding-block:3px}
 }
@@ -322,7 +324,7 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
  #privacyHub .pcHeading~.pcCard{padding-block:4px;min-height:32px}
  #privacyHub .pcHeading{font-size:12px;margin:1px 0}
  #privacyHub #navOptions small{display:none}
- #privacyHub :is(#navShield,#navOptions,.switchLine){min-height:36px;padding:4px 7px}
+ #privacyHub :is(#navChoice,#navShield,#navOptions){min-height:36px;padding:4px 7px}
  #privacyHub .switchLine small{font-size:11.5px}
  #modePanel #regionChoice button{padding-block:5px;min-height:44px}
  #basicList .basicRow{padding-block:3px}
@@ -330,4 +332,79 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
  #basicList .basicRow p{font-size:11px}
  #customizeBasic{padding:2px 6px;min-height:22px}
  #applyBasic,#undoBasic{height:31px;min-height:31px}
+}
+
+/* One window for normal browsing. Isolated profiles are explicit launches. */
+#workspaceMode{display:flex;flex:none;gap:3px;padding:3px;margin:0 0 9px;border-radius:12px;background:#141417;border:1px solid #ffffff17}
+#workspaceMode button{flex:1;min-width:0;min-height:31px;cursor:pointer;background:none;border:0;border-radius:9px;color:#b5b5bf;font-size:13px;font-weight:550;padding:4px 3px}
+#workspaceMode button[aria-pressed=true]{color:white;background:#323236;box-shadow:0 1px 3px #0005,inset 0 1px #ffffff18}
+#workspaceMode button:hover{color:white}
+#workspaceMode button:focus-visible,#currentSession button:focus-visible,#tabSetup button:focus-visible{outline:2px solid #e6e6e8;outline-offset:-2px}
+#currentSession{display:flex;flex:1 0 auto;min-height:0;flex-direction:column;justify-content:center;gap:9px;margin-top:12px}
+#currentCard{display:flex;flex-direction:column;gap:7px;background:linear-gradient(146deg,#191b20f7,#0f1013ec);padding:14px 15px;border-color:#ffffff20;border-radius:14px;margin:auto 0}
+#currentTitle{font-size:17px;font-weight:570;letter-spacing:-.3px;line-height:1.28;margin:0}
+#currentHelp,#bridgeNote{font-size:13px;color:#c5c6cf;line-height:1.42;margin:0}
+#currentStatus{border-top:1px solid #ffffff20;padding-top:9px;margin-top:4px;font-size:12px;color:#d9d9e3;line-height:1.4;overflow-wrap:anywhere}
+#currentStatus::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#a3a5b1;vertical-align:1px;margin-inline-end:7px}
+#currentStatus.linked::before{background:#7ee8bd}
+#currentAction{background:var(--primary-face) padding-box,var(--primary-edge) border-box;color:#fff;border:1px solid transparent;min-height:40px;height:auto;padding-block:10px;font-size:14px;line-height:1.25}
+#currentAction:hover{--primary-face:linear-gradient(#414246,#252528)}
+#currentManage,#disconnectFirefox{min-height:27px;align-self:center;line-height:1.25;padding:4px 7px;font-size:13px;color:#d8d8e2}
+#privacyChoice .switchLine{margin:0;padding:6px 0;border:none;background:none;gap:6px;border-radius:0}
+#privacyChoice .switchLine+.switchLine{border-top:1px solid #ffffff17}
+#privacyChoice .switchLine small{font-size:12px;line-height:1.3}
+#privacyChoice .switchLine strong{font-size:13px}
+#privacyPage #privacyChoice{gap:7px}
+#privacyChoice #choiceTip{line-height:1.35;font-size:12.5px}
+#privacyPage:has(#privacyChoice:not([hidden])){gap:8px}
+#connectFromShield{display:inline;padding:0 3px;color:#ceeee2;vertical-align:baseline;font-size:inherit;line-height:inherit;text-decoration:underline;text-decoration-color:#91dfbf87;text-underline-offset:3px}
+#connectFromShield:hover{color:white}
+#tabSetup:has(#bridgeNote.linked) #disconnectFirefox{margin-top:5px}
+#clockPanel:has(#privateIntro:not([hidden])) .hero{padding-top:0}
+body.onHome:has(#workspaceMode:not([hidden])) #clockPanel:has(#privateIntro:not([hidden])){min-height:80px}
+body.onHome:has(#workspaceMode:not([hidden])) #privateIntro{gap:6px}
+body.onHome:has(#workspaceMode:not([hidden])) #privateIntro svg{width:44px}
+body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
+#choiceFilter{padding:5px 0;align-self:center;font-size:13px;color:#dbdbe1}
+#tabSetup{min-height:0;overflow-y:auto;scrollbar-width:thin;padding:1px 3px 4px;gap:9px}
+#tabSetup:has(#bridgeNote:not([hidden])) ol{font-size:12.5px;line-height:1.36}
+#tabSetup ol,#tabSetup #bridgeNote{user-select:text}
+#bridgeNote{padding:8px 10px;background:#151519;border-radius:10px;color:#d2d3dc;border:1px solid #ffffff14;font-size:12px}
+#bridgeNote.linked{color:#8ee4bf}
+#tabSetup #extensionDir{font:12px/1.2 "Segoe UI",sans-serif;min-height:30px}
+#tabSetup #prepareExtension{min-height:37px;height:auto;padding:9px;font-size:14px}
+@media (max-height:450px),(max-width:345px){
+ #workspaceMode{margin-bottom:5px}
+ #workspaceMode button{font-size:12px;min-height:26px}
+ #currentSession{gap:5px;margin-top:7px}
+ #currentCard{gap:4px;padding:9px 12px}
+ #currentHelp,#currentStatus{font-size:12px}
+ #currentTitle{font-size:15px}
+ #currentStatus{margin-top:0;padding-top:5px}
+ #privacyChoice .switchLine{padding:5px 0}
+ #privacyChoice .switchLine small{font-size:11.5px}
+ #currentSession #currentTitle{display:none}
+ #currentHelp{line-height:1.25}
+ #currentAction{min-height:33px;padding-block:6px}
+ #currentManage{padding-block:3px;min-height:21px}
+ #choiceFilter{padding:2px 0}
+ #tabSetup{gap:6px}
+ body.onHome #privateIntro svg{display:none}
+}
+@media(forced-colors:active){
+ #shieldEdge{stroke:GrayText}
+ #shieldTrace{stroke:Highlight}
+ #workspaceMode button[aria-pressed=true]{outline:1px solid Highlight}
+ #privacyChoice .switchLine input{appearance:auto}
+}
+
+#debugPath{display:inline;padding:0;line-height:inherit;text-decoration:underline;text-underline-offset:2px;white-space:normal;overflow-wrap:anywhere;vertical-align:baseline;word-break:normal;font:inherit;color:#bfecdd;text-align:start;user-select:text}
+#debugPath:hover{color:white}
+@media (max-height:366px){
+  #privacyPage:has(#privacyChoice:not([hidden])){gap:4px;padding-top:0}
+  #privacyPage #privacyChoice{gap:4px}
+  #privacyChoice .switchLine{padding:4px 0}
+  #privacyChoice .switchLine small{display:none}
+  #privacyChoice #choiceTip{font-size:12px}
+  #privacyChoice #choiceFilter{min-height:23px}
 }

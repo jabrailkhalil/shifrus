@@ -38,6 +38,18 @@ type isolationReply struct {
 	Ticket string `json:"ticket,omitempty"`
 }
 
+// Only legacy installations need a hosts read. The native messaging host
+// uses the same read-only migration as the panel and sends no domain names.
+func firefoxProtectionEnabled(h changeHistory) bool {
+	if h.Mode == "" {
+		s := protectionState{history: h}
+		s.file, s.readErr = readSystemShield()
+		s.inspectFilter()
+		h = s.history
+	}
+	return h.browserProtection()
+}
+
 func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	tools := &privacyTools{phase: "idle", ctx: ctx, picker: func(ru bool) (string, error) {

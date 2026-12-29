@@ -39,9 +39,9 @@ func prepareFor(root, format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	folder := "extension-1.4.0"
+	folder := "extension-1.4.3"
 	if format == "firefox" {
-		folder = "extension-firefox-1.4.0"
+		folder = "extension-firefox-1.4.3"
 	}
 	dst := filepath.Join(root, folder)
 	if info, e := os.Lstat(dst); e == nil {

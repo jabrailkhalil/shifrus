@@ -6,6 +6,45 @@ const byId = id => document.getElementById(id);
 const ru = api.i18n.getUILanguage().startsWith('ru');
 const t = (en, russian) => ru ? russian : en;
 document.documentElement.lang = ru ? 'ru' : 'en';
+// Available on internal Firefox pages too. The desktop connection does not
+// need a tab ID, an origin or permission to view a website.
+if (api.runtime.getBrowserInfo) {
+  const box = byId('desktopShield'), retry = byId('desktopRetry');
+  const labels = {
+    connecting: [t('Checking the shield…','Проверяем щит…'), ''],
+    on: [t('Firefox shield on','Щит Firefox включён'),
+      t('Tracker and cookie limits apply in regular windows.','В обычных окнах ограничены трекеры и cookie.')],
+    off: [t('Firefox shield off','Щит Firefox выключен'),
+      t('Firefox uses your own settings.','Действуют ваши настройки Firefox.')],
+    offline: [t('Shifrus is offline','Нет связи с Shifrus'),
+      t('Connect Firefox in Shifrus settings.','Подключите Firefox в настройках Shifrus.')],
+    blocked: [t('Check Firefox settings','Щит не включён'),
+      t('Your settings or another extension may have priority.','Проверьте настройки Firefox и другие расширения.')],
+    restore: [t('Could not restore','Сброс не удался'),
+      t('Check Firefox privacy settings.','Проверьте настройки приватности Firefox.')]
+  };
+  function display(value) {
+    const state = Object.hasOwn(labels, value) ? value : 'offline';
+    const [title, hint] = labels[state];
+    box.dataset.state = state;
+    byId('desktopTitle').textContent = title;
+    byId('desktopHint').textContent = hint;
+    byId('desktopHint').hidden = !hint;
+    retry.hidden = !['offline','blocked','restore'].includes(state);
+    box.hidden = false;
+  }
+  async function check(action) {
+    display('connecting');
+    try { display((await api.runtime.sendMessage({action}))?.desktop); }
+    catch { display('offline'); }
+  }
+  retry.textContent = t('Retry','Повторить');
+  retry.onclick = () => check('desktopReconnect');
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes.desktopShield) display(changes.desktopShield.newValue);
+  });
+  check('desktopStatus');
+}
 const messages = {
   offline: t('Could not check the time zone. Showing the normal page time.', 'Не удалось определить пояс. Страница показывает обычное время.'),
   invalid: t('Enter a valid local date and time.', 'Укажите существующую дату и время.'),
@@ -32,7 +71,7 @@ let id, origin, state, timer, networkAllowed = false;
 let privacyOpen = false, loading = false;
 byId('views').setAttribute('aria-label',t('Sections','Разделы'));
 timeView.textContent = t('Time','Время');
-privacyView.textContent = t('Privacy','Защита');
+privacyView.textContent = api.runtime.getBrowserInfo ? t('Tab protection','Защита вкладки') : t('Privacy','Защита');
 byId('shieldLabel').textContent = t('Third-party trackers','Сторонние трекеры');
 byId('hint').textContent = t('Filter requests to ad and analytics domains on the AdAway list.', 'Блокировать запросы к рекламным и аналитическим доменам из списка AdAway.');
 byId('aliasLabel').textContent = t('Tracking subdomains','Трекеры на поддоменах');
@@ -46,7 +85,7 @@ function drawProtection() {
   alias.checked = current.aliases;
   const enabled = current.external || current.aliases;
   privacyView.classList.toggle('enabled', enabled);
-  privacyView.setAttribute('aria-label',enabled ? t('Privacy, active','Защита включена') : privacyView.textContent);
+  privacyView.setAttribute('aria-label',enabled ? t('Tab protection on','Защита вкладки включена') : privacyView.textContent);
   const known = current.known;
   const pause = byId('pause');
   byId('scope').textContent = current.paused ? t('Filters are paused in this tab. Reload the page to retry.', 'На этой вкладке фильтры выключены. Обновите страницу и попробуйте снова.') : scopeHelp;
