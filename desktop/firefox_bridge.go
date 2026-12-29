@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -27,6 +29,7 @@ type firefoxStatus struct {
 	Connected  bool   `json:"connected"`
 	State      string `json:"state"`
 	Claude     string `json:"claude"`
+	Mixed      bool   `json:"mixed,omitempty"`
 	Stale      bool   `json:"stale,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
@@ -57,14 +60,17 @@ func (b *firefoxBridge) writeManifest(before string) error {
 	return os.Rename(f.Name(), b.manifest)
 }
 
-// A quick remove/re-register between host polls must disconnect the old
-// client even if the new manifest points at exactly the same executable.
-func (b *firefoxBridge) manifestGeneration() int64 {
-	metadata, err := os.Stat(b.manifest)
-	if err != nil {
-		return 0
-	}
-	return metadata.ModTime().UnixNano()
+// A remove/re-register between polls must invalidate a live host even
+// when the new manifest has the same path, contents and modification time.
+// The generation is local to the panel and native processes. No additional
+// field is added to the published Firefox protocol or the host manifest.
+func firefoxGeneration(fileID uint64, created, modified int64) int64 {
+	var identity [24]byte
+	binary.LittleEndian.PutUint64(identity[:], fileID)
+	binary.LittleEndian.PutUint64(identity[8:], uint64(created))
+	binary.LittleEndian.PutUint64(identity[16:], uint64(modified))
+	digest := sha256.Sum256(identity[:])
+	return int64(binary.LittleEndian.Uint64(digest[:]))
 }
 
 func (b *firefoxBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +102,8 @@ func (b *firefoxBridge) bridgeStatus(keyed, stale bool) firefoxStatus {
 		if b.generation == 0 {
 			return firefoxStatus{Error: "conflict"}
 		}
-		ack := b.acknowledged()
+		ack, mixed := b.profileStatus()
+		status.Mixed = mixed
 		status.State, status.Claude = ack.State, ack.Claude
 		status.Connected = status.State != ""
 	}

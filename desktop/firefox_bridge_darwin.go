@@ -112,6 +112,15 @@ func (b *firefoxBridge) current() bool {
 	return err == nil && path != "" && path == b.exe
 }
 
+func (b *firefoxBridge) manifestGeneration() int64 {
+	info, err := os.Lstat(b.manifest)
+	if err != nil || !firefoxPrivateFile(info) {
+		return 0
+	}
+	meta := info.Sys().(*syscall.Stat_t)
+	return firefoxGeneration(meta.Ino, meta.Birthtimespec.Nano(), info.ModTime().UnixNano())
+}
+
 func (b *firefoxBridge) action(action string) firefoxStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()

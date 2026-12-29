@@ -136,6 +136,17 @@ func prepareFor(root, format string) (string, error) {
 			return "", os.ErrExist
 		}
 		onDisk, err := os.ReadDir(dst)
+		// Revealing the archive in Finder can add this local metadata file.
+		// Only the ZIP is loaded. Keep unpacked extension folders strict.
+		if err == nil && format == "firefox-zip" && len(onDisk) == 2 {
+			// ReadDir.Type is only a hint on some file systems. Verify the
+			// actual entry without following aliases before allowing it.
+			if onDisk[0].Name() == ".DS_Store" && onDisk[1].Name() == "Shifrus.zip" {
+				if st, e := os.Lstat(filepath.Join(dst, ".DS_Store")); e == nil && st.Mode().IsRegular() {
+					onDisk = onDisk[1:]
+				}
+			}
+		}
 		if err != nil || len(onDisk) != len(names) {
 			return "", os.ErrExist
 		}

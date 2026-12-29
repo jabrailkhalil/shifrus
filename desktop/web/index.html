@@ -153,7 +153,11 @@
             <button type="button" class="link-button" id="shieldRoutes"></button>
           </div>
           <div class="pcStack" id="shieldList" hidden>
-            <input id="shieldSearch" type="search" dir="auto" spellcheck="false" autocomplete="off">
+            <div class="domainQuery">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="shieldSearch" type="search" dir="auto" spellcheck="false" maxlength="1024" autocomplete="off" aria-controls="shieldDomains">
+              <output id="matchCount" for="shieldSearch" aria-live="polite"></output>
+            </div>
             <p id="shieldListTip"></p>
             <div class="shieldRows" id="shieldDomains"></div>
             <button type="button" class="link-button" id="shieldDone"></button>
@@ -242,6 +246,8 @@
     <section id="tabSetup" hidden>
       <h1 id="setupTitle"></h1>
       <p id="bridgeNote" role="status" hidden></p>
+      <button id="linkInstalled" class="cta-btn" type="button" hidden></button>
+      <p id="zipHint" hidden></p>
       <ol>
         <li id="step1"></li>
         <li id="step2"></li>
@@ -319,6 +325,7 @@
   <script src="/app.js"></script>
   <script src="/pc.js"></script>
   <script src="/isolation.js"></script>
+  <script src="/domain-search.js"></script>
   <script src="/shield.js"></script>
   <script src="/routes.js"></script>
   <script src="/current.js"></script>

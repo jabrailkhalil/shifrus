@@ -125,18 +125,20 @@ func (b *firefoxBridge) beginSession() func() {
 
 func (b *firefoxBridge) sessionOpen() bool { return b.lockHeld("") }
 
-func (b *firefoxBridge) acknowledged() firefoxAck {
+func (b *firefoxBridge) profileStatus() (firefoxAck, bool) {
 	if _, err := os.Lstat(b.locks); err != nil {
-		return firefoxAck{}
+		return firefoxAck{}, false
 	}
 	var result firefoxAck
+	mixed := false
 	for _, state := range []string{"blocked", "on", "off"} {
 		for _, claude := range []string{"", "blocked", "on", "off"} {
 			ack := firefoxAck{State: state, Claude: claude}
 			if b.lockHeld(ack.key()) {
+				mixed = result.State != ""
 				result.merge(ack)
 			}
 		}
 	}
-	return result
+	return result, mixed
 }

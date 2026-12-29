@@ -30,6 +30,11 @@ type firefoxAck struct {
 	Claude string
 }
 
+func (b *firefoxBridge) acknowledged() firefoxAck {
+	ack, _ := b.profileStatus()
+	return ack
+}
+
 func (a *firefoxAck) merge(next firefoxAck) {
 	if a.State == "" {
 		*a = next

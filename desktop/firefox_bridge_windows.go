@@ -205,6 +205,20 @@ func (b *firefoxBridge) current() bool {
 	return e == nil && owner != "" && strings.EqualFold(owner, b.exe)
 }
 
+func (b *firefoxBridge) manifestGeneration() int64 {
+	f, err := os.Open(b.manifest)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	var info syscall.ByHandleFileInformation
+	if syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &info) != nil {
+		return 0
+	}
+	id := uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow)
+	return firefoxGeneration(id, info.CreationTime.Nanoseconds(), info.LastWriteTime.Nanoseconds())
+}
+
 // MoveFile (unlike Rename) does not overwrite a file created after owner().
 func createFirefoxManifest(src, dst string) error {
 	from, e := syscall.UTF16PtrFromString(src)

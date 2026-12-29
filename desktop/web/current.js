@@ -19,8 +19,7 @@ function openFirefoxSetup(){
   if(state.busy||linkBusy||!state.data)return;
   state.setupOrigin=state.view;
   changeView("setup");
-  // Only an explicit Connect click can register this Windows account.
-  if(isLiveSetup()&&!linkState.connected&&!pathField.value&&!linkState.error)prepare.click();
+  if(isLiveSetup())refreshConnection(true);
 }
 function bridgeError(code){
   if(code==="conflict")return word("Another registration is using this name. Nothing was overwritten.","Имя занято другой программой. Её настройки сохранены.");
@@ -58,7 +57,7 @@ async function changeLink(action){
   linkBusy=true;
   ++linkRequest;
   const unlink=el("disconnectFirefox");
-  unlink.disabled=true;
+  unlink.disabled=el("linkInstalled").disabled=true;
   el("exportError").hidden=true;
   try{
     publishLink(await requestLink(action));
@@ -71,10 +70,17 @@ async function changeLink(action){
     el("exportError").textContent=bridgeError(e.message);
     el("exportError").hidden=false;
     return false;
-  }finally{linkBusy=false;unlink.disabled=false;renderLinkSetup()}
+  }finally{linkBusy=false;unlink.disabled=el("linkInstalled").disabled=false;renderLinkSetup()}
 }
 el("disconnectFirefox").textContent=word("Disconnect Firefox","Отключить связь с Firefox");
+el("disconnectFirefox").title=word("Disconnect locally. The add-on stays in Firefox.","Удалится только локальная связь. Дополнение останется в Firefox.");
 el("disconnectFirefox").onclick=()=>changeLink("remove");
+el("linkInstalled").onclick=async()=>{
+  if(!isLiveSetup()||linkBusy)return;
+  if((!linkState.registered||linkState.stale)&&!await changeLink("register"))return;
+  await refreshConnection(true);
+  renderLinkSetup();
+};
 async function openSetup(action){
   try{
     const reply=await fetch("/api/setup?"+action,{method:"POST",headers:apiHeaders()});
@@ -114,25 +120,37 @@ function renderLinkSetup(){
   const live=isLiveSetup(),note=el("bridgeNote"),unlink=el("disconnectFirefox");
   const paired=live&&linkState.connected&&!linkState.stale;
   note.hidden=!live;
-  el("tabSetup").querySelector("ol").hidden=paired;
+  const zipMode=live&&!paired&&!!pathField.value;
+  el("tabSetup").querySelector("ol").hidden=live&&!zipMode;
+  el("linkInstalled").hidden=!live||paired||zipMode;
+  el("zipHint").hidden=!live||paired;
+  el("zipHint").textContent=zipMode?
+    word("Temporary installation lasts until Firefox restarts.","Временная установка действует до перезапуска Firefox."):
+    word("No add-on yet? The ZIP is for a temporary installation.","Дополнения ещё нет? ZIP позволит установить его временно.");
   prepare.hidden=paired;
   pathField.hidden=paired||!pathField.value;
   revealPackage.hidden=!live||paired||!pathField.value;
   unlink.hidden=!live||!(linkState.registered||linkState.stale);
-  if(!live)return;
+  if(!live){prepare.classList.remove("secondarySetup");return}
   const ready=linkState.registered&&!linkState.stale;
+  el("linkInstalled").textContent=linkState.stale?word("Update connection","Обновить связь"):
+    ready?word("Check connection","Проверить связь"):word("Connect installed add-on","Подключить установленное дополнение");
   el("step1").textContent=word("In Firefox, click “Load Temporary Add-on”.","В Firefox нажмите «Загрузить временное дополнение».");
   el("step2").textContent=onMac?word("Press ⇧⌘G, paste with ⌘V and press Return.","Нажмите ⇧⌘G, вставьте путь через ⌘V и нажмите Return."):word("In “File name”, press Ctrl+V, then Enter.","В поле «Имя файла» нажмите Ctrl+V, затем Enter.");
   note.textContent=linkState.error?bridgeError(linkState.error):
     linkState.stale?word("Shifrus was moved. Update the connection.","Путь к Shifrus изменился. Обновите связь."):
+    linkState.mixed?word("Profiles disagree. Check Shifrus in each open Firefox profile.","Профили отвечают по-разному. Проверьте Shifrus в каждом открытом профиле Firefox."):
     linkState.connected?(firefoxFeatures(basicData).some(key=>linkState[key]==="blocked")?
         word("Firefox could not apply the settings. Check for another extension or a browser policy.","Не удалось изменить настройки Firefox. Проверьте, не управляет ли ими другое расширение или политика браузера."):
-        word("Firefox is connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
-    ready?word("Until Firefox restarts. Already loaded? Click Shifrus in Firefox.","До перезапуска Firefox. Уже загрузили? Нажмите значок Shifrus в браузере."):
-    osWord("Connect this Windows account. Firefox will receive the settings you choose.","Подключение для вашей учётной записи Windows. Firefox получит выбранные настройки.");
-  note.classList.toggle("linked",!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
-  if(!pathField.value)prepare.textContent=linkState.stale?word("Update connection","Обновить связь"):
-    ready?word("Show add-on path","Показать путь к дополнению"):word("Set up connection","Настроить связь");
+        !basicData?.enabled?word("Firefox connected · Shield off","Firefox подключён · Щит выключен"):
+        firefoxFeatures(basicData).some(key=>linkState[key]!=="on")?
+        word("Connected. Waiting for Firefox to confirm its settings.","Связь есть. Ждём подтверждения настроек от Firefox."):
+        word("Firefox connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
+    ready?word("Waiting for the add-on. Click Shifrus in the Firefox profile you use.","Ожидаем ответ. Нажмите значок Shifrus в нужном профиле Firefox."):
+    word("Already installed Shifrus in Firefox? Connect it here, then click its icon in Firefox.","Уже установили Shifrus? Подключите дополнение здесь и нажмите его значок в Firefox.");
+  note.classList.toggle("linked",!linkState.mixed&&!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
+  prepare.classList.toggle("secondarySetup",!zipMode);
+  if(!pathField.value)prepare.textContent=word("Prepare temporary ZIP","Подготовить временный ZIP");
 }
 
 el("workspaceMode").setAttribute("aria-label",word("Browser profile","Профиль браузера"));
@@ -162,9 +180,10 @@ function renderCurrent(){
   info.textContent=ff?word("The add-on works in your current Firefox profile and keeps sign-ins.","Дополнение работает в вашем профиле Firefox и сохраняет входы на сайтах."):
     osWord("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
   status.classList.toggle("linked",ff?bridgeOn():limited(basicData?.filter));
-  status.textContent=!ff?(limited(basicData?.filter)?osWord("Windows filter active","Фильтр Windows работает"):word("System filter off","Фильтр Windows выключен")):
+  status.textContent=!ff?(limited(basicData?.filter)?osWord("Windows filter active","Фильтр Windows работает"):word("System filter off","Системный фильтр выключен")):
     linkState.error?bridgeError(linkState.error):
     !enabled?word("Excluded in protection options","Отключено в составе защиты"):
+    linkState.mixed?word("Check all open Firefox profiles","Проверьте все открытые профили Firefox"):
     blocked?word("Firefox settings are managed elsewhere","Настройки Firefox недоступны для изменения"):
     bridgeOn()?word("Cookie protection active","Защита cookie работает"):
     connected?(basicData?.enabled?word("Waiting for Firefox","Ждём ответ Firefox"):word("Connected · Turn on the shield","Подключено · Включите щит")):

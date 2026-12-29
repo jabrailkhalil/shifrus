@@ -427,7 +427,17 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 .shieldRows label:has(input:disabled) {cursor:default;color:#ababaf;}
 .shieldRows input {margin:0;flex:none;width:15px;height:15px;accent-color:var(--accent);}
 .shieldRows small {font-size:12px;font-variant-numeric:tabular-nums;color:#b5b5bf;margin-inline-start:auto;white-space:nowrap;}
-#shieldSearch {padding:7px 10px;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);font-size:13px;border-radius:9px;min-width:0;width:100%;}
+.domainQuery {
+  display:flex;align-items:center;gap:8px;min-width:0;padding:0 10px;
+  border:1px solid var(--border-strong);border-radius:11px;color:var(--text-muted);
+  background:linear-gradient(110deg,var(--surface-elevated),var(--surface));
+}
+.domainQuery:focus-within {border-color:var(--accent);box-shadow:0 0 0 2px #f2b88d1f;color:var(--accent);}
+.domainQuery svg {flex:none;}
+#shieldSearch {flex:1;min-width:0;padding:9px 0;color:var(--text);background:transparent;border:none;font-size:13px;outline:none;}
+#matchCount {flex:none;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+#shieldDomains label:focus-within {background:#f2b88d15;box-shadow:-9px 0 #f2b88d15,9px 0 #f2b88d15;}
+#shieldDomains mark {color:var(--accent-hover);background:#f2b88d21;border-radius:3px;}
 #shieldSearch::placeholder {color:#ababaf;}
 #shieldDomains {max-height:clamp(98px,29vh,235px);overflow-y:auto;scrollbar-width:thin;scroll-padding-block:4px;}
 #shieldDomains p {padding:8px 0;}

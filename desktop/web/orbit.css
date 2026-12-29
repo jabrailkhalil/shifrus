@@ -496,3 +496,10 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
 #appScope p,#privacyWeb p{font-size:12.5px;line-height:1.45}
 #appScope .sub-btn,#features{min-height:34px;height:auto;padding:7px 10px}
 @media (max-height:430px){#versions button{font-size:11.5px;padding-block:2px;min-height:22px}}
+
+#tabSetup #linkInstalled{font-size:14px;min-height:40px;height:auto;padding:9px}
+#tabSetup #zipHint{font-size:12px;line-height:1.42;color:#b5b5bf;margin:6px 0 0}
+#tabSetup #prepareExtension.secondarySetup{border:1px solid var(--border-strong);color:var(--text);background:var(--surface-elevated)}
+#tabSetup #prepareExtension.secondarySetup:hover{background:#302e31}
+#tabSetup:has(#linkInstalled:not([hidden])) #disconnectFirefox{margin-block-start:auto}
+#tabSetup:has(#bridgeNote.linked) #bridgeNote{padding:12px 14px;border:1px solid #65ce9f30;border-radius:12px;background:#65ce9f0c}

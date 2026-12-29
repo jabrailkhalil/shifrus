@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -146,4 +147,55 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 		t.Fatal("did not stop")
 	}
 	wait(firefoxAck{})
+}
+
+func TestFirefoxPauseAndReregistration(t *testing.T) {
+	b := fixtureFirefox(t)
+	if got := b.action("register"); !got.Registered {
+		t.Fatal(got)
+	}
+	generation := b.generation
+	meta, err := os.Stat(b.manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retain := func(pair string) func() {
+		t.Helper()
+		release := b.retainAck(pair)
+		if release == nil {
+			t.Fatal("missing connection marker")
+		}
+		t.Cleanup(release)
+		return release
+	}
+	// Pausing the shield keeps the extension connected and reports both
+	// features as off. Repeating registration is a no-op while current.
+	retain("off.off")
+	paused := firefoxStatus{Registered: true, Connected: true, State: "off", Claude: "off"}
+	for _, action := range []string{"status", "register"} {
+		if got := b.action(action); got != paused || b.generation != generation {
+			t.Fatal(got)
+		}
+	}
+	if got := b.action("remove"); got != (firefoxStatus{}) || b.current() {
+		t.Fatal(got)
+	}
+	if got := b.action("register"); got != (firefoxStatus{Registered: true}) {
+		t.Fatal("reused old ACK", got)
+	}
+	if err := os.Chtimes(b.manifest, meta.ModTime(), meta.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.action("status"); got.Connected || !got.Registered || b.generation == generation {
+		t.Fatal("stale generation", got)
+	}
+	// A legacy state-only reply cannot confirm the optional second layer.
+	retain("off")
+	if got := b.action("status"); !got.Connected || got.State != "off" || got.Claude != "" {
+		t.Fatal(got)
+	}
+	retain("off.on")
+	if got := b.action("status"); !got.Connected || got.State != "off" || got.Claude != "blocked" || !got.Mixed {
+		t.Fatal(got)
+	}
 }

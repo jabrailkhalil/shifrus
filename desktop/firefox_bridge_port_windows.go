@@ -80,8 +80,9 @@ func (b *firefoxBridge) retain(state string) syscall.Handle {
 
 // Each profile retains a single atomic pair. If several profiles disagree,
 // only the affected component is marked blocked, not its sibling.
-func (b *firefoxBridge) acknowledged() firefoxAck {
+func (b *firefoxBridge) profileStatus() (firefoxAck, bool) {
 	var result firefoxAck
+	mixed := false
 	prefix, epoch := b.eventPrefix(), firefoxEpoch()
 	var intervals [3]string
 	for i := range intervals {
@@ -97,12 +98,15 @@ func (b *firefoxBridge) acknowledged() firefoxAck {
 					continue
 				}
 				syscall.CloseHandle(syscall.Handle(h))
+				// There is one probe per distinct pair, regardless of how
+				// many Firefox profiles currently hold that same pair.
+				mixed = result.State != ""
 				result.merge(ack)
 				break
 			}
 		}
 	}
-	return result
+	return result, mixed
 }
 
 func sameFirefoxPath(a, b string) bool { return strings.EqualFold(a, b) }

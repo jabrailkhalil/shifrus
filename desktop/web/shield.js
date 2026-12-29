@@ -19,7 +19,7 @@ el("shieldAlwaysLabel").textContent=word("Keep until exit","Сохранять �
 el("shieldDetails").textContent=word("Domains and exceptions","Домены и исключения");
 el("shieldReload").textContent=word("Refresh status","Обновить статус");
 el("shieldDone").textContent=word("Back to categories","К категориям");
-el("shieldSearch").placeholder=word("Find a domain","Найти домен");
+el("shieldSearch").placeholder=word("Domain, category or link","Домен, категория или ссылка");
 el("shieldSearch").setAttribute("aria-label",el("shieldSearch").placeholder);
 el("shieldListTip").textContent=word("Checked domains are blocked after saving. Uncheck to allow.","Блокируются отмеченные домены. Для исключения снимите отметку и сохраните.");
 let shieldSeq=0,shieldData=null,shieldBusy=false,shieldSelected=new Set(),shieldExisting=new Set();
@@ -86,11 +86,21 @@ function showShieldDomains(){
   const target=el("shieldDomains");
   target.replaceChildren();
   if(!shieldData)return;
-  const query=el("shieldSearch").value.trim().toLowerCase();
-  for(const {host} of shieldData.rules){
-    if(!host.includes(query))continue;
+  const found=domainMatches(shieldData.rules,shieldGroupNames,el("shieldSearch").value);
+  el("matchCount").textContent=found.length+" / "+shieldData.rules.length;
+  for(const {host,group,ranges} of found){
     const locked=shieldExisting.has(host);
     const row=shieldRow(host,shieldSelected.has(host),false,locked,on=>on?shieldSelected.add(host):shieldSelected.delete(host));
+    const name=row.querySelector("bdi");
+    name.replaceChildren();
+    let last=0;
+    for(const [a,b] of ranges){
+      if(a<last)continue;
+      name.append(host.slice(last,a),pcText("mark",host.slice(a,b)));
+      last=b;
+    }
+    name.append(host.slice(last));
+    row.title=shieldGroupNames[group];
     if(locked)row.append(pcText("small",word("External","Внешний")));
     target.append(row);
   }
@@ -184,6 +194,24 @@ async function loadShield(action="status"){
 el("shieldDetails").addEventListener("click",()=>shieldDetails(true));
 el("shieldDone").addEventListener("click",()=>shieldDetails(false));
 el("shieldSearch").addEventListener("input",showShieldDomains);
+el("shieldList").addEventListener("keydown",event=>{
+  if(event.isComposing || event.altKey || event.ctrlKey || event.metaKey)return;
+  const field=el("shieldSearch");
+  if(event.key==="Escape"){
+    event.preventDefault();
+    event.stopPropagation();
+    if(field.value){field.value="";showShieldDomains();field.focus()}
+    else {shieldDetails(false);el("shieldDetails").focus()}
+    return;
+  }
+  if(!["ArrowUp","ArrowDown"].includes(event.key))return;
+  const rows=Array.from(el("shieldDomains").querySelectorAll("input:enabled"));
+  const at=rows.indexOf(event.target);
+  if(event.target!==field&&at===-1)return;
+  event.preventDefault();
+  const next=at<0?(event.key==="ArrowDown"?0:rows.length-1):at+(event.key==="ArrowDown"?1:-1);
+  (rows[next]||field).focus();
+});
 el("shieldApply").addEventListener("click",()=>loadShield("save"));
 el("shieldAlways").addEventListener("change",e=>loadShield(e.target.checked?"always":"linked"));
 el("shieldReload").addEventListener("click",()=>loadShield());

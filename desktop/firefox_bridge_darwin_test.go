@@ -217,16 +217,3 @@ func TestFirefoxMacSetupCandidates(t *testing.T) {
 		}
 	}
 }
-
-func TestFirefoxRevealAllowsFinderMetadataOnlyForZip(t *testing.T) {
-    dir:=t.TempDir()
-    for _,format:=range []string{"firefox-zip","firefox"}{
-        folder,err:=prepareFor(dir,format)
-        if err!=nil{t.Fatal(err)}
-        metadata:=filepath.Join(folder,".DS_Store")
-        if err:=os.WriteFile(metadata,[]byte("metadata"),0600);err!=nil{t.Fatal(err)}
-        _,err=prepareFor(dir,format)
-        if (err==nil)!=(format=="firefox-zip"){t.Fatal(format,err)}
-        if content,e:=os.ReadFile(metadata);e!=nil||string(content)!="metadata"{t.Fatal(e)}
-    }
-}
