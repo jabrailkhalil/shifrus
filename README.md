@@ -1,151 +1,96 @@
 <p align="center">
-  <a href="README.md">English</a> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a>
+  <a href="README.md">English</a> · <a href="README.ru.md">Русский</a>
 </p>
 
-<p align="center">
-  <img src="desktop/web/favicon.png" width="64" alt="">
-</p>
+<p align="center"><img src="desktop/web/favicon.png" width="64" alt=""></p>
 <h1 align="center">Shifrus</h1>
-<p align="center">A privacy switch for Windows and the browser you already use.</p>
+<p align="center">A tracker filter and reversible privacy settings for macOS and Windows.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/jabrailkhalil/shifrus/releases/latest">Download for Windows x64</a></strong> &nbsp;·&nbsp;
-  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="#connect-firefox">Firefox</a> &nbsp;·&nbsp;
-  <a href="#chrome-and-edge">Chrome &amp; Edge</a> &nbsp;·&nbsp;
-  <a href="#build-and-test">Build</a>
+  <strong><a href="https://github.com/jabrailkhalil/shifrus/actions/runs/52629162461">Desktop builds for macOS and Windows</a></strong> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#connect-firefox">Firefox</a> ·
+  <a href="docs/desktop.md">Build and test</a>
 </p>
+
+The shield applies your choice of system settings and filters known tracker domains. You can close the panel and check the local shield from the Mac menu bar or Windows tray. Connecting Firefox is optional. Its status appears separately in the panel.
 
 <p align="center">
-  <img src="docs/protection.png" alt="Start screen with the shield button" width="32%">
-  <img src="docs/trace.png" alt="Progress follows the shield outline" width="32%">
-  <img src="docs/working.png" alt="Protection on with Firefox connected" width="32%">
+  <img src="docs/mac-home.png" width="31%" alt="Shifrus on Mac">
+  <img src="docs/mac-filter.png" width="31%" alt="Tracker search on Mac">
+  <img src="docs/win-settings.png" width="31%" alt="Settings on Windows">
 </p>
-
-Shifrus blocks requests to known tracker domains and limits four Windows personalization settings. Connect Firefox to use the same switch in your regular browser profile. Your existing tabs, saved passwords and sign-ins stay in place.
-
-You can also use the **extension on its own**. Set a time zone for one tab, filter third-party trackers or copy a link without common campaign parameters. No Shifrus account is required.
 
 ## Quick start
 
-1. Download the **Windows ZIP** from the [latest release](https://github.com/jabrailkhalil/shifrus/releases/latest). Extract it to a folder you want to keep. Open **Shifrus.exe**.
-2. Select the shield. Windows may ask for permission to update its system-wide hosts file.
-3. Select **ⓘ** to see which controls were applied and how many domains Windows resolved as expected. **Windows protection** means that Firefox has yet to confirm its own settings.
-4. Select the shield again to restore the previous settings. You can turn individual features off in **Settings**. Select the home icon in the same corner to return.
+The `macos` branch contains **Shifrus 1.4.8** for both platforms. Open [build 52629162461](https://github.com/jabrailkhalil/shifrus/actions/runs/52629162461) and select the artifact for your computer. GitHub may ask you to sign in. Extract the Actions download first, then open the platform ZIP inside. The [desktop guide](docs/desktop.md) includes CLI downloads, installation checks and a source build if the artifacts have expired.
 
-| What you want to do | Where to go |
-| --- | --- |
-| Keep the filter running with the window closed | Close or minimize the panel. Use the tray icon to reopen it. |
-| Stop the app and restore its changes | Right-click the tray icon and choose **Exit**. Allow Windows to remove the filter if prompted. |
-| Choose which sites to allow | **Settings → Tracker filter**. Exclude a domain or a whole category. |
-| Keep filtering while the shield is off | Select **Keep until exit** in the tracker filter. Exiting still restores the original file entries. |
-| Disable automatic launch | Turn off **Start in tray with Windows** in Settings. Automatic launch starts the controller. After an explicit exit the shield remains off until you turn it on again. |
+| Platform | Artifact | Installation |
+| --- | --- | --- |
+| Mac with Apple silicon or Intel | `Shifrus-macos-universal` | Extract `Shifrus-macos-universal.zip`. Move **Shifrus.app** to **Applications** before opening it. Keep the bundle name. |
+| Windows x64 | `Shifrus-windows-x64` | Extract `Shifrus-windows-x64.zip` into a permanent local folder and open **Shifrus.exe**. Install WebView2 Runtime for the native panel. |
 
-### What each component does
+These are branch builds. The Mac app has an ad hoc signature and lacks Apple notarization. The Windows EXE lacks Authenticode signing. Your system may block the download. Check the source revision and build locally if needed. The [release page](https://github.com/jabrailkhalil/shifrus/releases/latest) may contain a different version.
 
-| Feature | Windows app | Extension only | Firefox + Windows |
-| --- | :---: | :---: | :---: |
-| Filter known domains for apps using Windows name resolution | ✓ | — | ✓ |
-| Apply and undo Windows personalization settings | ✓ | — | ✓ |
-| Filter the selected tab and clean links | — | ✓ | ✓ |
-| Choose a tab time zone without changing the computer clock | — | ✓ | ✓ |
-| Follow the desktop switch for Firefox tracking and cookie controls | — | — | ✓ |
-| Compare supported split-routing rules for the current Firefox tab | — | — | ✓ |
+1. Open **Settings** to choose what the shield changes. See the [platform differences](#what-changes) below.
+2. Select the shield. Adding or removing entries in the system `hosts` file can prompt for administrator approval. Check **ⓘ** for individual results, especially after cancelling a prompt.
+3. In **Settings → Tracker filter → Domains and exceptions**, search for a domain, category or pasted URL. Try `analytics`. Matches are highlighted locally. Clear a checkbox and save to allow that domain. Entries managed outside Shifrus are marked **External**.
+4. Select the shield again to restore settings. **Keep until exit** leaves the filter active when the shield is off. To restore that filter too, use **Quit Shifrus** on Mac or **Exit** on Windows.
+
+## Menu bar and tray
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Bring back the panel | Click the menu bar icon or open the app again. | Click the tray icon or launch the EXE again. |
+| Read local status | Hover over the icon or Control-click it. | Hover over the icon or right-click it. |
+| Quit and request restoration | Choose **Quit Shifrus** from the icon menu or press **⌘Q**. | Right-click the tray icon and choose **Exit**. |
+| Start at sign-in | Opt in under **Settings → Open in menu bar at login**. | The first normal launch from a permanent folder enables startup for your account when available. Change **Settings → Start in tray with Windows**. |
+
+Closing or minimizing the native panel keeps Shifrus running while the icon is available. The icon reports the last local check, including a filter left active with the shield off. Open the panel for errors and Firefox confirmation. After a successful exit, launching at sign-in starts the controller with the shield off.
+
+## What changes
+
+| Feature | macOS | Windows |
+| --- | --- | --- |
+| Account settings | Hide recent apps in the Dock, skip new Finder `.DS_Store` files on network and USB drives, and prefer local saves in compatible apps. | Limit the advertising ID, tailored suggestions, language-list access and app-launch tracking. |
+| Tracker filter | Check Shifrus entries and conflicts in `/private/etc/hosts`. | Check the filter in the Windows hosts file and inspect local DNS results. |
+| Permissions | Open relevant System Settings panes. | Open Windows settings and inspect available recent access records. |
+| Connections | A partial count of established external TCP connections visible to your account. | TCP connections by app and supported local split-routing rules. |
+| Offline tools | Available on Windows only. | AppContainer for compatible portable tools and a Windows Sandbox configuration. |
+| Updates | Quit, then replace the app bundle manually. | Click the version to check GitHub. Download and restart require a separate action and a verified release package. |
+
+Finder and Dock may need a new login. Existing iCloud documents and existing `.DS_Store` files stay in place. The filter lists 149 exact domains across site counters, app analytics and ad networks. Programs using a separate resolver or direct connections can bypass it. A hosts check cannot confirm what each app actually blocked.
 
 ## Connect Firefox
 
-Use your current profile to stay signed in. The helper connects only after you choose **Connect Firefox** in Shifrus.
+The **browser extensions are unchanged** in this desktop branch. The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
 
-1. Choose **Open Firefox and copy folder path**. Shifrus opens Firefox’s temporary add-ons page and copies the folder path.
-2. In Firefox, select **Load Temporary Add-on**. In the file picker, paste the path into **File name** and press **Enter**.
-3. Select **Shifrus.zip** in that folder. Keep the ZIP intact. Return to the app to check the connection.
+1. Choose **Connect Firefox**. For an existing add-on, choose **Connect installed add-on** and click its icon in Firefox.
+2. Otherwise choose **Prepare temporary ZIP**, then **Open Firefox and copy folder path**. You can also use **Show ZIP in Finder** or **Show ZIP in Explorer**.
+3. In Firefox, open `about:debugging#/runtime/this-firefox` and select **Load Temporary Add-on**. On macOS press **⇧⌘G**, paste with **⌘V** and press **Return**. On Windows paste the path into **File name** with **Ctrl+V** and press **Enter**.
+4. Select **Shifrus.zip** without extracting it. Return to the panel to check the connection. Firefox removes temporary add-ons on restart.
 
-If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/latest) directly in the file picker.
+### Chrome and Edge
 
-**After a browser restart** Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). Select the ZIP again to reconnect. Permanent installation requires a [Mozilla-signed package](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/). If only Shifrus was restarted, clicking its extension icon can re-establish the connection.
+Extract the Chrome extension package from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/latest). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
 
-<p align="center">
-  <img src="docs/choices.png" alt="Choose protection settings" width="32%">
-  <img src="docs/setup-en.png" alt="Connect Firefox from Windows" width="32%">
-  <img src="docs/browserHome.png" alt="Choose a browser or a separate profile" width="32%">
-</p>
+The extension can independently filter a tab, clean links and change the time shown to a page. **Settings → Tools → Browser → Separate window** offers a separate profile with its own cookie choices. The current Firefox profile keeps its sign-ins. The optional site rule for claude.ai applies to the website only.
 
-## Chrome and Edge
+### Time zones and split tunneling
 
-Download the **Chrome ZIP**, extract it, then open `chrome://extensions` or `edge://extensions`. Enable **Developer mode**, choose **Load unpacked** and select the extracted folder containing `manifest.json`. Open the extension on an ordinary website. Some browser-owned pages restrict extensions.
+Choose a city or UTC to set a page clock without an IP lookup. **By IP** sends a request to a region provider with your permission. A split tunnel can send the website and the lookup through different exits. When the route is unclear, choose the exit city manually. Workers and some frames may retain the browser's original time.
 
-Use **Time** to apply or reset a page clock. Use **Privacy** to filter trackers in the current tab, check known tracker aliases and copy a clean URL. Reload the page to apply filtering from the start of the next load. Without the desktop app these controls still work independently.
-
-<p align="center">
-  <img src="docs/chrome-time.png" alt="Shifrus time zone picker on a sample tab" width="82%">
-</p>
-
-[Extension privacy policy](docs/EXTENSION-PRIVACY.md) · [Permissions, screenshots and review instructions](docs/STORES.md)
-
-## Time zones and split tunneling
-
-Suppose a site uses a VPN exit in Tokyo while the IP lookup service connects directly from your home network. Applying the lookup result to the site would set the wrong local time.
-
-| Mode | How it works |
-| --- | --- |
-| **Time zone** | Pick a city or UTC. The clock follows that zone’s daylight saving rules without an IP lookup. |
-| **By IP** | With your permission, a region provider sees the address used to reach it. This can differ from the address seen by the current website. |
-| **Compare routes in Shifrus** | In paired Firefox, the local helper compares supported rules for the site and time provider before and after the lookup. A mismatch or route change invalidates the automatic result. |
-| **Date and time** | Set a manual time for the current page. Use Reset to return to the browser’s clock. |
-
-On Windows, route inspection supports locally available rules from FlClash and selected Clash Verge and v2rayN configurations. With a system proxy alone or a route Shifrus cannot verify, choose the exit city manually. Matching routing rules cannot prove identical public IPs. The app leaves your VPN settings unchanged.
-
-The extension checks the main page’s time zone. Background workers and some frames may use the original browser clock. Websites still see the IP that connects to them and can recognize signed-in accounts.
-
-## Windows tools
-
-<p align="center">
-  <img src="docs/windows.png" alt="Windows privacy controls" width="32%">
-  <img src="docs/shield.png" alt="Filter categories and exceptions" width="32%">
-  <img src="docs/restore.png" alt="Review and restore individual changes" width="32%">
-</p>
-
-| Tool | Purpose and limits |
-| --- | --- |
-| Tracker filter | 149 exact domains across three categories. Existing selections survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
-| Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
-| Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
-| Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
-| Claude Desktop | See which third-party analytics rules are active and open account privacy settings. The desktop client can still read system information and communicate with its own servers. The Firefox rule for claude.ai covers the website only. |
-| Offline tools | Run compatible portable programs in an AppContainer or prepare a Windows Sandbox configuration. These tools are optional. |
-
-For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
+Windows can evaluate supported local FlClash, Clash Verge and v2rayN rules. macOS checks for proxy and tunnel indicators. Neither check establishes the public IP seen by the website. Shifrus leaves VPN settings and the system clock alone.
 
 ## Updates and removal
 
-- Click the version in Settings to check GitHub. Download and restart require a second, explicit action. Shifrus verifies a version-bound Ed25519 signature over the SHA-256 manifest and then checks the downloaded EXE. The Windows executable has no Authenticode signature.
-- To refresh a manually loaded browser extension, use the matching browser package. A Windows executable update does not replace a copy you extracted into a different folder.
-- If you move Shifrus, check **Start in tray with Windows** and reconnect the Firefox helper. Keep the executable in a stable location.
-- Before deleting the folder, disable automatic launch, disconnect Firefox and choose **Exit** from the tray. Check that the changes have been restored. Force-quitting can leave changes in place.
+Before moving or removing the app, turn off startup, disconnect Firefox and quit from the icon menu. Allow removal of the filter if prompted. If restoration fails, keep the app open and retry. A forced exit or quitting despite a warning can leave changes in place. After moving the app, reconnect Firefox and re-enable startup if desired. Manually installed extensions are updated and removed separately.
 
 ## Build and test
 
-Use Go 1.25 or newer, Node.js 24 and PowerShell 7. The Go dependencies, local domain lists and artwork are included. Run from the repository root on Windows x64.
+Use the [desktop build and verification guide](docs/desktop.md) for Go and Node.js prerequisites, CLI commands for both platforms, the native `--smoke` check and its limits. The macOS build starts with `bash build.sh --mac-only`. The Windows executable is built from `./desktop`.
 
-```powershell
-go test ./...
-go vet ./...
-node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
-go build -trimpath -ldflags "-s -w -X main.appVersion=1.4.7 -H=windowsgui" -o Shifrus.exe ./desktop
-./extension/tools/package.ps1 -Destination ./dist
-```
-
-The Windows x64 panel uses WebView2 when available. It releases the hidden view after six idle seconds if no edit is pending. A browser window is available as a fallback. The [macOS build script](build.sh) is separate. The published Windows package and its system integrations were tested on Windows x64. Cross-compilation alone does not verify behavior on other platforms.
-
-| Directory | Contents |
-| --- | --- |
-| [desktop](desktop/) | Desktop entry point, panel, tray and system integration |
-| [extension](extension/) | Shared browser code, Firefox manifest, generators and tests |
-| [internal](internal/) | Browser discovery, network routes, region lookup and updater |
-| [docs](docs/) | User guides, privacy details, previews and verification notes |
-| [vendor](vendor/) | Go dependencies and their licenses |
-
-[Report a problem](https://github.com/jabrailkhalil/shifrus/issues) · [Verification notes](docs/TESTING.md) · [Windows privacy details in Russian](docs/PRIVACY.md)
+[Report a problem](https://github.com/jabrailkhalil/shifrus/issues) · [Extension privacy](docs/EXTENSION-PRIVACY.md) · [Browser packages](docs/STORES.md) · [Earlier Windows checks](docs/TESTING.md)
 
 ## Contributors and projects
 
