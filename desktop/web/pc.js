@@ -306,7 +306,7 @@ function renderWeb(){
   const first=selectedBrowser()?.id;
   browsers.sort((a,b)=>Number(b.id===first)-Number(a.id===first));
   const list=el("webLaunch");
-  if(!browsers.length)list.append(pcText("p",word("Choose Firefox, Chrome or Edge in the main panel first.","Сначала добавьте Firefox, Chrome или Edge на главной панели.")));
+  if(!browsers.length)list.append(pcText("p",onMac?el("emptyList").textContent:word("Choose Firefox, Chrome or Edge in the main panel first.","Сначала добавьте Firefox, Chrome или Edge на главной панели.")));
   for(const b of browsers){
     const button=pcBtn("","sub-btn");
     const label=word("Open in ","Открыть в ")+description(b);

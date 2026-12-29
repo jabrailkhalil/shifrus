@@ -25,7 +25,7 @@ if [ -f "desktop/assets/AppIcon.icns" ]; then
   cp desktop/assets/AppIcon.icns "${APP_DIR}/Contents/Resources/AppIcon.icns"
 fi
 lipo -create dist/shifrus-macos-arm64 dist/shifrus-macos-amd64 -output "$APP_DIR/Contents/MacOS/shifrus"
-lipo -verify_arch arm64 x86_64 "$APP_DIR/Contents/MacOS/shifrus"
+lipo "$APP_DIR/Contents/MacOS/shifrus" -verify_arch arm64 x86_64
 chmod +x "${APP_DIR}/Contents/MacOS/shifrus"
 
 cat > "${APP_DIR}/Contents/Info.plist" <<EOF

@@ -196,7 +196,9 @@ func TestFirefoxMacSessionScope(t *testing.T) {
 }
 
 func TestFirefoxMacSetupCandidates(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "Firefox.app", "Contents", "MacOS", "firefox")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, "Applications", "Firefox.app", "Contents", "MacOS", "firefox")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +206,17 @@ func TestFirefoxMacSetupCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	candidate := browser.Browser{ID: "firefox", Path: path}
+	if setupBrowser(candidate) {
+		t.Fatal("accepted a directory without a valid bundle manifest")
+	}
+	plist := []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>firefox</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIdentifier</key><string>org.mozilla.firefox</string>
+    </dict></plist>`)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(filepath.Dir(path)), "Info.plist"), plist, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if !setupBrowser(candidate) {
 		t.Fatal("missing installed Firefox")
 	}

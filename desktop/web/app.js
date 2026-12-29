@@ -41,7 +41,7 @@ const iconStore = new Map();
 const globe = choice.querySelector(".browser-icon").cloneNode(true);
 function browserIcon(b) {
   const box=globe.cloneNode(true);
-  if (!b || !state.data.canPick) return box;
+  if (!b || b.id==="auto" || (!onMac&&!state.data.canPick)) return box;
   if (!iconStore.has(b.id)) {
     const load=fetch("/api/browser-icon?id="+encodeURIComponent(b.id), {headers:apiHeaders()})
       .then(resp=>resp.ok ? resp.json() : null).catch(()=>null);
@@ -62,7 +62,7 @@ const browserName = b => b ? (labels[familyOf(b)] || b.name) : "";
 const description = b => browserName(b) + (b?.custom ? word(" · Custom"," · Вручную") : "");
 const selectedBrowser = () => state.data?.browsers?.find(b => b.id === (state.data.runningBrowserId || state.data.selectedBrowserId));
 const errors = {
-  privateBusy:word("Your private window is already open. Switch to Firefox.","Приватное окно уже открыто. Перейдите в Firefox."),
+  privateBusy:word("This private profile is in use. Switch to its window.","Этот профиль уже открыт. Перейдите в его окно."),
   privateDisabled:word("Private windows are disabled by policy. Choose another browser.","Приватные окна запрещены политикой. Выберите другой браузер."),
   privateUnsupported:word("For cookie controls use Firefox, Chrome or Edge.","Для блокировки cookie выберите Firefox, Chrome или Edge."),
   localFailed:word("The profile could not start. Check the browser installation.","Не удалось открыть профиль. Проверьте установку браузера."),
@@ -82,7 +82,7 @@ el("browseLabel").textContent=word("Browse…","Указать EXE…");
 el("browse").title=word("Choose the browser executable, not its shortcut or installer","Выберите файл браузера, а не ярлык или установщик");
 el("forgetBrowser").textContent=word("Forget custom path","Забыть путь к EXE");
 el("forgetBrowser").title=word("Remove the saved path only. Files and profiles are kept.","Убирает сохранённый путь. Файлы и профили останутся на месте.");
-el("emptyList").textContent=word("No browsers found. Install Firefox, Chrome or Edge, then refresh.","Браузеры не найдены. Установите Firefox, Chrome или Edge и повторите поиск.");
+el("emptyList").textContent=onMac?word("Install Firefox, Chrome or Edge in Applications, then refresh.","Установите Firefox, Chrome или Edge в папку «Программы» и нажмите «Найти заново»."):word("No browsers found. Install Firefox, Chrome or Edge, then refresh.","Браузеры не найдены. Установите Firefox, Chrome или Edge и повторите поиск.");
 el("step1").textContent = word("Prepare the extension and copy the folder path.", "Подготовьте расширение и скопируйте путь.");
 el("step3").textContent = word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
 function setupFor(b) {
@@ -171,7 +171,7 @@ function backToParent(){
 }
 el("profileMode").addEventListener("click",backToParent);
 el("tabMode").addEventListener("click",()=>{
-  if (!selectedBrowser() && state.data?.browsers?.length) changeView("catalog","setup");
+  if (!selectedBrowser()) changeView("catalog","setup");
   else changeView("setup");
 });
 document.addEventListener("keydown",event=>{
@@ -400,7 +400,7 @@ function renderBrowsers(browsers, runningId) {
   browserList.hidden=!browsers.length;
   browserList.setAttribute("aria-disabled",String(state.busy));
   el("emptyList").hidden=!!browsers.length;
-  el("catalogNote").hidden=!browsers.length || browsers.length>3 || d.hasManual || !!state.feedback || d.choiceTemporary || isMissing;
+  el("catalogNote").hidden=!d.canPick||!browsers.length || browsers.length>3 || d.hasManual || !!state.feedback || d.choiceTemporary || isMissing;
   const key=JSON.stringify([browsers,state.selectedBrowserId,d.activeBrowsers,d.autoBrowser]);
   if(state.renderedBrowsersKey!==key) {
     state.renderedBrowsersKey=key;

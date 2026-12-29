@@ -37,7 +37,7 @@ jobs:
           ditto -x -k dist/Shifrus-macos-universal.zip /Applications
           codesign --verify --strict /Applications/Shifrus.app
           bin=/Applications/Shifrus.app/Contents/MacOS/shifrus
-          lipo -verify_arch arm64 x86_64 "$bin"
+          lipo "$bin" -verify_arch arm64 x86_64
           mkdir "$RUNNER_TEMP/panel"
           cd "$RUNNER_TEMP/panel"
           "$bin" --smoke

@@ -173,6 +173,17 @@ function renderCurrent(){
   const b=selectedBrowser(),ff=isFirefox(b);
   const title=el("currentTitle"),info=el("currentHelp"),status=el("currentStatus");
   const action=el("currentAction");
+  if(!b){
+    const empty=!state.data?.browsers?.length;
+    title.textContent=empty?word("No browsers found","Браузеры не найдены"):word("Choose a browser","Выберите браузер");
+    info.textContent=empty?el("emptyList").textContent:word("Pick a browser to see the available options.","Выберите браузер, чтобы увидеть доступные настройки.");
+    status.textContent="";status.classList.remove("linked");
+    action.disabled=state.busy;
+    action.textContent=empty?word("Refresh list","Найти заново"):title.textContent;
+    action.onclick=()=>{changeView("catalog");if(empty)chooseBrowser("refresh")};
+    el("currentManage").hidden=true;
+    return;
+  }
   const connected=ff&&linkState.connected;
   const enabled=linkEnabled();
   const blocked=connected&&linkState.state==="blocked";
@@ -206,7 +217,7 @@ function renderCurrent(){
 
 const loginSwitch=el("startWindows");
 el("loginTitle").textContent=onMac?word("Open in menu bar at login","Запускать в строке меню при входе"):word("Start in tray with Windows","Запускать с Windows в трее");
-el("loginRow").title=word("Start Shifrus at sign-in without opening a window. The shield stays off after an explicit exit.","При входе в Windows запустится только значок в трее. После выхода защиту нужно включить заново.");
+el("loginRow").title=onMac?word("Show Shifrus in the menu bar at login. Quitting restores your settings.","При входе Shifrus появится в строке меню. Выход из программы вернёт прежние настройки."):word("Start Shifrus at sign-in without opening a window. The shield stays off after an explicit exit.","При входе в Windows запустится только значок в трее. После выхода защиту нужно включить заново.");
 let loginBusy=false;
 async function loginAction(action){
   if(loginBusy||!state.hasBasic)return;
@@ -222,7 +233,7 @@ async function loginAction(action){
     const problems={
       moved:word("Turn on to use this copy.","Включите, чтобы обновить путь к программе."),
       conflict:word("Another app uses this entry.","Запись автозапуска занята."),
-      location:word("Move the EXE to a permanent local folder.","Перенесите EXE в постоянную папку на ПК.")
+      location:onMac?word("Move Shifrus.app to Applications and check access to Login Items.","Перенесите Shifrus.app в «Программы» и проверьте доступ к объектам входа."):word("Move the EXE to a permanent local folder.","Перенесите EXE в постоянную папку на ПК.")
     };
     label.textContent=data.error?problems[data.error]||osWord("Check Windows startup apps.","Проверьте автозагрузку Windows."):"";
     loginSwitch.disabled=["conflict","location","read"].includes(data.error);
