@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 )
@@ -114,17 +113,12 @@ func (c *controls) load() (changeHistory, error) {
 	if c.historyFile == "" {
 		return h, os.ErrInvalid
 	}
-	f, err := os.Open(c.historyFile)
+	raw, err := readPrivateFile(c.historyFile, historyLimit)
 	if errors.Is(err, os.ErrNotExist) {
 		return h, nil
 	}
 	if err != nil {
 		return h, err
-	}
-	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, historyLimit+1))
-	if err != nil || len(raw) > historyLimit {
-		return h, os.ErrInvalid
 	}
 	var loaded changeHistory
 	if json.Unmarshal(raw, &loaded) != nil || loaded.Version != 1 || loaded.Before == nil {
@@ -167,26 +161,7 @@ func (c *controls) save(h changeHistory) error {
 	if err != nil || len(data) > historyLimit {
 		return os.ErrInvalid
 	}
-	dir := filepath.Dir(c.historyFile)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".privacy-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), c.historyFile)
+	return writePrivateFile(c.historyFile, data)
 }
 
 func (c *controls) inspect(s settingSpec, h changeHistory) toggle {

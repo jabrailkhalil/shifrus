@@ -19,7 +19,7 @@ type Browser struct {
 }
 
 func (b Browser) Firefox() bool {
-	return b.ID == "firefox" || b.ID == "firefox-esr" || b.Family == "firefox"
+	return b.ID == "firefox" || b.ID == "firefox-esr" || b.Family == "firefox" || b.Family == "firefox-esr"
 }
 
 // Process represents a launched browser instance regardless of whether it was

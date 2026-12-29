@@ -76,7 +76,7 @@ el("syncIP").onclick=async()=>{
  render();
  let eligible=false,policy={};
  try{
-   const reply=await fetch("/api/routes",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+   const reply=await panelFetch("/api/routes",{method:"POST",headers:{"Content-Type":"application/json"},
      body:JSON.stringify({browserId:state.selectedBrowserId}),signal:AbortSignal.timeout(6000)});
    const report=await readJSONSafe(reply);
    eligible=reply.ok&&report.status==="service"&&!report.split;
@@ -220,7 +220,7 @@ async function compareRoutes(){
  el("siteName").value=site;
  el("routeStatus").textContent=word("Checking local rules…","Проверяем локальные правила…");
  try{
-  const res=await fetch("/api/routes",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({site,browserId:state.selectedBrowserId})});
+  const res=await panelFetch("/api/routes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({site,browserId:state.selectedBrowserId})});
   if(!res.ok)throw Error();
   const report=await readJSONSafe(res);
   if(seq===routeSeq&&state.view==="routes")showReport(report,site);

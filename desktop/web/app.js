@@ -8,7 +8,6 @@ const state = {
   requestId: 0,
 };
 
-const apiToken = document.querySelector('meta[name="app-token"]')?.content || "";
 const updateBtn = document.getElementById("updateBtn");
 const updateArrowIcon = document.getElementById("updateArrowIcon");
 const updateSpinIcon = document.getElementById("updateSpinIcon");
@@ -43,7 +42,7 @@ function browserIcon(b) {
   const box=globe.cloneNode(true);
   if (!b || b.id==="auto" || (!onMac&&!state.data.canPick)) return box;
   if (!iconStore.has(b.id)) {
-    const load=fetch("/api/browser-icon?id="+encodeURIComponent(b.id), {headers:apiHeaders()})
+    const load=panelFetch("/api/browser-icon?id="+encodeURIComponent(b.id), {})
       .then(resp=>resp.ok ? resp.json() : null).catch(()=>null);
     iconStore.set(b.id,load);
   }
@@ -213,7 +212,7 @@ prepare.addEventListener("click", async () => {
   try {
     const format=prepare.dataset.format;
     const exportFormat=isLiveSetup()?"firefox-zip":format;
-    const response = await fetch("/api/extension?format="+exportFormat, {method:"POST", headers:apiHeaders()});
+    const response = await panelFetch("/api/extension?format="+exportFormat, {method:"POST"});
     const result = await readJSONSafe(response);
     if (!response.ok || !result.directory) throw Error();
     if(format!==prepare.dataset.format||state.view!=="setup")return;
@@ -231,13 +230,6 @@ prepare.addEventListener("click", async () => {
     err.hidden = false;
   } finally { prepare.disabled = false; }
 });
-
-function apiHeaders(extra = {}) {
-  return {
-    "X-App-Token": apiToken,
-    ...extra,
-  };
-}
 
 async function readJSONSafe(res) {
   const ct = res.headers.get("content-type") || "";
@@ -311,7 +303,7 @@ async function refreshActiveBrowsers(){
   const id=++state.requestId;
   activeScan=true;
   try{
-    const r=await fetch("/api/browsers",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"active"})});
+    const r=await panelFetch("/api/browsers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"active"})});
     if(!r.ok)return;
     const result=await readJSONSafe(r);
     if(!result.appVersion||state.busy||state.refreshing||id!==state.requestId||!["start","home","catalog"].includes(state.view))return;
@@ -462,7 +454,7 @@ async function chooseBrowser(action,browserId="") {
   render();
   let next="";
   try{
-    const res=await fetch("/api/browsers",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+    const res=await panelFetch("/api/browsers",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({action,browserId,language:langRU?"ru":"en"})});
     const result=await readJSONSafe(res);
     if(!result.appVersion)throw Error();
@@ -597,9 +589,9 @@ async function fetchState() {
   state.fetchingState = true;
   const requestId = state.requestId;
   try {
-    const res = await fetch("/api/state", {
+    const res = await panelFetch("/api/state", {
       cache: "no-store",
-      headers: apiHeaders(),
+
     });
     if (!res.ok) return;
     const data = await readJSONSafe(res);
@@ -619,22 +611,22 @@ async function fetchState() {
   }
 }
 
-async function refreshGeoOnFocus(preview=false) {
+async function previewRegion() {
   if (state.refreshing || state.busy || state.view !== "home" || usingCurrent()) return;
   state.refreshing = true;
   el("preview").disabled=true;
   render();
   const requestId = ++state.requestId;
   try {
-    const res = await fetch(preview ? "/api/preview" : "/api/refresh", {
+    const res = await panelFetch("/api/preview", {
       method: "POST",
-      headers: apiHeaders({"Content-Type":"application/json"}),
-      body:preview ? JSON.stringify({browserId:state.selectedBrowserId,...state.policy}):undefined,
+      headers: {"Content-Type":"application/json"},
+      body:JSON.stringify({browserId:state.selectedBrowserId,...state.policy}),
     });
     if (!res.ok) return;
     const data = await readJSONSafe(res);
     if (state.busy || requestId !== state.requestId) return;
-    if(preview){state.hasPreview=true;state.feedback=""}
+    state.hasPreview=true;state.feedback="";
     state.data = data;
     render();
   } catch {
@@ -647,13 +639,7 @@ async function refreshGeoOnFocus(preview=false) {
 
 el("preview").textContent=word("Check region by IP","Проверить регион по IP");
 el("preview").title=word("Contacts an external IP location service once.","Разовый запрос к внешнему сервису определения региона.");
-el("preview").addEventListener("click",()=>refreshGeoOnFocus(true));
-window.addEventListener("focus", ()=>{if (state.data?.runningBrowserId) refreshGeoOnFocus();});
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.data?.runningBrowserId) {
-    refreshGeoOnFocus();
-  }
-});
+el("preview").addEventListener("click",previewRegion);
 
 updateBtn.addEventListener("click", async () => {
   if (!state.data || state.busy) return;
@@ -667,9 +653,9 @@ updateBtn.addEventListener("click", async () => {
     return;
   }
   try {
-    const res = await fetch("/api/update", {
+    const res = await panelFetch("/api/update", {
       method: "POST",
-      headers: apiHeaders(),
+
     });
     const update = await readJSONSafe(res);
     if (state.busy || requestId !== state.requestId) return;
@@ -695,12 +681,12 @@ ctaBtn.addEventListener("click", async () => {
     const url = running ? "/api/stop" : state.syncIP || state.zone ? "/api/launch" : "/api/local";
     const opts = {
       method: "POST",
-      headers: apiHeaders({ "Content-Type": "application/json" }),
+      headers: { "Content-Type": "application/json" },
     };
     if (!running) {
       opts.body = JSON.stringify({ browserId: state.selectedBrowserId, ...(state.privateMode?{action:state.allowSite?"privateSite":"private"}:state.policy) });
     }
-    const res = await fetch(url, opts);
+    const res = await panelFetch(url, opts);
     state.data = await readJSONSafe(res);
     state.hasPreview=state.syncIP&&!res.ok;
     if(res.ok && !running && !state.syncIP&&!state.zone) state.feedback=state.privateMode?
@@ -725,7 +711,7 @@ const sessionOptions={
   privateOnly:[word("No cookies","Без cookie"),word("For reading sites without signing in.","Для просмотра сайтов без входа.")],
   privateSite:[word("Sign in once","Вход на один сеанс"),word("Allow site cookies for one private session.","Разрешить cookie сайта на один сеанс.")],
   localOnly:[word("Keep sign-ins","Запомнить вход"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
-  syncIP:[word("Time by IP","Время по IP"),word("Check the route first. If unclear, use a private window.","Сначала проверим маршрут. Если он неясен, откроем приватное окно.")],
+  syncIP:[word("Time by IP","Время по IP"),word("Checks your IP region with an external service during this session. Choose a city to avoid these requests.","Во время сеанса внешний сервис проверяет регион по IP. Выберите город вручную, чтобы не отправлять эти запросы.")],
   manualZone:[word("Choose time zone","Выбрать часовой пояс"),word("Set the time for a separate profile by city.","Задайте время в отдельном профиле по городу.")]
 };
 document.addEventListener("DOMContentLoaded",()=>{
@@ -740,10 +726,7 @@ function sessionTitle(){
   return sessionOptions[state.privateMode?(state.allowSite?"privateSite":"privateOnly"):state.syncIP?"syncIP":"localOnly"][0];
 }
 
-const eventSource = new EventSource(`/api/events?token=${encodeURIComponent(apiToken)}`);
-const closeEvents = () => eventSource.close();
-window.addEventListener("pagehide", closeEvents);
-window.addEventListener("beforeunload", closeEvents);
+watchPanel();
 
 document.addEventListener("DOMContentLoaded",()=>{
   updateClocks();

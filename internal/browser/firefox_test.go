@@ -29,7 +29,7 @@ func TestFirefoxSeedsOnlyNewProfiles(t *testing.T) {
 	}
 }
 func TestFirefoxFamilies(t *testing.T) {
-	for _, b := range []Browser{{ID: "firefox"}, {ID: "firefox-esr"}, {ID: "manual-123", Family: "firefox", Custom: true}} {
+	for _, b := range []Browser{{ID: "firefox"}, {ID: "firefox-esr"}, {ID: "manual-123", Family: "firefox", Custom: true}, {ID: "manual-esr", Family: "firefox-esr", Custom: true}} {
 		if !b.Firefox() {
 			t.Fatal(b)
 		}

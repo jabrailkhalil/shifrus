@@ -107,6 +107,8 @@ func TestPrivatePolicyRejectsExternalOverridesWithoutWriting(t *testing.T) {
 		{`"geolocation":2`, `"geolocation":1`},
 		{`"cookie_controls_mode":1`, `"cookie_controls_mode":0`},
 		{`"profile":{`, `"profile":{"content_settings":{"exceptions":{"cookies":{"*":{}}}},`},
+		{`"profile":{`, `"profile":{"content_settings":{"exceptions":{"geolocation":{"*":{}}}},`},
+		{`"profile":{`, `"profile":{"content_settings":{"exceptions":{"storage_access":{"*":{}}}},`},
 	} {
 		dir := t.TempDir()
 		if err := prepareCookieRules(dir, false, false); err != nil {

@@ -48,11 +48,11 @@ func TestPanelMessages(t *testing.T) {
 			t.Fatalf("unexpected move %q", value)
 		}
 	}
-	if launchNativePanel("https://example.com") != nil {
+	if launchNativePanel("https://example.com", &panelAccess{}) != nil {
 		t.Fatal("non-local navigation accepted")
 	}
 	t.Setenv("SHIFRUS_BROWSER_PANEL", "1")
-	if launchNativePanel("http://127.0.0.1:8080") != nil {
+	if launchNativePanel("http://127.0.0.1:8080", &panelAccess{}) != nil {
 		t.Fatal("browser fallback disabled")
 	}
 }

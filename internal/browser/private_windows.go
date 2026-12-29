@@ -10,6 +10,43 @@ import (
 	"unsafe"
 )
 
+// Do not let a managed UserDataDir redirect an isolated launch to the
+// regular profile. Check only for presence, never read the configured path.
+func checkDataPolicy(b Browser) error {
+	family := b.Family
+	if family == "" {
+		family = b.ID
+	}
+	var path string
+	switch family {
+	case "chrome":
+		path = `Google\Chrome`
+	case "edge":
+		path = `Microsoft\Edge`
+	case "chromium":
+		path = "Chromium"
+	default:
+		return nil
+	}
+	return checkPolicyKeys(path, func(key syscall.Handle) error {
+		name, _ := syscall.UTF16PtrFromString("UserDataDir")
+		if syscall.RegQueryValueEx(key, name, nil, nil, nil, nil) != syscall.ERROR_FILE_NOT_FOUND {
+			return ErrPrivateUnsupported
+		}
+		return nil
+	})
+}
+
+func checkPrivateInstall(b Browser) error {
+	if b.Firefox() {
+		path := filepath.Join(filepath.Dir(b.Path), "distribution", "policies.json")
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return ErrPrivateUnsupported
+		}
+	}
+	return nil
+}
+
 // A browser may silently ignore a private-window switch if its administrator
 // has disabled it. Respect these local policies. Never try to override them.
 func checkPrivate(family, dir string) error {
@@ -34,6 +71,10 @@ func checkPrivate(family, dir string) error {
 	default:
 		return nil
 	}
+	return checkPolicyKeys(path, func(key syscall.Handle) error { return privatePolicy(key, name) })
+}
+
+func checkPolicyKeys(path string, check func(syscall.Handle) error) error {
 	subkey, _ := syscall.UTF16PtrFromString("SOFTWARE\\Policies\\" + path)
 	for _, root := range []syscall.Handle{syscall.HKEY_LOCAL_MACHINE, syscall.HKEY_CURRENT_USER} {
 		var key syscall.Handle
@@ -44,7 +85,7 @@ func checkPrivate(family, dir string) error {
 		if err != nil {
 			return err
 		}
-		err = privatePolicy(key, name)
+		err = check(key)
 		syscall.RegCloseKey(key)
 		if err != nil {
 			return err
@@ -61,12 +102,12 @@ func privatePolicy(key syscall.Handle, name string) error {
 	if err != nil && err != syscall.ERROR_FILE_NOT_FOUND {
 		return err
 	}
-	if err == nil && (typ != syscall.REG_DWORD || size != 4 || mode == 1) {
+	if err == nil && (typ != syscall.REG_DWORD || size != 4 || mode != 0 && (name == "DisablePrivateBrowsing" || mode != 2)) {
 		return ErrPrivateDisabled
 	}
 	// Policy has priority over profile defaults. Do not silently relax the
 	// requested mode and do not read any managed URLs or domain names.
-	lists := []string{"CookiesAllowedForUrls", "CookiesSessionOnlyForUrls"}
+	lists := []string{"CookiesAllowedForUrls", "CookiesSessionOnlyForUrls", "ThirdPartyCookiesAllowedForUrls", "GeolocationAllowedForUrls"}
 	if name == "DisablePrivateBrowsing" {
 		lists = []string{"Cookies", "Preferences\\network.cookie.cookieBehavior", "Preferences\\network.cookie.cookieBehavior.pbmode"}
 	} else {

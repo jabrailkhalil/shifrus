@@ -140,5 +140,8 @@ func (b *firefoxBridge) profileStatus() (firefoxAck, bool) {
 			}
 		}
 	}
+	if result.State != "" && b.lockHeld("pending") {
+		return firefoxAck{}, true
+	}
 	return result, mixed
 }

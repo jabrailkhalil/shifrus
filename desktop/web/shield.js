@@ -175,12 +175,12 @@ async function loadShield(action="status"){
   let data;
   try{
     if(switchMode){
-      const applied=await fetch("/api/privacy/basic",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload),cache:"no-store"});
+      const applied=await panelFetch("/api/privacy/basic",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store"});
       const result=await readJSONSafe(applied);
       if(result.error||!applied.ok){data={error:result.error||"unavailable"};return}
       basicData=result;
     }
-    const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(switchMode?{action:"status"}:payload),cache:"no-store"});
+    const reply=await panelFetch("/api/privacy/shield",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(switchMode?{action:"status"}:payload),cache:"no-store"});
     data=await readJSONSafe(reply);
     if(!data||(!data.error&&(!reply.ok||!Array.isArray(data.rules)||!Array.isArray(data.selected))))throw Error();
   }catch{data={error:"unavailable"};}

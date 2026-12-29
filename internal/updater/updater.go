@@ -56,10 +56,39 @@ func (u *Updater) baseURL() string {
 }
 
 func (u *Updater) httpClient() *http.Client {
+	client := http.Client{Timeout: 30 * time.Second}
 	if u.Client != nil {
-		return u.Client
+		client = *u.Client
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	// Release checks and downloads are public. Keep them independent of
+	// any cookie jar or identity attached to an injected HTTP client.
+	client.Jar = nil
+	prior := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if prior != nil {
+			if err := prior(req, via); err != nil {
+				return err
+			}
+		}
+		// GitHub sends a signed asset URL. Permit that single HTTPS hop
+		// without forwarding the release URL or following further redirects.
+		if len(via) != 1 || via[0].URL.Scheme != "https" || via[0].URL.Host != "github.com" ||
+			!strings.HasPrefix(via[0].URL.Path, "/"+DefaultRepo+"/releases/download/") ||
+			req.URL.Scheme != "https" || req.URL.User != nil || req.Method != http.MethodGet {
+			return http.ErrUseLastResponse
+		}
+		switch req.URL.Host {
+		case "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com":
+		default:
+			return http.ErrUseLastResponse
+		}
+		req.Header.Del("Referer")
+		req.Header.Del("Authorization")
+		req.Header.Del("Cookie")
+		req.Header.Set("User-Agent", "")
+		return nil
+	}
+	return &client
 }
 
 func (u *Updater) noRedirectClient() *http.Client {
@@ -124,8 +153,17 @@ func doRequest(ctx context.Context, client *http.Client, method, targetURL strin
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "shifrus-updater")
-	return client.Do(req)
+	req.Header.Set("User-Agent", "")
+	resp, err := client.Do(req)
+	if err != nil {
+		// Redirect targets may contain temporary asset credentials. Never
+		// include a signed URL or proxy details in the panel's error state.
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("release request failed")
+	}
+	return resp, nil
 }
 
 func extractTagFromLocation(loc string) string {

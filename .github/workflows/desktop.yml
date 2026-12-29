@@ -80,7 +80,7 @@ jobs:
           go test -count=1 -v ./...
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem desktop/web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
-          node --test desktop/domain_search.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
+          node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
       - name: Package and test the Windows panel in an empty profile
         run: |
           go build -trimpath -ldflags "-s -w -X main.appVersion=$env:VERSION -H=windowsgui" -o dist/Shifrus.exe ./desktop

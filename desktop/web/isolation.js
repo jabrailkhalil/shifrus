@@ -46,7 +46,7 @@ el("readHistory").addEventListener("click",async()=>{
   btn.textContent=word("Checking…","Проверяем…");
   btn.disabled=true;
   try{
-    const reply=await fetch("/api/privacy/activity",{method:"POST",cache:"no-store",headers:apiHeaders()});
+    const reply=await panelFetch("/api/privacy/activity",{method:"POST",cache:"no-store"});
     const result=await readJSONSafe(reply);
     if(seq!==historySeq)return;
     if(!reply.ok||!Array.isArray(result.items))throw Error();
@@ -154,7 +154,7 @@ async function isolate(action){
   for(const id of ["portableStart","portableCancel","portableChoose","portableStop"])el(id).disabled=true;
   if(action==="choose")el("portableInfo").textContent=isoMessages.picking;
   try{
-    const reply=await fetch("/api/privacy/isolate",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload)});
+    const reply=await panelFetch("/api/privacy/isolate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     const result=await readJSONSafe(reply);
     if(seq!==isoSeq)return;
     if(!reply.ok||!result.phase)throw Error();

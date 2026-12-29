@@ -87,12 +87,12 @@ func validatePanelSmoke() error {
 	return nil
 }
 
-func runPanelSmoke(ctx context.Context, url string) error {
+func runPanelSmoke(ctx context.Context, url string, access *panelAccess) error {
 	if err := validatePanelSmoke(); err != nil {
 		return err
 	}
 	// No browser fallback, instance credentials, launcher or exit mutations.
-	done := launchNativePanel(url)
+	done := launchNativePanel(url, access)
 	if done == nil {
 		return errors.New("WebView2 controller did not open")
 	}

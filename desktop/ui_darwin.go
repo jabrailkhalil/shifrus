@@ -426,7 +426,11 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 		C.stopNativeWebView()
 	}()
 
-	nativeURL := C.CString(url)
+	entry, err := state.panel.invite(url+"/#open", true)
+	if err != nil {
+		log.Fatal("cannot initialize panel")
+	}
+	nativeURL := C.CString(entry)
 	defer C.free(unsafe.Pointer(nativeURL))
 	tray, smoke := C.int(0), C.int(0)
 	if state.startInTray {

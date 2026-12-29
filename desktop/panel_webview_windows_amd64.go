@@ -198,7 +198,13 @@ func (p *nativePanel) attach(hr uintptr, c *webObject) {
 		p.failed("configuration")
 		return
 	}
-	dest := syscall.StringToUTF16Ptr(p.url)
+	entry, err := p.access.invite(p.url, false)
+	if err != nil {
+		p.failed("panel authorization")
+		return
+	}
+	p.entry = entry
+	dest := syscall.StringToUTF16Ptr(entry)
 	if !core.call(5, uintptr(unsafe.Pointer(dest))) {
 		p.failed("navigation")
 	}
@@ -207,7 +213,7 @@ func (p *nativePanel) attach(hr uintptr, c *webObject) {
 func (p *nativePanel) bind(v *webObject) bool {
 	current := p.controller
 	return v.on(7, "9adbe429-f36d-432b-9ddc-f8881fbd76e3", func(_ uintptr, a *webObject) {
-		if a.text(3) != p.url {
+		if a.text(3) != p.entry {
 			a.call(8, 1)
 		} // Cancel other navigations.
 	}) && v.on(44, "d4c185fe-c81c-4989-97af-2d3fa7ab5651", func(_ uintptr, a *webObject) {
@@ -215,7 +221,7 @@ func (p *nativePanel) bind(v *webObject) bool {
 	}) && v.on(23, "15e1c6a3-c72a-4df3-91d7-d097fbec6bfd", func(_ uintptr, a *webObject) {
 		a.call(7, 2) // PermissionRequested.State = DENY
 	}) && v.on(34, "57213f19-00e6-49fa-8e07-898ea01ecbd2", func(_ uintptr, a *webObject) {
-		if p.closed || current != p.controller || a.text(3) != p.url {
+		if p.closed || current != p.controller || (a.text(3) != p.url && a.text(3) != p.entry) {
 			return
 		}
 		// Never run a modal drag loop or destroy the control inside a COM callback.

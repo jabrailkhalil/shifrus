@@ -19,7 +19,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -50,6 +49,7 @@ type profileSession interface {
 }
 
 type appState struct {
+	panel    *panelAccess
 	opMu     sync.Mutex
 	uiMu     sync.Mutex
 	geoMu    sync.Mutex
@@ -242,7 +242,7 @@ func (a *appState) openUI(url string) {
 	if restoreUI(current, clients, opening) {
 		return
 	}
-	if done := launchNativePanel(url); done != nil {
+	if done := launchNativePanel(url, a.panel); done != nil {
 		a.mu.Lock()
 		a.uiCmd = nil
 		a.uiOpenedAt = time.Now()
@@ -259,9 +259,14 @@ func (a *appState) openUI(url string) {
 		}()
 		return
 	}
-	cmd, err := browser.LaunchUIWindow(browsers, preferred, url)
+	entry, err := a.panel.invite(url+"/#open", false)
 	if err != nil {
-		log.Printf("open UI window: %v", err)
+		log.Print("cannot initialize panel")
+		return
+	}
+	cmd, err := browser.LaunchUIWindow(browsers, preferred, entry)
+	if err != nil {
+		log.Print("could not open a local UI window")
 		return
 	}
 	if cmd == nil {
@@ -748,39 +753,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func withSecurityMiddleware(next http.Handler, expectedHost, expectedOrigin, apiToken string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != expectedHost {
-			http.Error(w, "forbidden host", http.StatusForbidden)
-			return
-		}
-
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'")
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), display-capture=(), payment=(), serial=(), accelerometer=(), gyroscope=(), browsing-topics=()")
-		w.Header().Set("Cache-Control", "no-store")
-
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			if origin := r.Header.Get("Origin"); origin != "" && origin != expectedOrigin {
-				http.Error(w, "forbidden origin", http.StatusForbidden)
-				return
-			}
-			tok := r.Header.Get("X-App-Token")
-			if tok == "" && r.URL.Path == "/api/events" {
-				tok = r.URL.Query().Get("token")
-			}
-			if !tokenMatches(tok, apiToken) {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
-				return
-			}
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
 func main() {
 	configurePlatform()
 	if firefoxNativeEntry(os.Args[1:]) {
@@ -828,9 +800,9 @@ func main() {
 		defer release()
 	}
 
-	apiToken, err := generateSecretHex(32)
+	panel, err := newPanelAccess(*noUI)
 	if err != nil {
-		log.Fatalf("generate api token: %v", err)
+		log.Fatalf("initialize local API: %v", err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -838,10 +810,11 @@ func main() {
 
 	upd, err := updater.Default()
 	if err != nil {
-		log.Printf("updater disabled: %v", err)
+		log.Print("updater unavailable")
 	}
 
 	state := &appState{
+		panel:          panel,
 		upd:            upd,
 		basicAvailable: hasDesktopPrivacy() && !*noUI,
 		startInTray:    hasDesktopPrivacy() && *startInTray && !*noUI,
@@ -878,7 +851,7 @@ func main() {
 		log.Fatalf("read embedded index.html: %v", err)
 	}
 	rawIndex = bytes.ReplaceAll(rawIndex, []byte("__PLATFORM__"), []byte(runtime.GOOS))
-	renderedIndex := bytes.ReplaceAll(rawIndex, []byte("__APP_TOKEN__"), []byte(apiToken))
+	renderedIndex := rawIndex
 
 	mux := http.NewServeMux()
 	if smokeUI {
@@ -915,7 +888,7 @@ func main() {
 		}
 
 		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Connection", "keep-alive")
 
 		state.uiConnected()
@@ -964,10 +937,15 @@ func main() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if !*noUI {
-			state.openUI(actualURL)
+		state.mu.RLock()
+		busy := state.updateStatus == "updating" || state.updateStatus == "restarting"
+		state.mu.RUnlock()
+		if *noUI || busy {
+			http.Error(w, "unavailable", http.StatusConflict)
+			return
 		}
-		writeJSON(w, http.StatusOK, state.snapshot())
+		state.openUI(actualURL)
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("/api/routes", state.regionHandler(ctx, "routes"))
@@ -1036,7 +1014,7 @@ func main() {
 	log.Printf("Shifrus listening on %s", actualURL)
 
 	srv := &http.Server{
-		Handler:           withSecurityMiddleware(mux, expectedHost, actualURL, apiToken),
+		Handler:           panel.protect(mux, expectedHost, actualURL),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -1059,7 +1037,7 @@ func main() {
 	}()
 
 	if !*noUI {
-		runUI(ctx, cancel, state, actualURL, apiToken)
+		runUI(ctx, cancel, state, actualURL, panel.reopen)
 	} else {
 		<-ctx.Done()
 	}

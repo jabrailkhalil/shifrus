@@ -125,7 +125,7 @@ func (a *appState) regionHandler(ctx context.Context, action string) http.Handle
 		d.DisallowUnknownFields()
 		err := d.Decode(&q)
 		q.Site = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(q.Site), "."))
-		if (err != nil && !(err == io.EOF && action == "preview")) || d.Decode(new(any)) != io.EOF || !q.valid(action) {
+		if err != nil || d.Decode(new(any)) != io.EOF || !q.valid(action) {
 			writeJSON(w, 400, a.snapshot())
 			return
 		}
@@ -160,8 +160,17 @@ func (a *appState) regionHandler(ctx context.Context, action string) http.Handle
 				writeJSON(w, 409, a.snapshot())
 				return
 			}
+			// A local route report, a selected browser or an empty request
+			// alone never authorizes a one-off external location lookup.
+			if (!q.ServiceOnly && q.Site == "") || r.Header.Get("Origin") != "http://"+r.Host ||
+				r.Header.Get("Content-Type") != "application/json" || r.URL.RawQuery != "" {
+				writeJSON(w, 400, a.snapshot())
+				return
+			}
 			a.geoMu.Lock()
-			_ = a.fetchRegion(r.Context(), false, q.regionPolicy)
+			if r.Context().Err() == nil {
+				_ = a.fetchRegion(r.Context(), false, q.regionPolicy)
+			}
 			a.geoMu.Unlock()
 		case "launch":
 			if q.BrowserID == "" || a.launchRegion(ctx, q.BrowserID, q.regionPolicy) != nil {

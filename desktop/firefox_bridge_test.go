@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"shifrus/internal/routes"
 )
 
 func TestFirefoxAPILimits(t *testing.T) {
@@ -128,6 +130,24 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 	mode.Store(3)
 	exchange(firefoxMode{Enabled: true, Claude: true}, `{"state":"on","claude":"on"}`)
 	wait(firefoxAck{"on", "on"})
+	// A conflicting response must immediately withdraw both confirmations.
+	// An unsolicited duplicate cannot turn them back on.
+	for _, raw := range []string{`{"state":"off","claude":"on"}`, `{"state":"on","claude":"on"}`} {
+		if _, e := port.Write(firefoxFrame(raw)); e != nil {
+			t.Fatal(e)
+		}
+		wait(firefoxAck{})
+	}
+	// A clock request cannot restore a revoked ACK or disclose a route.
+	if _, e := port.Write(firefoxFrame(`{"clock":"0123456789abcdef:site.example"}`)); e != nil {
+		t.Fatal(e)
+	}
+	want := firefoxFrame(`{"clock":"0123456789abcdef","status":"unknown","mask":0,"stamp":"0"}`)
+	got := make([]byte, len(want))
+	if _, e := io.ReadFull(port, got); e != nil || !bytes.Equal(got, want) {
+		t.Fatal("unexpected response to unconfirmed clock request", e)
+	}
+	wait(firefoxAck{})
 	mode.Store(2)
 	exchange(firefoxMode{Claude: true}, `{"state":"off","claude":"on"}`)
 	wait(firefoxAck{"off", "on"})
@@ -147,6 +167,96 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 		t.Fatal("did not stop")
 	}
 	wait(firefoxAck{})
+}
+
+func TestFirefoxPendingProfile(t *testing.T) {
+	b := fixtureFirefox(t)
+	if !b.action("register").Registered {
+		t.Fatal("fixture registration")
+	}
+	first := b.retainAck("on.on")
+	if first == nil {
+		t.Fatal("no marker")
+	}
+	defer first()
+	second := b.retainAck("pending")
+	if second == nil {
+		t.Fatal("no pending marker")
+	}
+	status := b.action("status")
+	second()
+	if !status.Registered || !status.Mixed || status.Connected || status.State != "" || status.Claude != "" {
+		t.Fatal("another profile inherited a confirmation", status)
+	}
+	if got := b.action("status"); !got.Connected || got.Mixed || got.State != "on" || got.Claude != "on" {
+		t.Fatal(got)
+	}
+}
+
+func TestFirefoxMissingHeartbeat(t *testing.T) {
+	b := fixtureFirefox(t)
+	server, port := net.Pipe()
+	defer server.Close()
+	defer port.Close()
+	if err := port.SetDeadline(time.Now().Add(4 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		b.servePort(server, server, func() (firefoxMode, bool) {
+			return firefoxMode{Enabled: true}, true
+		}, 10*time.Millisecond, 400*time.Millisecond)
+	}()
+	want := firefoxFrame(`{"enabled":true,"claude":false}`)
+	got := make([]byte, len(want))
+	read := func() {
+		t.Helper()
+		if _, err := io.ReadFull(port, got); err != nil || !bytes.Equal(got, want) {
+			t.Fatal("missing heartbeat", err)
+		}
+	}
+	read()
+	if _, err := port.Write(firefoxFrame(`{"state":"on"}`)); err != nil {
+		t.Fatal(err)
+	}
+	read()
+	if got := b.acknowledged(); got != (firefoxAck{State: "on"}) {
+		t.Fatal("initial ACK was not visible", got)
+	}
+	// Leave the second pulse unanswered. The next one must not still
+	// advertise the first confirmation, even though the pipe remains open.
+	read()
+	if got := b.acknowledged(); got != (firefoxAck{}) {
+		t.Fatal("stale confirmation", got)
+	}
+	port.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("host did not stop")
+	}
+}
+
+func TestFirefoxClockDataMinimization(t *testing.T) {
+	const id = "0123456789abcdef"
+	for _, val := range []string{"0123456789ABCDEF:site.example", id + ":127.1", id + ":1234.5678"} {
+		ack, query := readFirefoxPacket(bytes.NewReader(firefoxFrame(`{"clock":"` + val + `"}`)))
+		if ack.State != "" || query != (clockQuery{}) {
+			t.Fatal("unexpected clock request")
+		}
+	}
+	// Only the status, allowed endpoint mask and ephemeral comparison
+	// token may leave the host. A denied route needs no comparison token.
+	report := routes.Report{Status: "blocked", Client: "private", Hosts: "site.example", Target: "private"}
+	reply := firefoxClockReply(id, report)
+	if reply != (clockReply{id, "blocked", 0, "0"}) {
+		t.Fatal("unexpected blocked clock reply")
+	}
+	var wire bytes.Buffer
+	if writeFirefoxFrame(&wire, reply) != nil || !bytes.Equal(wire.Bytes(), firefoxFrame(`{"clock":"0123456789abcdef","status":"blocked","mask":0,"stamp":"0"}`)) {
+		t.Fatal("unexpected clock data")
+	}
 }
 
 func TestFirefoxPauseAndReregistration(t *testing.T) {

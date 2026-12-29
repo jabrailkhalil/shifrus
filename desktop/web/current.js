@@ -11,7 +11,12 @@ function usingCurrent(){
 
 let linkState={registered:false,connected:false,state:"",claude:""};
 let linkRequest=0,linkBusy=false;
-const bridgeOn=()=>linkState.connected&&linkState.state==="on";
+const bridgeReady=()=>linkState.registered===true&&linkState.connected===true&&
+  !linkState.mixed&&!linkState.stale&&!linkState.error;
+function firefoxActive(d,key){
+  return d?.enabled===true&&bridgeReady()&&included(d,key==="state"?"browser":"claude")&&linkState[key]==="on";
+}
+const bridgeOn=()=>firefoxActive(basicData,"state");
 const linkEnabled=()=>included(basicData,"browser");
 const isLiveSetup=()=>state.hasBasic&&state.view==="setup"&&prepare.dataset.format==="firefox";
 
@@ -28,7 +33,7 @@ function bridgeError(code){
   return errors.network;
 }
 async function requestLink(action){
-  const res=await fetch("/api/firefox",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action})});
+  const res=await panelFetch("/api/firefox",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})});
   const data=await readJSONSafe(res);
   if(!res.ok||data.error||typeof data.registered!=="boolean")throw new Error(data.error||"network");
   return data;
@@ -83,7 +88,7 @@ el("linkInstalled").onclick=async()=>{
 };
 async function openSetup(action){
   try{
-    const reply=await fetch("/api/setup?"+action,{method:"POST",headers:apiHeaders()});
+    const reply=await panelFetch("/api/setup?"+action,{method:"POST"});
     return reply.ok;
   }catch{return false}
 }
@@ -118,7 +123,7 @@ revealPackage.onclick=async()=>{
 };
 function renderLinkSetup(){
   const live=isLiveSetup(),note=el("bridgeNote"),unlink=el("disconnectFirefox");
-  const paired=live&&linkState.connected&&!linkState.stale;
+  const paired=live&&bridgeReady();
   note.hidden=!live;
   const zipMode=live&&!paired&&!!pathField.value;
   el("tabSetup").querySelector("ol").hidden=live&&!zipMode;
@@ -133,22 +138,26 @@ function renderLinkSetup(){
   unlink.hidden=!live||!(linkState.registered||linkState.stale);
   if(!live){prepare.classList.remove("secondarySetup");return}
   const ready=linkState.registered&&!linkState.stale;
+  const features=firefoxFeatures(basicData);
+  const confirmed=paired&&features.length>0&&features.every(key=>firefoxActive(basicData,key));
   el("linkInstalled").textContent=linkState.stale?word("Update connection","Обновить связь"):
     ready?word("Check connection","Проверить связь"):word("Connect installed add-on","Подключить установленное дополнение");
   el("step1").textContent=word("In Firefox, click “Load Temporary Add-on”.","В Firefox нажмите «Загрузить временное дополнение».");
   el("step2").textContent=onMac?word("Press ⇧⌘G, paste with ⌘V and press Return.","Нажмите ⇧⌘G, вставьте путь через ⌘V и нажмите Return."):word("In “File name”, press Ctrl+V, then Enter.","В поле «Имя файла» нажмите Ctrl+V, затем Enter.");
   note.textContent=linkState.error?bridgeError(linkState.error):
     linkState.stale?word("Shifrus was moved. Update the connection.","Путь к Shifrus изменился. Обновите связь."):
-    linkState.mixed?word("Profiles disagree. Check Shifrus in each open Firefox profile.","Профили отвечают по-разному. Проверьте Shifrus в каждом открытом профиле Firefox."):
-    linkState.connected?(firefoxFeatures(basicData).some(key=>linkState[key]==="blocked")?
+    linkState.mixed?word("Check Shifrus in each open Firefox profile.","Проверьте Shifrus в каждом открытом профиле Firefox."):
+    paired?(features.some(key=>linkState[key]==="blocked")?
         word("Firefox could not apply the settings. Check for another extension or a browser policy.","Не удалось изменить настройки Firefox. Проверьте, не управляет ли ими другое расширение или политика браузера."):
-        !basicData?.enabled?word("Firefox connected · Shield off","Firefox подключён · Щит выключен"):
-        firefoxFeatures(basicData).some(key=>linkState[key]!=="on")?
+        !basicData?word("Connected. Checking shield settings.","Связь есть. Проверяем настройки щита."):
+        !features.length?word("Firefox excluded in protection options.","Firefox отключён в составе защиты."):
+        !basicData.enabled&&features.every(key=>linkState[key]==="off")?word("Firefox connected · Shield off","Firefox подключён · Щит выключен"):
+        !confirmed?
         word("Connected. Waiting for Firefox to confirm its settings.","Связь есть. Ждём подтверждения настроек от Firefox."):
-        word("Firefox connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
+        word("Firefox confirmed the selected settings.","Firefox подтвердил выбранные настройки.")):
     ready?word("Waiting for the add-on. Click Shifrus in the Firefox profile you use.","Ожидаем ответ. Нажмите значок Shifrus в нужном профиле Firefox."):
     word("Already installed Shifrus in Firefox? Connect it here, then click its icon in Firefox.","Уже установили Shifrus? Подключите дополнение здесь и нажмите его значок в Firefox.");
-  note.classList.toggle("linked",!linkState.mixed&&!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
+  note.classList.toggle("linked",confirmed);
   prepare.classList.toggle("secondarySetup",!zipMode);
   if(!pathField.value)prepare.textContent=word("Prepare temporary ZIP","Подготовить временный ZIP");
 }
@@ -184,7 +193,7 @@ function renderCurrent(){
     el("currentManage").hidden=true;
     return;
   }
-  const connected=ff&&linkState.connected;
+  const connected=ff&&bridgeReady();
   const enabled=linkEnabled();
   const blocked=connected&&linkState.state==="blocked";
   title.textContent=ff?word("Keep your sign-ins","Без повторного входа"):word("In your open tabs","В открытых вкладках");
@@ -225,7 +234,7 @@ async function loginAction(action){
   const label=el("loginIssue");
   el("loginRow").hidden=false;
   try{
-    const reply=await fetch("/api/login",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+    const reply=await panelFetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({action}),signal:AbortSignal.timeout(6000)});
     const data=await readJSONSafe(reply);
     if(!reply.ok||typeof data?.enabled!=="boolean")throw Error();
@@ -292,8 +301,9 @@ function choiceSummary(){
   const installed=linkState.connected||linkState.registered||state.data?.browsers?.some(isFirefox);
   for(const key of ["browser","claude"])followControls[key].parentElement.hidden=!installed;
   const wants=firefoxFeatures(choiceData);
-  const connect=wants.length&&!linkState.connected;
-  const blocked=wants.some(key=>linkState[key]==="blocked");
+  const connect=wants.length&&!linkState.connected&&!linkState.mixed;
+  const blocked=wants.some(key=>linkState.mixed||linkState[key]==="blocked"||
+    choiceData.enabled&&!firefoxActive(choiceData,key));
   const hint=choiceData.enabled?word("Changes apply immediately","Изменения применяются сразу"):word("Active with the shield","Включатся вместе с защитой");
   label.textContent=choiceData.error?basicError(choiceData.error):hint;
   if(!choiceData.error&&(connect||blocked)){
@@ -321,7 +331,7 @@ async function loadChoices(excluded){
   el("choiceTip").textContent=save?word("Saving…","Сохраняем…"):word("Checking…","Проверяем…");
   let next;
   try{
-    const r=await fetch("/api/privacy/basic",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload)});
+    const r=await panelFetch("/api/privacy/basic",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     next=await readJSONSafe(r);
   }catch{next={error:"network"}}
   finally{

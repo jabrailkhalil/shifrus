@@ -52,6 +52,8 @@ var (
 // Only the window thread touches the WebView, ready state and closed flag.
 // hwnd and done never change after publication via activePanel.
 type nativePanel struct {
+	access                   *panelAccess
+	entry                    string
 	hwnd                     uintptr
 	controller               *webObject
 	url                      string
@@ -83,14 +85,14 @@ func nativePanelWindow() uintptr {
 	return 0
 }
 
-func launchNativePanel(url string) <-chan struct{} {
+func launchNativePanel(url string, access *panelAccess) <-chan struct{} {
 	if os.Getenv("SHIFRUS_BROWSER_PANEL") == "1" || !isValidLocalInstanceURL(url) {
 		return nil
 	}
 	if panel := activePanel.Load(); panel != nil {
 		return panel.done
 	}
-	p := &nativePanel{url: url + "/#panel", result: make(chan bool, 1), done: make(chan struct{})}
+	p := &nativePanel{access: access, url: url + "/#panel", result: make(chan bool, 1), done: make(chan struct{})}
 	go p.run()
 	// Signal success only once navigation finished. In particular, a missing
 	// runtime or an unavailable profile directory leaves the old UI usable.

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"shifrus/internal/browser"
@@ -24,12 +22,8 @@ type browserChoice struct {
 
 func readChoice(path string) browserChoice {
 	var saved browserChoice
-	f, err := os.Open(path)
-	if err != nil {
-		return saved
-	}
-	defer f.Close()
-	if json.NewDecoder(io.LimitReader(f, 256<<10)).Decode(&saved) != nil {
+	data, err := readPrivateFile(path, 256<<10)
+	if err != nil || json.Unmarshal(data, &saved) != nil {
 		return browserChoice{}
 	}
 	return saved
@@ -40,23 +34,7 @@ func (c browserChoice) save(path string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".browser-choice-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return writePrivateFile(path, data)
 }
 
 // Ordinary detected installations always keep their original profile IDs.

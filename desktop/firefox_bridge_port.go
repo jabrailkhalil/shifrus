@@ -209,13 +209,25 @@ func readFirefoxPacket(r io.Reader) (firefoxAck, clockQuery) {
 	}
 	val := firefoxField(bytes.NewReader(frame[4:4+n]), "clock")
 	id, host, ok := strings.Cut(val, ":")
-	if !ok || len(id) != 16 || !routes.ValidDomain(host) {
+	if !ok || len(id) != 16 || !routes.ValidDomain(host) || strings.Trim(host, "0123456789.") == "" {
 		return firefoxAck{}, clockQuery{}
 	}
-	if _, err := strconv.ParseUint(id, 16, 64); err != nil {
-		return firefoxAck{}, clockQuery{}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return firefoxAck{}, clockQuery{}
+		}
 	}
 	return firefoxAck{}, clockQuery{id, host}
+}
+
+// Do not return an opaque route identifier when no comparison is possible.
+// Neither the domain nor any local process or profile name leaves the host.
+func firefoxClockReply(id string, report routes.Report) clockReply {
+	status, mask, stamp := report.ClockPlan()
+	if mask == 0 {
+		stamp = 0
+	}
+	return clockReply{id, status, mask, strconv.FormatUint(stamp, 16)}
 }
 
 func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (firefoxMode, bool), poll, pulse time.Duration) {
@@ -224,7 +236,7 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 		return
 	}
 	replies := make(chan firefoxAck)
-	clocks := make(chan clockReply)
+	clocks := make(chan clockQuery)
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -232,11 +244,8 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 		for {
 			ack, query := readFirefoxPacket(in)
 			if query.id != "" {
-				// Process rules must describe the parent browser, not Shifrus.
-				parent := firefoxParentPath()
-				status, mask, stamp := routes.CheckClock(query.host, parent).ClockPlan()
 				select {
-				case clocks <- clockReply{query.id, status, mask, strconv.FormatUint(stamp, 16)}:
+				case clocks <- query:
 				case <-done:
 					return
 				}
@@ -260,14 +269,33 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 		release = next
 	}
 	defer hold(nil)
+	// A second native host that has not confirmed the settings must not
+	// inherit another profile's positive status. No profile ID is needed.
+	var confirmed firefoxAck
+	pending := func() {
+		confirmed = firefoxAck{}
+		hold(b.retainAck("pending"))
+	}
+	pending()
+	awaiting := true
 	check := time.NewTicker(poll)
 	defer check.Stop()
 	sent := time.Now()
 	last := sent
 	for {
 		select {
-		case plan := <-clocks:
-			// A clock check cannot renew an expired protection ACK.
+		case query := <-clocks:
+			// A clock check never confirms the shield or renews its ACK.
+			// Recheck the session before inspecting local routing rules.
+			plan := clockReply{Clock: query.id, Status: "unknown", Stamp: "0"}
+			if current, live := mode(); live && current == wanted && confirmed.State != "" {
+				if parent := firefoxParentPath(); isFirefoxProcess(parent) {
+					report := routes.CheckClock(query.host, parent)
+					if current, live := mode(); live && current == wanted {
+						plan = firefoxClockReply(query.id, report)
+					}
+				}
+			}
 			if writeFirefoxFrame(out, plan) != nil {
 				return
 			}
@@ -275,15 +303,28 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 			if !ok {
 				return
 			}
-			if ack.State != "blocked" && (ack.State == "on") != wanted.Enabled ||
+			// There is one ACK per request. A duplicate cannot refresh the
+			// heartbeat, and a conflicting reply revokes a previous success.
+			if !awaiting {
+				if ack != confirmed && confirmed.State != "" {
+					pending()
+				}
+				continue
+			}
+			current, live := mode()
+			if !live || current != wanted ||
+				ack.State != "blocked" && (ack.State == "on") != wanted.Enabled ||
 				ack.Claude != "" && ack.Claude != "blocked" && (ack.Claude == "on") != wanted.Claude {
+				pending()
 				continue
 			}
 			hold(b.retainAck(ack.key()))
+			confirmed, awaiting = ack, false
 			last = time.Now()
 		case now := <-check.C:
 			next, registered := mode()
 			if !registered || now.Sub(last) > pulse*3 {
+				hold(nil)
 				// Let the extension release only its own settings before disconnecting.
 				if writeFirefoxMode(out, firefoxMode{Quit: !registered && next.Quit}) == nil {
 					select {
@@ -293,14 +334,19 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (fire
 				}
 				return
 			}
+			// Give Firefox time to read its own setting, but do not continue
+			// reporting protection for three pulses when verification stalls.
+			if awaiting && confirmed.State != "" && now.Sub(sent) >= min(3*time.Second, pulse/2) {
+				pending()
+			}
 			if next != wanted || now.Sub(sent) >= pulse {
 				if next != wanted {
-					hold(nil)
+					pending()
 				}
 				if writeFirefoxMode(out, next) != nil {
 					return
 				}
-				sent, wanted = now, next
+				sent, wanted, awaiting = now, next, true
 			}
 		}
 	}

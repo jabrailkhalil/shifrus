@@ -204,7 +204,7 @@ async function loadOptions(payload={action:"read"}){
   const y=el("privacyPage").scrollTop;
   const keyboard=document.activeElement?.matches(":focus-visible");
   try{
-    const reply=await fetch("/api/privacy/controls",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload)});
+    const reply=await panelFetch("/api/privacy/controls",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     const data=await readJSONSafe(reply);
     if(seq!==pcRequest)return;
     if(!data.items&&!data.error)throw Error();
@@ -265,7 +265,7 @@ versionCheck.onclick=async()=>{
   versionBusy=versionCheck.disabled=true;
   versionCheck.textContent=word("Checking GitHub…","Проверяем GitHub…");
   try{
-    const reply=await fetch("/api/update/check",{method:"POST",headers:apiHeaders(),signal:AbortSignal.timeout(22000)});
+    const reply=await panelFetch("/api/update/check",{method:"POST",signal:AbortSignal.timeout(22000)});
     if(!reply.ok)throw Error();
     const d=await readJSONSafe(reply);
     versionNote.textContent=d.updateAvailable?"":word("Up to date","Установлена последняя версия");
@@ -283,7 +283,7 @@ async function showAppScope(){
   const seq=pcRequest, status=el("scopeStatus");
   status.textContent=word("Reading local rules…","Проверяем правила…");
   try{
-    const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"status"})});
+    const reply=await panelFetch("/api/privacy/shield",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"status"})});
     const result=await readJSONSafe(reply);
     if(seq!==pcRequest)return;
     if(!reply.ok||result.error||!result.rules)throw Error();
@@ -323,7 +323,7 @@ function renderWeb(){
       for(const row of list.children)row.disabled=true;
       pcStatus(word("Opening browser…","Открываем браузер…"));
       try{
-        const reply=await fetch("/api/privacy/claude",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({browserId:b.id})});
+        const reply=await panelFetch("/api/privacy/claude",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({browserId:b.id})});
         const data=await readJSONSafe(reply);
         if(seq!==pcRequest)return;
         if(!reply.ok)pcStatus(pcErrors[data.error]||pcUnavailable);
@@ -348,7 +348,7 @@ el("createWSB").addEventListener("click",async()=>{
   const seq=++pcRequest;
   el("createWSB").disabled=true;
   try{
-    const reply=await fetch("/api/privacy/offline",{method:"POST",headers:apiHeaders()});
+    const reply=await panelFetch("/api/privacy/offline",{method:"POST"});
     const result=await readJSONSafe(reply);
     if(seq!==pcRequest)return;
     if(!reply.ok||!result.directory)throw Error();
@@ -405,7 +405,7 @@ for(const [id,en,ru] of (onMac ? [
     btn.disabled=true;
     const seq=pcRequest;
     try{
-      const result=await fetch("/api/privacy/"+id,{method:"POST",headers:apiHeaders()});
+      const result=await panelFetch("/api/privacy/"+id,{method:"POST"});
       if(!result.ok)throw Error();
     }catch{
       if(seq===pcRequest)pcStatus(osWord("Open Settings in Windows to review this permission.","Проверьте этот раздел в параметрах Windows."));
@@ -434,7 +434,7 @@ el("checkTCP").addEventListener("click",async()=>{
   btn.disabled=true;
   btn.textContent=word("Checking…","Проверяем…");
   try{
-    const reply=await fetch("/api/privacy/connections",{method:"POST",headers:apiHeaders(),cache:"no-store"});
+    const reply=await panelFetch("/api/privacy/connections",{method:"POST",cache:"no-store"});
     if(!reply.ok)throw Error();
     const data=await reply.json();
     if(seq!==pcRequest)return;

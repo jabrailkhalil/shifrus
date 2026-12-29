@@ -16,7 +16,7 @@ func TestSecurityMiddleware(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	handler := withSecurityMiddleware(inner, host, origin, token)
+	handler := (&panelAccess{api: token}).protect(inner, host, origin)
 
 	t.Run("rejects mismatched host (DNS rebinding)", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, origin+"/api/state", nil)
@@ -66,13 +66,13 @@ func TestSecurityMiddleware(t *testing.T) {
 		}
 	})
 
-	t.Run("allows sse events with query token only on /api/events", func(t *testing.T) {
+	t.Run("query credentials are not accepted even for events", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, origin+"/api/events?token="+token, nil)
 		req.Host = host
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("got status %d, want %d", rec.Code, http.StatusOK)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("query token authenticated the event stream: %d", rec.Code)
 		}
 
 		req2 := httptest.NewRequest(http.MethodGet, origin+"/api/state?token="+token, nil)
@@ -83,4 +83,8 @@ func TestSecurityMiddleware(t *testing.T) {
 			t.Fatalf("query token must not authenticate /api/state: got %d", rec2.Code)
 		}
 	})
+}
+
+func withSecurityMiddleware(next http.Handler, host, origin, token string) http.Handler {
+	return (&panelAccess{api: token}).protect(next, host, origin)
 }

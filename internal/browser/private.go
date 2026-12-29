@@ -155,7 +155,9 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 			} `json:"default_content_setting_values"`
 			Content struct {
 				Exceptions struct {
-					Cookies map[string]json.RawMessage `json:"cookies"`
+					Cookies       map[string]json.RawMessage `json:"cookies"`
+					Geolocation   map[string]json.RawMessage `json:"geolocation"`
+					StorageAccess map[string]json.RawMessage `json:"storage_access"`
 				} `json:"exceptions"`
 			} `json:"content_settings"`
 		} `json:"profile"`
@@ -165,6 +167,7 @@ func prepareCookieRules(dir string, firefox, allowSite bool) error {
 		cookies = 1
 	}
 	if json.Unmarshal(data, &prefs) != nil || len(prefs.Profile.Content.Exceptions.Cookies) != 0 ||
+		len(prefs.Profile.Content.Exceptions.Geolocation) != 0 || len(prefs.Profile.Content.Exceptions.StorageAccess) != 0 ||
 		prefs.Profile.Defaults.Cookies != cookies || prefs.Profile.Controls != 1 ||
 		!prefs.Profile.BlockThirdParty || prefs.Profile.Defaults.Geolocation != 2 {
 		return ErrPrivateUnsupported

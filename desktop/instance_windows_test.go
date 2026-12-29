@@ -37,19 +37,17 @@ func TestWindowsSingleInstance(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
-		case "/api/state":
-			if restarting.Load() {
-				fmt.Fprint(w, `{"updateStatus":"restarting"}`)
-			} else {
-				fmt.Fprint(w, `{}`)
-			}
 		case "/api/open-ui":
+			if restarting.Load() {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
 			if r.Method != http.MethodPost {
 				http.Error(w, "bad method", 405)
 				return
 			}
 			opens.Add(1)
-			fmt.Fprint(w, `{}`)
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			http.NotFound(w, r)
 		}

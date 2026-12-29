@@ -84,7 +84,7 @@ async function inspectLocalProtection(d){
   auditText="";
   el("basicNote").classList.remove("warning");
   const read=async(route,payload)=>{
-    const res=await fetch("/api/"+route,{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+    const res=await panelFetch("/api/"+route,{method:"POST",headers:{"Content-Type":"application/json"},
       body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(6000)});
     if(!res.ok)throw Error();
     return readJSONSafe(res);
@@ -146,11 +146,12 @@ function basicRows(d){
     add(optionText[item.id][0],used?status:word("Excluded","Не выбрано"),basicReasons[item.id],used&&limited(item.status));
   }
   for(const [id,key,name] of [["browser","state",word("Firefox cookies","Cookie в Firefox")],["claude","claude","Claude · Firefox"]]){
-    const want=included(d,id),value=linkState.connected?linkState[key]:"";
+    const want=included(d,id),active=firefoxActive(d,key),value=linkState[key];
     const text=!want?word("Excluded","Не выбрано"):
-      !linkState.connected?word("Not connected","Нет связи"):value==="on"?word("Active","Активно"):
+      linkState.mixed?word("Check profiles","Проверьте профили"):
+      !bridgeReady()?word("Not connected","Нет связи"):active?word("Active","Активно"):
       value==="blocked"?word("Unavailable","Недоступно"):value==="off"?word("Off","Выключено"):word("Waiting","Ждём ответ");
-    add(name,text,controlsToFollow[id][1],want&&value==="on");
+    add(name,text,controlsToFollow[id][1],active);
   }
   list.replaceChildren(rows);
   if(focused>=0)list.children[focused]?.querySelector("summary")?.focus({preventScroll:true});
@@ -194,16 +195,18 @@ function basicStatus(d){
     return [word("Protection off","Защита выключена"),off,turnOn,info];
   }
   const features=firefoxFeatures(d);
-  const pending=features.some(key=>linkState[key]!=="on");
+  const pending=features.some(key=>!firefoxActive(d,key));
   const pendingWindows=d.partial||d.canApply;
   let title=word("Protection on","Защита включена");
   let detail="";
   if(pendingWindows){
     title=word("Partial protection","Частичная защита");
     detail=word("See details","Проверьте подробности");
-  }else if(features.length&&(!linkState.connected||pending)){
-    title=osWord("Windows protection","Защита Windows");
-    detail=!linkState.connected?connectPrompt:features.some(key=>linkState[key]==="blocked")?
+  }else if(pending){
+    title=d.items.some(item=>included(d,item.id)&&limited(item.status))||limited(d.filter)?
+      osWord("Windows protection","Защита Windows"):word("Firefox not confirmed","Нет подтверждения Firefox");
+    detail=linkState.mixed?word("Check Firefox profiles","Проверьте профили Firefox"):
+      !bridgeReady()?connectPrompt:features.some(key=>linkState[key]==="blocked")?
       word("Firefox settings blocked","Firefox не применил настройки"):
       word("Waiting for Firefox…","Ждём ответ Firefox…");
   }
@@ -211,7 +214,7 @@ function basicStatus(d){
 }
 
 function nothingSelected(d){
-  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(firefoxFeatures(d).length&&linkState.connected);
+  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(firefoxFeatures(d).length&&(linkState.connected||linkState.mixed));
 }
 
 function showBasic(d){
@@ -222,7 +225,7 @@ function showBasic(d){
   const noEffects=ok&&nothingSelected(d);
   root.classList.toggle("enabled",ok&&d.enabled);
   root.classList.toggle("partial",Boolean(ok&&d.enabled&&(d.partial||d.canApply||noEffects||
-    firefoxFeatures(d).some(key=>linkState.connected&&linkState[key]==="blocked"))));
+    firefoxFeatures(d).some(key=>!firefoxActive(d,key)))));
   el("protect").disabled=el("applyBasic").disabled=el("undoBasic").disabled=false;
   if(!ok){
     el("protect").removeAttribute("aria-pressed");
@@ -280,7 +283,7 @@ async function updateBasic(action){
   el("customizeBasic").disabled=writing;
   let result;
   try{
-    const r=await fetch("/api/privacy/basic",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload)});
+    const r=await panelFetch("/api/privacy/basic",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     result=await readJSONSafe(r);
     if(writing&&result?.enabled!==undefined)refreshConnection(true);
   }catch{result={error:"network"}}

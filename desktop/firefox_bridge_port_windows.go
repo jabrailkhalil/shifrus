@@ -106,6 +106,16 @@ func (b *firefoxBridge) profileStatus() (firefoxAck, bool) {
 			}
 		}
 	}
+	if result.State != "" {
+		for _, interval := range intervals {
+			name := syscall.StringToUTF16Ptr(interval + "pending")
+			h, _, _ := openFirefoxEvent.Call(syscall.SYNCHRONIZE, 0, uintptr(unsafe.Pointer(name)))
+			if h != 0 {
+				syscall.CloseHandle(syscall.Handle(h))
+				return firefoxAck{}, true
+			}
+		}
+	}
 	return result, mixed
 }
 
