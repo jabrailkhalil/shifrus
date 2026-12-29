@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -147,6 +148,13 @@ func TestDarwinTCPPrivacy(t *testing.T) {
 	}
 	if strings.Contains(fmt.Sprint(report), "1.1.1.1") {
 		t.Fatal("leaked network address")
+	}
+}
+
+func TestDarwinAuthorizationDialogCompiles(t *testing.T) {
+	// Compile the actual AppleScript without ever requesting authorization.
+	if output, err := exec.Command("/usr/bin/osacompile", "-o", filepath.Join(t.TempDir(), "filter.scpt"), "-e", authorizeFilter).CombinedOutput(); err != nil {
+		t.Fatal(err, string(output))
 	}
 }
 

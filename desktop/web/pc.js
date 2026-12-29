@@ -129,8 +129,8 @@ function showPrivacy(id){
 
 const macOptions={
   recents:[word("Hide recent apps","Скрыть недавние приложения"),word("Hide recent apps in the Dock after your next login.","После следующего входа Dock скроет недавние приложения.")],
-  network:[word("Network folders","Сетевые папки"),word("Ask Finder to skip new .DS_Store files on network shares.","Finder пропустит создание .DS_Store на сетевых дисках.")],
-  usb:[word("USB drives","USB-накопители"),word("Skip new Finder .DS_Store files on removable USB drives.","Пропускать новые файлы .DS_Store на USB-накопителях.")],
+  network:[word("Skip .DS_Store on network drives","Без .DS_Store на сетевых дисках"),word("Ask Finder to skip new .DS_Store files on network shares.","Finder пропустит создание .DS_Store на сетевых дисках.")],
+  usb:[word("Skip .DS_Store on USB","Без .DS_Store на USB"),word("Skip new Finder .DS_Store files on removable USB drives.","Пропускать новые файлы .DS_Store на USB-накопителях.")],
   cloud:[word("Save locally by default","Сохранять на Mac"),word("Prefer this Mac in compatible save dialogs. Existing iCloud files stay in place.","По умолчанию сохранять на Mac в поддерживаемых приложениях. Файлы в iCloud останутся на месте.")]
 };
 const optionText=onMac?macOptions:{
@@ -241,6 +241,12 @@ const versionCheck=el("checkVersion"),versionNote=el("versionNotice");
 let versionBusy=false;
 function refreshVersion(d) {
   if(versionBusy || !d)return;
+  if(onMac){
+    versionCheck.disabled=true;
+    versionCheck.textContent=(d.appVersion||"dev")+" · macOS";
+    versionCheck.title=word("Manual updates through Releases","Обновление вручную через «Релизы»");
+    return;
+  }
   const running=!!d.updateStatus;
   const version=d.appVersion && d.appVersion!=="dev" ? d.appVersion+" · " : "";
   versionCheck.disabled=running || state.busy;

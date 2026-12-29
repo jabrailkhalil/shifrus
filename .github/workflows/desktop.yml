@@ -43,6 +43,7 @@ jobs:
           "$bin" --smoke
           test -s shifrus-smoke.png
           test -s shifrus-settings.png
+          for screen in filter search pair details; do test -s "shifrus-$screen.png"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

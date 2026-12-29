@@ -202,10 +202,10 @@ function renderCurrent(){
     linkState.registered?word("Open Shifrus in Firefox to reconnect","Для связи откройте Shifrus в Firefox"):
     word("Firefox add-on required","Требуется дополнение Firefox");
   const choose=ff&&!enabled;
-  const shield=connected&&enabled&&!blocked;
+  const shield=connected&&enabled&&!blocked&&!linkState.mixed;
   action.textContent=choose?word("Protection options","Состав защиты"):shield?word("Go to protection","Перейти к защите"):
     !ff?word("Set up extension","Настроить расширение"):
-    blocked?word("Check connection","Проверить подключение"):
+    (blocked||linkState.mixed)?word("Check connection","Проверить подключение"):
     linkState.registered?word("Show setup steps","Как подключить"):word("Connect Firefox","Подключить Firefox");
   action.disabled=state.busy;
   action.onclick=choose?openChoices:shield?()=>changeView("start"):ff&&!connected?openFirefoxSetup:()=>changeView("setup");

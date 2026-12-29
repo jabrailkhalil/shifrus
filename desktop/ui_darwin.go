@@ -166,17 +166,33 @@ static AppWindowDelegate *owner;
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
     if (!self.smoke || self.smokeStarted) return;
     self.smokeStarted = YES;
-    [self smokePage:NO];
+    [self smokePage:0];
 }
 
-- (void)smokePage:(BOOL)settings {
-    NSString *test = settings ?
-        @"(()=>{const e=document.querySelector('#follow-network');return !!e && !e.disabled && e.getBoundingClientRect().width>0})()" :
-        @"(()=>{const d=document.documentElement.dataset;return d.platform==='darwin' && d.ready==='yes' && !document.querySelector('#protection').hidden && document.querySelector('#protect').getBoundingClientRect().width>0 && document.querySelector('#basicTitle').textContent.trim().length>0 && !document.querySelector('#pcButton').disabled})()";
+- (void)smokePage:(NSInteger)page {
+    NSArray *checks = @[
+        @"document.documentElement.dataset.platform==='darwin' && document.documentElement.dataset.ready==='yes' && visible('protection') && visible('protect') && el('basicTitle').textContent.trim().length>0 && !el('pcButton').disabled",
+        @"visible('follow-network') && !el('follow-network').disabled && !visible('follow-ads') && el('checkVersion').disabled",
+        @"visible('shieldDetails') && !el('shieldBody').hidden && el('shieldGroups').children.length>=3",
+        @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
+        @"visible('linkInstalled') && visible('prepareExtension') && !visible('extensionDir') && !el('linkInstalled').disabled",
+        @"visible('basicList') && el('basicList').children.length>=5 && !el('basicList').textContent.includes('Windows')"
+    ];
+    NSArray *actions = @[
+        @"el('pcButton').click()",
+        @"el('choiceFilter').click()",
+        @"el('shieldDetails').click(); el('shieldSearch').value='analytics'; el('shieldSearch').dispatchEvent(new Event('input'))",
+        @"openFirefoxSetup()",
+        @"changeView('details')"
+    ];
+    NSArray *files = @[@"shifrus-smoke.png", @"shifrus-settings.png", @"shifrus-filter.png",
+                        @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png"];
+    NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return %@})()", checks[page]];
     [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
         if (error || ![value boolValue]) {
+            if (error) {NSLog(@"Shifrus page %ld: %@", (long)page, error);stopMainRunLoop();return;}
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-                [self smokePage:settings];
+                [self smokePage:page];
             });
             return;
         }
@@ -184,21 +200,22 @@ static AppWindowDelegate *owner;
             [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *problem) {
                 NSBitmapImageRep *bits = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
                 NSData *png = [bits representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-                NSString *path = settings ? @"shifrus-settings.png" : @"shifrus-smoke.png";
+                NSString *path = files[page];
                 if (problem || !png || bits.pixelsWide < 300 || bits.pixelsHigh < 350 ||
-                     ![png writeToFile:path options:NSDataWritingAtomic error:NULL]) {
+                     ![png writeToFile:path options:NSDataWritingWithoutOverwriting error:NULL]) {
                     fprintf(stderr, "Shifrus WKWebView screenshot failed\n");
                     stopMainRunLoop();
                     return;
                 }
-                if (settings) {
+                NSLog(@"Shifrus smoke passed %@", path);
+                if (page + 1 == files.count) {
                     self.smokeDone = YES;
                     stopMainRunLoop();
                 } else {
-                    [self.web evaluateJavaScript:@"document.querySelector('#pcButton').click();void 0"
+                    [self.web evaluateJavaScript:[actions[page] stringByAppendingString:@";void 0"]
                             completionHandler:^(id unused, NSError *clickError) {
                         if (clickError) {stopMainRunLoop();return;}
-                        [self smokePage:YES];
+                        [self smokePage:page+1];
                     }];
                 }
             }];
