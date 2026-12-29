@@ -9,9 +9,9 @@ let pcScreen="hub",pcRequest=0;
 const pcScreens={
   Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Персонализация и история запусков"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Отдельный профиль без Claude Desktop"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
-  Links:[word("App permissions","Разрешения приложений"),word("Camera, microphone and location","Камера, микрофон и геопозиция"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
+  Links:[word("Access and activity","Доступ и активность"),word("Permissions and recent use","Разрешения и обращения за 7 дней"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
   Net:[word("Network connections","Подключения к сети"),word("See apps with open TCP connections","Какие программы подключены сейчас"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
-  Offline:[word("Offline sandbox","Песочница без сети"),word("Prepare a Windows Sandbox folder","Изоляция через Windows Sandbox"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
+  Offline:[word("Offline isolation","Изоляция без сети"),word("Run a portable tool or prepare Sandbox","Отдельный EXE или Песочница Windows"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
 };
 function pcIcon(path){
   const ns="http://www.w3.org/2000/svg";
@@ -50,6 +50,7 @@ function pcStatus(text){
   el("pcStatus").hidden=!text;
 }
 function closePrivacy(){
+  clearIsolationScreens();
   clearPCResults();
   el("wsbDirectory").value="";
   el("wsbDirectory").hidden=true;
@@ -66,7 +67,9 @@ function showPrivacy(id){
   el("privacyPage").scrollTop=0;
   if(id==="Options")loadOptions();
   if(id==="Web")renderWeb();
+  if(id==="Links")toggleActivity(false);
   if(id==="Offline"){
+    toggleSandbox(false);
     el("offlineTip").textContent=state.data.sandboxLauncher
       ?word("Open the folder in Windows Sandbox. The configuration only applies to this session.","Для запуска нужна Песочница Windows. Ограничения действуют только внутри неё.")
       :word("Windows Sandbox launcher not found. You can prepare a folder, but the file may not open on this PC.","Песочница Windows не найдена. Папку можно подготовить, но файл на этом ПК может не открыться.");
@@ -222,7 +225,6 @@ el("createWSB").addEventListener("click",async()=>{
   finally{el("createWSB").disabled=false;}
 });
 
-el("winTip").textContent=word("Review access in Windows Settings.","Выберите раздел параметров Windows.");
 el("winLimits").textContent=word("Some desktop apps are outside these permission controls.","Эти разрешения действуют не для всех настольных программ.");
 
 el("pcHelp").textContent=word("See apps with open external TCP connections. Names stay in this window. A connection alone does not mean data collection.",
@@ -255,6 +257,7 @@ for(const [id,en,ru] of [
   const btn=document.createElement("button");
   btn.type="button";
   btn.className="sub-btn";
+  btn.id="setting-"+id;
   btn.textContent=word(en,ru);
   btn.title=word("Open Windows settings for ","Открыть в параметрах Windows — ")+btn.textContent;
   btn.addEventListener("click",async()=>{

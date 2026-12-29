@@ -377,3 +377,33 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
   #pcActions button {padding:6px;}
   #privacyPage .pcSetting {padding:8px}
 }
+
+#privacyPage .pcSwitch {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;
+ background:var(--surface);border:1px solid var(--border);border-radius:11px;
+}
+#privacyPage .pcSwitch button {font-size:12px;padding:6px;min-height:29px;
+ border:1px solid transparent;border-radius:8px;color:#b9b9c3;}
+#privacyPage .pcSwitch button[aria-pressed=true] {background:var(--surface-elevated);
+ border-color:var(--border-strong);color:var(--text);font-weight:550;}
+#privacyPage #portableCard {background:var(--surface);border:1px solid var(--border);
+ border-radius:12px;gap:7px;padding:12px;}
+#privacyPage #portableName {font-size:14px;line-height:1.35;font-weight:550;overflow-wrap:anywhere;unicode-bidi:plaintext;}
+#privacyPage #portableCard:is([data-phase=running],[data-phase=completed]) strong {color:#91d6af;}
+#privacyPage :is(#portableCaveat,#portableInfo,#historyStatus,#winLimits) {font-size:12px;line-height:1.4;}
+#privacyPage :is(#portableStart,#portableChoose) {color:var(--accent);border-color:var(--border-strong);min-height:33px;}
+#privacyPage #portableStop {color:var(--accent);min-height:33px;}
+#historyTools {display:flex;gap:6px;}
+#historyTools button {flex:1;min-width:0;}
+#historyList {list-style:none;padding:0 10px;margin:0;
+ background:var(--surface);border:1px solid var(--border);border-radius:11px;}
+#historyList li {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ column-gap:7px;padding:9px 0;}
+#historyList li+li {border-top:1px solid var(--border);}
+#historyList bdi {grid-column:1/-1;font-size:13px;font-weight:550;overflow-wrap:anywhere;}
+#historyList .link-button {justify-self:start;margin-inline-start:-6px;color:var(--accent);font-size:12px;text-align:start;padding:5px 6px;}
+#historyList time {color:#b9b9c3;font-size:12px;font-variant-numeric:tabular-nums;}
+@media (max-width:330px),(max-height:350px) {
+ #privacyPage :is(#portableIntro,#historyTip) {font-size:12px;}
+ #privacyPage #portableCard {padding:9px;}
+}

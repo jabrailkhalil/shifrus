@@ -60,15 +60,47 @@
         <p id="webNotice"></p>
       </section>
       <section id="privacyOffline" class="pcStack" hidden>
+        <div class="pcSwitch" id="isolationChoice">
+          <button type="button" class="sub-btn" id="tabPortable" aria-pressed="true" aria-controls="portableView"></button>
+          <button type="button" class="sub-btn" id="tabSandbox" aria-pressed="false" aria-controls="wsbView">Windows Sandbox</button>
+        </div>
+        <div id="portableView" class="pcStack">
+          <p id="portableIntro"></p>
+          <div class="pcStack" id="portableCard">
+            <strong id="portableName"></strong>
+            <p id="portableInfo" role="status"></p>
+            <button type="button" class="sub-btn" id="portableChoose"></button>
+            <button type="button" class="sub-btn" id="portableStart" hidden></button>
+            <button type="button" class="link-button" id="portableCancel" hidden></button>
+          <button type="button" class="sub-btn" id="portableStop" hidden></button>
+          </div>
+          <p id="portableCaveat"></p>
+        </div>
+        <div id="wsbView" class="pcStack" hidden>
         <p id="offlineTip"></p>
         <ol id="offlineSteps"></ol>
         <button type="button" class="sub-btn" id="createWSB"></button>
         <input id="wsbDirectory" readonly hidden>
+        </div>
       </section>
       <section id="privacyLinks" class="pcStack" hidden>
-        <p id="winTip"></p>
+        <div class="pcSwitch" id="accessChoice">
+          <button type="button" class="sub-btn" id="tabPermissions" aria-pressed="true" aria-controls="accessControls"></button>
+          <button type="button" class="sub-btn" id="tabHistory" aria-pressed="false" aria-controls="accessHistory"></button>
+        </div>
+        <div class="pcStack" id="accessControls">
         <div id="pcActions"></div>
         <p id="winLimits"></p>
+        </div>
+        <div class="pcStack" id="accessHistory" hidden>
+          <p id="historyTip"></p>
+          <div id="historyTools">
+            <button type="button" class="sub-btn" id="readHistory"></button>
+            <button type="button" class="sub-btn" id="clearHistory" hidden></button>
+          </div>
+          <p id="historyStatus" role="status" hidden></p>
+          <ul id="historyList" hidden></ul>
+        </div>
       </section>
       <section id="privacyNet" class="pcStack" hidden>
         <p id="pcHelp"></p>
@@ -116,5 +148,6 @@
   </main>
   <script src="/app.js"></script>
   <script src="/pc.js"></script>
+  <script src="/isolation.js"></script>
 </body>
 </html>

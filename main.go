@@ -811,6 +811,7 @@ func main() {
 			mux.Handle("/api/privacy/controls", newControls())
 			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
 			mux.Handle("/api/privacy/offline", &offlineFolder{})
+			defer registerPrivacyTools(ctx, mux, state)()
 		}
 	}
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {

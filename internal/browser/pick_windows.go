@@ -37,13 +37,25 @@ type openFileName struct {
 }
 
 func Pick(owner uintptr, ru bool) (string, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	title, filter := "Choose browser executable", "Browser executables"
 	if ru {
 		title, filter = "Выберите файл браузера", "Браузеры"
 	}
-	filters := utf16.Encode([]rune(filter + "\x00chrome.exe;msedge.exe;browser.exe;brave.exe;vivaldi.exe;opera.exe;chromium.exe;firefox.exe\x00\x00"))
+	return pickExecutable(owner, title, filter, "chrome.exe;msedge.exe;browser.exe;brave.exe;vivaldi.exe;opera.exe;chromium.exe;firefox.exe")
+}
+
+func PickPortable(owner uintptr, ru bool) (string, error) {
+	title, filter := "Select a trusted standalone program", "Windows executables"
+	if ru {
+		title, filter = "Выберите проверенную программу из одного файла", "Программы Windows"
+	}
+	return pickExecutable(owner, title, filter, "*.exe")
+}
+
+func pickExecutable(owner uintptr, title, filter, mask string) (string, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	filters := utf16.Encode([]rune(filter + "\x00" + mask + "\x00\x00"))
 	caption, _ := syscall.UTF16PtrFromString(title)
 	buf := make([]uint16, 32768)
 	dialog := openFileName{owner: owner, title: caption, filter: &filters[0], file: &buf[0], maxFile: uint32(len(buf)),

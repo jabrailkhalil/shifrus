@@ -2,7 +2,13 @@
 
 package main
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"net/http"
+)
+
+func registerPrivacyTools(context.Context, *http.ServeMux, *appState) func() { return func() {} }
 
 func snapshotConnections() (connectionSummary, error) {
 	return connectionSummary{}, errors.New("unavailable")
