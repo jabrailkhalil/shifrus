@@ -12,6 +12,57 @@ import (
 	"testing"
 )
 
+func TestExtensionBundledIdentity(t *testing.T) {
+	raw, err := tabExtension.ReadFile("firefox/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, e := checkBundledManifest(raw, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	js, err := tabExtension.ReadFile("src/firefox-bridge.js")
+	if err != nil || !bytes.Contains(js, []byte(firefoxHostName)) {
+		t.Fatal("host name mismatch")
+	}
+	chromium, err := tabExtension.ReadFile("src/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, e := checkBundledManifest(chromium, false); e != nil || v != version {
+		t.Fatal("mismatched exports", e)
+	}
+	for _, key := range []string{firefoxExtension, "nativeMessaging", "privacy", version} {
+		altered := bytes.Replace(raw, []byte(key), []byte("invalid"), 1)
+		if _, e := checkBundledManifest(altered, true); e == nil {
+			t.Fatal("invalid Firefox manifest", key)
+		}
+	}
+	if _, e := checkBundledManifest(chromium, true); e == nil {
+		t.Fatal("wrong manifest for Firefox")
+	}
+	if _, e := checkBundledManifest(raw, false); e == nil {
+		t.Fatal("native host in Chromium payload")
+	}
+}
+
+func TestExtensionRejectSymlinkAndRelativeRoot(t *testing.T) {
+	if _, e := prepareFor("relative", "firefox-zip"); e == nil {
+		t.Fatal("relative export")
+	}
+	root := t.TempDir()
+	link := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip(err)
+	}
+	if _, e := prepareFor(link, "firefox-zip"); e == nil {
+		t.Fatal("linked export")
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+}
+
 func TestFirefoxFolderHasOneReadyToLoadZip(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Тест профиля")
 	folder, err := prepareFor(root, "firefox-zip")

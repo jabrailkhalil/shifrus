@@ -795,7 +795,7 @@ func main() {
 	startInTray := flag.Bool("tray", false, "start in the notification area or menu bar")
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")
 	after := flag.Int("after-update", 0, "wait for the previous Shifrus instance to exit")
-	flag.BoolVar(&smokeUI, "smoke", false, "verify the macOS panel without applying protection")
+	flag.BoolVar(&smokeUI, "smoke", false, "verify the desktop panel without applying protection")
 	flag.Parse()
 	if smokeUI {
 		if err := validatePanelSmoke(); err != nil {

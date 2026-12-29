@@ -71,6 +71,10 @@ jobs:
         with:
           node-version: '24'
       - name: Native Windows tests and extension compatibility
+        env:
+          SHIFRUS_TEST_HOSTCOPY: 1
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         run: |
           go test -count=1 -v ./...
           if ($LASTEXITCODE) { exit 1 }

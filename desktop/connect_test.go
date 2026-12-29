@@ -47,7 +47,7 @@ func TestSetupActionAllowlist(t *testing.T) {
 	if setupBrowser(browser.Browser{Custom: true, ID: "firefox", Path: "C:/firefox.exe"}) {
 		t.Fatal("unexpected browser")
 	}
-	for _, q := range []string{"unknown", "firefox&url=test", "file:///test", "firefox", "https://example.org", "releases/evil","extension-folder&file=other","extension-folder=/tmp","extension-folder%00"} {
+	for _, q := range []string{"unknown", "firefox&url=test", "file:///test", "firefox", "https://example.org", "releases/evil", "extension-folder&file=other", "extension-folder=/tmp", "extension-folder%00"} {
 		r := httptest.NewRequest("POST", "/api/setup?"+q, nil)
 		w := httptest.NewRecorder()
 		a.openSetup(w, r)

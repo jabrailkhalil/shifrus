@@ -9,7 +9,13 @@ import (
 )
 
 func TestWorkspaceSharesOnlyFreshInput(t *testing.T) {
-	base := filepath.Join(t.TempDir(), "Тест & Example")
+	// The hosted Windows runner uses an 8.3 alias for TEMP. Exercise the
+	// same canonical application-data directory that the launcher requires.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(root, "Тест & Example")
 	dir, err := createWorkspace(base)
 	if err != nil {
 		t.Fatal(err)
