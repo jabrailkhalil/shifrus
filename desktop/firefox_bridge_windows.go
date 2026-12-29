@@ -45,6 +45,7 @@ type firefoxStatus struct {
 	Registered bool   `json:"registered"`
 	Connected  bool   `json:"connected"`
 	State      string `json:"state"`
+	Claude     string `json:"claude"`
 	Stale      bool   `json:"stale,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
@@ -244,7 +245,8 @@ func (b *firefoxBridge) action(action string) firefoxStatus {
 		if b.generation == 0 {
 			return firefoxStatus{Error: "conflict"}
 		}
-		status.State = b.acknowledged()
+		ack := b.acknowledged()
+		status.State, status.Claude = ack.State, ack.Claude
 		status.Connected = status.State != ""
 	}
 	return status

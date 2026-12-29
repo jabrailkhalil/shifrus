@@ -104,9 +104,14 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 	_ = writeInstanceFile(url, token)
 	defer os.Remove(instanceFilePath())
 
-	state.openUI(url)
-	stopTray := startTray(func() { state.openUI(url) })
+	stopTray := startTray(func() { state.openUI(url) }, cancel)
 	defer stopTray()
+	// No WebView until the first click. If Explorer cannot host the
+	// notification icon, keep a visible way to control and close the app.
+	waitForClick := state.startInTray && trayAvailable()
+	if !waitForClick {
+		state.openUI(url)
+	}
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
@@ -117,7 +122,12 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 		case <-ticker.C:
 			state.mu.RLock()
 			panel := state.uiCmd
+			waitForClick = waitForClick && !state.hadUI
 			state.mu.RUnlock()
+			if waitForClick && !trayAvailable() {
+				waitForClick = false
+				state.openUI(url)
+			}
 			pinPanel(panel)
 			if state.shouldShutdown() {
 				cancel()

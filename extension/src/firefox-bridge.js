@@ -1,4 +1,6 @@
 // Firefox only. No tab, address, cookie or browsing event is sent to the host.
+import {claudeFilter} from './claude-filter.js';
+
 const host = 'dev.clickn.shifrus';
 const retry = 'shifrus-native-retry';
 const statusKey = 'desktopShield';
@@ -66,18 +68,24 @@ export function firefoxSettings(api) {
 
 export function startFirefoxBridge(api) {
   const settings = firefoxSettings(api);
-  let port, timeout, state = 'connecting', requested;
+  const setClaude = claudeFilter(api);
+  let port, timeout, state = 'connecting', claude = 'off', requested;
   let queue = Promise.resolve();
   function serial(task) {
     queue = queue.then(task).catch(() => publish('blocked'));
     return queue;
   }
-  async function publish(next) {
+  async function publish(next, nextClaude = 'off') {
     state = next;
-    await api.storage.session.set({[statusKey]: next}).catch(()=>{});
+    claude = nextClaude;
+    await api.storage.session.set({[statusKey]: next, desktopClaude: claude}).catch(()=>{});
   }
   async function release() {
     try { return await settings.release(); } catch { return false; }
+  }
+  async function offline() {
+    const [reset, rule] = await Promise.all([release(), setClaude(false)]);
+    await publish(reset ? 'offline' : 'restore', rule);
   }
   function lost(peer) {
     if (port !== peer) return;
@@ -86,8 +94,8 @@ export function startFirefoxBridge(api) {
     requested = undefined;
     try { peer?.disconnect(); } catch {}
     serial(async () => {
-      await publish(await release() ? 'offline' : 'restore');
-      await api.alarms.create(retry, {delayInMinutes: 5});
+      await offline();
+      await api.alarms.create(retry, {delayInMinutes: state === 'restore' || claude === 'restore' ? 1 : 5});
     });
   }
   function watch(peer, delay) {
@@ -96,7 +104,10 @@ export function startFirefoxBridge(api) {
   }
   function message(peer, data) {
     if (port !== peer) return;
-    if (typeof data?.enabled !== 'boolean' || Object.keys(data).length !== 1) {
+    // Older desktop hosts only understand the Firefox-wide switch and ACK.
+    const hasClaude = data && Object.hasOwn(data,'claude');
+    if (typeof data?.enabled !== 'boolean' || !Object.hasOwn(data,'enabled') ||
+        (hasClaude && typeof data.claude !== 'boolean') || Object.keys(data).length !== (hasClaude ? 2 : 1)) {
       lost(peer);
       return;
     }
@@ -105,6 +116,7 @@ export function startFirefoxBridge(api) {
       if (port !== peer) return;
       const verifyOnly = requested === true;
       requested = data.enabled;
+      const rule = setClaude(hasClaude && data.claude);
       let next;
       if (data.enabled) {
         let ok = false;
@@ -113,17 +125,19 @@ export function startFirefoxBridge(api) {
       } else {
         next = await release() ? 'off' : 'restore';
       }
+      const nextClaude = await rule;
       if (peer !== port) return;
-      if (state !== next) await publish(next);
-      try { peer.postMessage({state:next === 'restore' ? 'blocked' : next}); }
+      if (state !== next || claude !== nextClaude) await publish(next,nextClaude);
+      const ack = {state:next === 'restore' ? 'blocked' : next};
+      if (hasClaude) ack.claude = nextClaude === 'restore' ? 'blocked' : nextClaude;
+      try { peer.postMessage(ack); }
       catch { lost(peer); }
     });
   }
   async function connect(force) {
     if (port) return;
     if (!force && await api.alarms.get(retry)) {
-      if (!await release()) await publish('restore');
-      else await publish('offline');
+      await offline();
       return;
     }
     await api.alarms.clear(retry);
@@ -150,14 +164,14 @@ export function startFirefoxBridge(api) {
       if (port) {
         // Retry using a fresh message from the host, never a popup-provided
         // or cached value that may have changed in the meantime.
-        if (state !== 'blocked' && state !== 'restore') return;
+        if (![state,claude].some(value=>value === 'blocked' || value === 'restore')) return;
         const old = port;
         port = null;
         clearTimeout(timeout);
         try { old.disconnect(); } catch {}
       }
       await connect(true);
-    }).then(()=>({desktop:state}));
+    }).then(()=>({desktop:state, claude}));
   });
   serial(()=>connect(false));
 }

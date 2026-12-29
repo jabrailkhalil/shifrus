@@ -21,10 +21,6 @@
   </div>
   <main class="app" id="app">
     <header class="topbar">
-      <nav id="mainModes" hidden>
-        <button id="safetyMode" type="button" aria-pressed="true" aria-controls="protection"></button>
-        <button id="browserMode" type="button" aria-pressed="false" aria-controls="picker"></button>
-      </nav>
       <span id="browserTitle">Browser</span>
       <button id="profileMode" class="link-button" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span id="backLabel">Back</span></button>
       <h1 id="basicDetailsTitle" tabindex="-1" hidden></h1>
@@ -57,7 +53,7 @@
         <button type="button" id="protect" disabled aria-describedby="basicTitle basicDescription">
           <svg id="protectionIcon" width="146" height="166" viewBox="0 0 146 166" fill="none" aria-hidden="true">
             <defs>
-              <path id="halfEdge" pathLength="100" d="M73 158.6Q70 158.6 67 157C30.2 138 11 108.1 11 67.2V36.3Q11 28.3 18.5 26.3C36 21.7 50.8 16.4 66.3 8.6Q69.65 6.9 73 6.9"/>
+              <path id="halfEdge" pathLength="100" d="M73 155C67.5 155 43 142 28 120C13 98 9 73 9 41Q9 33 17 30C37 24 48 19 63 12Q69 9 73 9"/>
               <linearGradient id="litEdge" x1="0" x2="0" y1="0" y2="1">
                 <stop stop-color="#adffe1"/><stop offset=".48" stop-color="#57ebc1"/><stop offset="1" stop-color="#26d2b4"/>
               </linearGradient>
@@ -65,7 +61,7 @@
                 <stop stop-color="#ffffff"/><stop offset=".6" stop-color="#e6eaef"/><stop offset="1" stop-color="#b7c1d0"/>
               </linearGradient>
             </defs>
-            <g stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <g stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
               <g id="shieldEdge" stroke="url(#edge)">
                 <use href="#halfEdge"/><use href="#halfEdge" transform="translate(146 0) scale(-1 1)"/>
               </g>
@@ -73,6 +69,7 @@
                 <use href="#halfEdge"/><use href="#halfEdge" transform="translate(146 0) scale(-1 1)"/>
               </g>
             </g>
+            <path id="powerMark" d="M73 56V78 M59.5 64a21 21 0 1 0 27 0" stroke="currentColor" stroke-width="4.25" stroke-linecap="round"/>
           </svg>
           <span id="powerLabel"></span>
         </button>
@@ -124,7 +121,10 @@
       <section id="privacyChoice" class="pcStack" hidden>
         <p id="choiceTip" role="status"></p>
         <div id="choiceOptions" class="routeBox"></div>
-        <button id="choiceFilter" type="button" class="link-button"></button>
+        <div class="moreSettings">
+          <button id="choiceFilter" type="button" class="link-button"></button>
+          <button id="choiceMore" type="button" class="link-button"></button>
+        </div>
       </section>
       <section id="privacyShield" class="pcStack" hidden>
         <div id="shieldStatus" role="status" aria-live="polite"></div>

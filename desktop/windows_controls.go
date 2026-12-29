@@ -52,14 +52,16 @@ type changeHistory struct {
 // Exclusions are opt-outs: an older history file includes every feature.
 // Validate the whole allowlist and return a stable order for the revision.
 func orderedExclusions(ids []string) ([]string, bool) {
-	list := make([]string, 0, len(preferences)+1)
+	list := make([]string, 0, len(preferences)+2)
 	for _, spec := range preferences {
 		if slices.Contains(ids, spec.id) {
 			list = append(list, spec.id)
 		}
 	}
-	if slices.Contains(ids, "browser") {
-		list = append(list, "browser")
+	for _, id := range []string{"browser", "claude"} {
+		if slices.Contains(ids, id) {
+			list = append(list, id)
+		}
 	}
 	return list, len(list) == len(ids) // Reject unknown IDs and duplicates.
 }
@@ -70,6 +72,10 @@ func (h changeHistory) switchEnabled() bool {
 
 func (h changeHistory) browserProtection() bool {
 	return h.switchEnabled() && !slices.Contains(h.Excluded, "browser")
+}
+
+func (h changeHistory) claudeProtection() bool {
+	return h.switchEnabled() && !slices.Contains(h.Excluded, "claude")
 }
 
 const historyLimit = 20 << 10

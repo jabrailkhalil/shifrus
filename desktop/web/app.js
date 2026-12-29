@@ -112,6 +112,7 @@ function changeView(view, intent="home", last=false) {
   if (state.busy || linkBusy || !state.data) return;
   if (state.data.runningBrowserId && view==="catalog") return;
   const before=state.view;
+  if(view!=="setup")state.setupOrigin="";
   if (view==="privacy"&&(before==="start"||before==="home"||before==="details")) state.pcOrigin=before;
   if(before==="privacy") closePrivacy();
   state.view=view;
@@ -139,7 +140,7 @@ function changeView(view, intent="home", last=false) {
     (entries.length ? browserList : el("rescan")).focus({preventScroll:true});
     highlightChoice(state.highlight);
   } else if (view==="setup"||view==="privacy") {
-    if(view==="privacy") showPrivacy("hub"); else el("profileMode").focus();
+    if(view==="privacy") showPrivacy(state.hasBasic?"Choice":"hub"); else el("profileMode").focus();
   } else if (before==="setup") el(usingCurrent()?"currentAction":"tabMode").focus();
   else if (before==="privacy") el("pcButton").focus();
   else if (before==="modes"&&!el("sessionMode").hidden) el("sessionMode").focus();
@@ -154,11 +155,15 @@ choice.addEventListener("keydown",event=>{
 });
 function backToParent(){
   if(state.busy)return;
+  if(state.view==="setup"&&state.setupOrigin){changeView(state.setupOrigin);return;}
+  if(state.view==="home"&&state.hasBasic){changeView("start");return;}
   if(state.view==="modes"){++routeSeq;changeView("home");return;}
   if(state.view==="details"){changeView("start");return;}
   if(state.view==="routes"||state.view==="zones"){leaveRegionPage();return}
   if(state.view==="privacy"&&pcScreen==="Shield"&&!el("shieldList").hidden){shieldDetails(false);return;}
-  if(state.view==="privacy" && pcScreen!=="hub")showPrivacy("hub");
+  if(state.view==="privacy"&&state.hasBasic&&pcScreen==="Choice")changeView(state.pcOrigin||"start");
+  else if(state.view==="privacy"&&state.hasBasic&&["hub","Shield"].includes(pcScreen))showPrivacy("Choice");
+  else if(state.view==="privacy" && pcScreen!=="hub")showPrivacy("hub");
   else if(state.view==="privacy")changeView(state.pcOrigin||"home");
   else changeView("home");
 }
@@ -168,7 +173,7 @@ el("tabMode").addEventListener("click",()=>{
   else changeView("setup");
 });
 document.addEventListener("keydown",event=>{
-  if (event.key==="Escape" && !["home","start"].includes(state.view) && !state.busy) {
+  if (event.key==="Escape" && state.view!=="start" && (state.view!=="home"||state.hasBasic) && !state.busy) {
     event.preventDefault();
     backToParent();
   }
@@ -323,14 +328,11 @@ function renderBrowsers(browsers, runningId) {
   const region=state.view==="routes"||state.view==="zones"||state.view==="modes";
   const start=state.view==="start", details=state.view==="details";
   const primary=start||state.view==="home";
-  const modes=primary && state.hasBasic;
+  const modes=state.view==="home" && state.hasBasic;
+  captionActions(d.trayAvailable);
   el("protection").hidden=!start;
   el("protectionDetails").hidden=!details;
   el("basicDetailsTitle").hidden=!details;
-  el("mainModes").hidden=!modes;
-  el("safetyMode").setAttribute("aria-pressed",String(start));
-  el("browserMode").setAttribute("aria-pressed",String(!start));
-  el("safetyMode").disabled=el("browserMode").disabled=state.busy;
   document.body.classList.toggle("onStart",start);
   document.body.classList.toggle("withModes",Boolean(modes));
   el("routes").hidden=state.view!=="routes";
@@ -339,8 +341,8 @@ function renderBrowsers(browsers, runningId) {
   el("privacyPage").hidden=!pc;
   el("pcButton").hidden=!d.hasPCPrivacy || !primary;
   el("pcButton").disabled=state.busy;
-  el("browserTitle").hidden = configuring || pc || region || modes || details;
-  el("profileMode").hidden = !configuring && !pc && !region && !details;
+  el("browserTitle").hidden = start || configuring || pc || region || modes || details;
+  el("profileMode").hidden = !configuring && !pc && !region && !details && !modes;
   el("profileMode").disabled=state.busy;
   el("picker").hidden = configuring || pc || region || start || details;
   el("modePanel").hidden=state.view!=="modes";
@@ -358,7 +360,8 @@ function renderBrowsers(browsers, runningId) {
   el("clockPanel").hidden=el("controls").hidden=state.view!=="home"||current;
   setup.hidden=!configuring;
   if(configuring) {
-    const format=familyOf(selected).startsWith("firefox")?"firefox":"chromium";
+    const target=state.setupOrigin?{family:"firefox"}:selected;
+    const format=familyOf(target).startsWith("firefox")?"firefox":"chromium";
     if(prepare.dataset.format!==format){
       prepare.dataset.format=format;
       pathField.hidden=true;
@@ -366,7 +369,7 @@ function renderBrowsers(browsers, runningId) {
       el("exportError").hidden=true;
       prepare.textContent=word("Prepare extension","Подготовить расширение");
     }
-    setupFor(selected);
+    setupFor(target);
   }
   el("catalog").hidden=!listing;
   el("tabMode").disabled=state.busy;
@@ -691,17 +694,19 @@ ctaBtn.addEventListener("click", async () => {
 el("regionChoice").setAttribute("aria-label",word("Profile region","Регион профиля"));
 el("sessionMode").onclick=()=>changeView("modes");
 el("modeTitle").textContent=word("Separate window","Отдельное окно");
-el("modeHint").textContent=word("Only the new window uses these settings. Sites can still see the IP you connect from.","Применяется к новому окну. Сайты могут видеть IP, с которого вы к ним подключаетесь.");
+el("modeHint").textContent=word("Sites can still see your IP.","Сайты по-прежнему видят ваш IP.");
 const sessionOptions={
-  privateOnly:[word("Block cookies","Блокировать cookie"),word("For reading sites without signing in.","Для просмотра сайтов без входа.")],
-  privateSite:[word("Private sign-in","Для входа"),word("Allow site cookies for one private session.","Разрешить cookie сайта на один сеанс.")],
-  localOnly:[word("Save new sign-ins","Постоянный профиль"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
+  privateOnly:[word("No cookies","Без cookie"),word("For reading sites without signing in.","Для просмотра сайтов без входа.")],
+  privateSite:[word("Sign in once","Вход на один сеанс"),word("Allow site cookies for one private session.","Разрешить cookie сайта на один сеанс.")],
+  localOnly:[word("Keep sign-ins","Запомнить вход"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
   syncIP:[word("Time by IP","Время по IP"),word("Check the route first. If unclear, use a private window.","Сначала проверим маршрут. Если он неясен, откроем приватное окно.")],
   manualZone:[word("Choose time zone","Выбрать часовой пояс"),word("Set the time for a separate profile by city.","Задайте время в отдельном профиле по городу.")]
 };
 document.addEventListener("DOMContentLoaded",()=>{
   for(const [id,[name,tip]] of Object.entries(sessionOptions)){
-    el(id).append(pcText("strong",name),pcText("small",tip));
+    el(id).append(pcText("strong",name));
+    el(id).title=tip;
+    el(id).setAttribute("aria-description",tip);
   }
 });
 function sessionTitle(){
@@ -716,7 +721,12 @@ window.addEventListener("beforeunload", closeEvents);
 
 document.addEventListener("DOMContentLoaded",()=>{
   updateClocks();
-  setInterval(updateClocks, 1000);
+  // A hidden tray panel should not poll the local service every two seconds.
+  const inTray=()=>document.body.classList.contains("nativeFrame")&&document.hidden;
+  setInterval(()=>{if(!inTray())updateClocks()},1000);
   fetchState();
-  setInterval(fetchState, 2000);
+  setInterval(()=>{if(!inTray())fetchState()},2000);
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden){updateClocks();fetchState()}
+  });
 });

@@ -23,25 +23,48 @@ if (api.runtime.getBrowserInfo) {
     restore: [t('Could not restore','Сброс не удался'),
       t('Check Firefox privacy settings.','Проверьте настройки приватности Firefox.')]
   };
-  function display(value) {
-    const state = Object.hasOwn(labels, value) ? value : 'offline';
-    const [title, hint] = labels[state];
-    box.dataset.state = state;
+  let state, filter;
+  function display(value, claude = 'off') {
+    state = Object.hasOwn(labels, value) ? value : 'offline';
+    filter = claude;
+    let [title, hint] = labels[state];
+    let status = state;
+    if (filter === 'on') {
+      if (state === 'off') {
+        status = 'on';
+        title = t('Filter on for claude.ai','Фильтр на claude.ai включён');
+        hint = t('Only known third-party trackers are filtered. Firefox keeps your cookie settings.',
+          'Блокируются известные сторонние трекеры. Настройки cookie не меняются.');
+      } else {
+        hint += t(' The claude.ai filter is on.', ' Фильтр на claude.ai включён.');
+      }
+    } else if (filter === 'blocked' || filter === 'restore') {
+      status = filter;
+      hint = filter === 'blocked'
+        ? t('Could not enable the claude.ai filter.', 'Не удалось включить фильтр на claude.ai.')
+        : t('Could not turn off the claude.ai filter.', 'Не удалось отключить фильтр на claude.ai.');
+    }
+    box.dataset.state = status;
     byId('desktopTitle').textContent = title;
     byId('desktopHint').textContent = hint;
     byId('desktopHint').hidden = !hint;
-    retry.hidden = !['offline','blocked','restore'].includes(state);
+    retry.hidden = !['offline','blocked','restore'].includes(status);
     box.hidden = false;
   }
   async function check(action) {
     display('connecting');
-    try { display((await api.runtime.sendMessage({action}))?.desktop); }
+    try {
+      const current = await api.runtime.sendMessage({action});
+      display(current?.desktop, current?.claude);
+    }
     catch { display('offline'); }
   }
   retry.textContent = t('Retry','Повторить');
   retry.onclick = () => check('desktopReconnect');
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === 'session' && changes.desktopShield) display(changes.desktopShield.newValue);
+    if (area === 'session' && (changes.desktopShield || changes.desktopClaude)) {
+      display(changes.desktopShield?.newValue ?? state, changes.desktopClaude?.newValue ?? filter);
+    }
   });
   check('desktopStatus');
 }

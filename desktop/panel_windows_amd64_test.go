@@ -8,6 +8,17 @@ import (
 	"testing"
 )
 
+func TestPanelStylesWithAndWithoutTray(t *testing.T) {
+	const topmost, tool, app = 8, 0x80, 0x40000
+	style := uintptr(topmost | app)
+	for _, ready := range []bool{true, true, false, false, true} {
+		style = panelStyleForTray(style, ready)
+		if style&topmost == 0 || (style&tool != 0) != ready || (style&app != 0) == ready {
+			t.Fatalf("tray available=%v style=%#x", ready, style)
+		}
+	}
+}
+
 func TestPanelBoundsDPI(t *testing.T) {
 	area := panelRect{-2560, 0, 0, 1368}
 	for _, dpi := range []int32{96, 120, 144, 168, 192} {

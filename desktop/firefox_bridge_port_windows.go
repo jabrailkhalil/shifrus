@@ -18,6 +18,16 @@ import (
 
 const firefoxPulse = 15 * time.Second
 
+type firefoxMode struct {
+	Enabled bool `json:"enabled"`
+	Claude  bool `json:"claude"`
+}
+
+type firefoxAck struct {
+	State  string
+	Claude string
+}
+
 // Firefox supplies the full manifest path and the add-on ID, in that order.
 // Consume even malformed native invocations without starting the app or
 // touching its single-instance lock.
@@ -36,15 +46,15 @@ func firefoxNativeEntry(args []string) bool {
 	if b.generation == 0 {
 		return true
 	}
-	b.servePort(os.Stdin, os.Stdout, func() (bool, bool) {
+	b.servePort(os.Stdin, os.Stdout, func() (firefoxMode, bool) {
 		if !b.current() || b.manifestGeneration() != b.generation {
-			return false, false
+			return firefoxMode{}, false
 		}
 		h, e := settings.load()
 		if e != nil {
-			return false, false
+			return firefoxMode{}, false
 		}
-		return firefoxProtectionEnabled(h), true
+		return firefoxProtectionMode(h), true
 	}, time.Second, firefoxPulse)
 	return true
 }
@@ -62,8 +72,7 @@ func firefoxPipes() bool {
 	return true
 }
 
-// Require one string property, including exact spelling. Reject duplicate
-// keys, additional fields, trailing objects and commands from the add-on.
+// The dashboard accepts a single string property, including exact spelling.
 func firefoxField(r io.Reader, name string) string {
 	d := json.NewDecoder(r)
 	if token, e := d.Token(); e != nil || token != json.Delim('{') {
@@ -84,26 +93,51 @@ func firefoxField(r io.Reader, name string) string {
 	}
 	return value
 }
-func readFirefoxAck(r io.Reader) string {
+
+// A legacy state-only response confirms cookies, never site rules. Keep
+// the same 128-byte bound and reject duplicates, guessed keys and commands.
+func readFirefoxAck(r io.Reader) firefoxAck {
 	var n uint32
 	if binary.Read(r, binary.LittleEndian, &n) != nil || n == 0 || n > 128 {
-		return ""
+		return firefoxAck{}
 	}
 	var raw [128]byte
 	if _, e := io.ReadFull(r, raw[:n]); e != nil {
-		return ""
+		return firefoxAck{}
 	}
-	value := firefoxField(bytes.NewReader(raw[:n]), "state")
-	switch value {
-	case "on", "off", "blocked":
-		return value
+	d := json.NewDecoder(bytes.NewReader(raw[:n]))
+	if token, e := d.Token(); e != nil || token != json.Delim('{') {
+		return firefoxAck{}
 	}
-	return ""
+	var reply firefoxAck
+	for d.More() {
+		key, e := d.Token()
+		var value string
+		if e != nil || d.Decode(&value) != nil || (value != "on" && value != "off" && value != "blocked") {
+			return firefoxAck{}
+		}
+		switch {
+		case key == "state" && reply.State == "":
+			reply.State = value
+		case key == "claude" && reply.Claude == "":
+			reply.Claude = value
+		default:
+			return firefoxAck{}
+		}
+	}
+	if token, e := d.Token(); e != nil || token != json.Delim('}') || reply.State == "" {
+		return firefoxAck{}
+	}
+	if _, e := d.Token(); e != io.EOF {
+		return firefoxAck{}
+	}
+	return reply
 }
-func writeFirefoxMode(w io.Writer, enabled bool) error {
-	data := `{"enabled":false}`
-	if enabled {
-		data = `{"enabled":true}`
+
+func writeFirefoxMode(w io.Writer, mode firefoxMode) error {
+	data, err := json.Marshal(mode)
+	if err != nil {
+		return err
 	}
 	frame := make([]byte, 4+len(data))
 	binary.LittleEndian.PutUint32(frame, uint32(len(data)))
@@ -125,51 +159,81 @@ var (
 // no cookies, URLs, session logs or status files. Shared names let multiple
 // profiles acknowledge independently. Windows closes handles even on a crash.
 // Rotating the name also expires an unresponsive host after missed heartbeats.
-func (b *firefoxBridge) eventName(state string, age int64) *uint16 {
+func (b *firefoxBridge) eventPrefix() string {
 	scope := shieldDigest([]byte(strings.ToLower(b.manifest+"|"+b.exe) + "|" + strconv.FormatInt(b.generation, 10)))[:24]
-	epoch := time.Now().Unix()/int64(firefoxPulse/time.Second) - age
-	return syscall.StringToUTF16Ptr(`Local\Shifrus.Firefox.` + scope + "." + strconv.FormatInt(epoch, 10) + "." + state)
+	return `Local\Shifrus.Firefox.` + scope + "."
 }
+
+func firefoxEpoch() int64 {
+	return time.Now().Unix() / int64(firefoxPulse/time.Second)
+}
+
 func (b *firefoxBridge) retain(state string) syscall.Handle {
-	h, _, _ := createFirefoxEvent.Call(0, 1, 1, uintptr(unsafe.Pointer(b.eventName(state, 0))))
+	name := syscall.StringToUTF16Ptr(b.eventPrefix() + strconv.FormatInt(firefoxEpoch(), 10) + "." + state)
+	h, _, _ := createFirefoxEvent.Call(0, 1, 1, uintptr(unsafe.Pointer(name)))
 	return syscall.Handle(h)
 }
-func (b *firefoxBridge) acknowledged() string {
-	result := ""
+
+func (a firefoxAck) key() string {
+	if a.Claude == "" {
+		return a.State
+	}
+	return a.State + "." + a.Claude
+}
+
+// Each profile retains a single atomic pair. If several profiles disagree,
+// only the affected component is marked blocked, not its sibling.
+func (b *firefoxBridge) acknowledged() firefoxAck {
+	var result firefoxAck
+	prefix, epoch := b.eventPrefix(), firefoxEpoch()
+	var intervals [3]string
+	for i := range intervals {
+		intervals[i] = prefix + strconv.FormatInt(epoch-int64(i), 10) + "."
+	}
 	for _, state := range []string{"blocked", "on", "off"} {
-		for age := int64(0); age <= 2; age++ {
-			h, _, _ := openFirefoxEvent.Call(syscall.SYNCHRONIZE, 0, uintptr(unsafe.Pointer(b.eventName(state, age))))
-			if h == 0 {
-				continue
+		for _, claude := range []string{"", "blocked", "on", "off"} {
+			ack := firefoxAck{State: state, Claude: claude}
+			for _, interval := range intervals {
+				name := syscall.StringToUTF16Ptr(interval + ack.key())
+				h, _, _ := openFirefoxEvent.Call(syscall.SYNCHRONIZE, 0, uintptr(unsafe.Pointer(name)))
+				if h == 0 {
+					continue
+				}
+				syscall.CloseHandle(syscall.Handle(h))
+				if result.State == "" {
+					result = ack
+				} else {
+					if result.State != state {
+						result.State = "blocked"
+					}
+					if result.Claude != claude {
+						result.Claude = "blocked"
+					}
+				}
+				break
 			}
-			syscall.CloseHandle(syscall.Handle(h))
-			if state == "blocked" || result != "" {
-				return "blocked"
-			}
-			result = state
-			break
 		}
 	}
 	return result
 }
 
-func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (bool, bool), poll, pulse time.Duration) {
-	enabled, ok := mode()
-	if !ok || writeFirefoxMode(out, enabled) != nil {
+func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (firefoxMode, bool), poll, pulse time.Duration) {
+	wanted, ok := mode()
+	if !ok || writeFirefoxMode(out, wanted) != nil {
 		return
 	}
-	replies := make(chan string)
+	replies := make(chan firefoxAck)
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
 		defer close(replies)
 		for {
-			state := readFirefoxAck(in)
-			if state == "" {
+			ack := readFirefoxAck(in)
+			if ack.State == "" {
 				return
 			}
 			select {
-			case replies <- state:
+			case replies <- ack:
 			case <-done:
 				return
 			}
@@ -189,21 +253,22 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (bool
 	last := sent
 	for {
 		select {
-		case state, ok := <-replies:
+		case ack, ok := <-replies:
 			if !ok {
 				return
 			}
-			if state != "blocked" && (state == "on") != enabled {
+			if ack.State != "blocked" && (ack.State == "on") != wanted.Enabled ||
+				ack.Claude != "" && ack.Claude != "blocked" && (ack.Claude == "on") != wanted.Claude {
 				continue
 			}
-			hold(b.retain(state))
+			hold(b.retain(ack.key()))
 			last = time.Now()
 		case now := <-check.C:
 			next, registered := mode()
 			if !registered || now.Sub(last) > pulse*3 {
 				hold(0)
 				// Let the extension release only its own settings before disconnecting.
-				if writeFirefoxMode(out, false) == nil {
+				if writeFirefoxMode(out, firefoxMode{}) == nil {
 					select {
 					case <-replies:
 					case <-time.After(1500 * time.Millisecond):
@@ -211,14 +276,14 @@ func (b *firefoxBridge) servePort(in io.Reader, out io.Writer, mode func() (bool
 				}
 				return
 			}
-			if next != enabled || now.Sub(sent) >= pulse {
-				if next != enabled {
+			if next != wanted || now.Sub(sent) >= pulse {
+				if next != wanted {
 					hold(0)
 				}
 				if writeFirefoxMode(out, next) != nil {
 					return
 				}
-				sent, enabled = now, next
+				sent, wanted = now, next
 			}
 		}
 	}

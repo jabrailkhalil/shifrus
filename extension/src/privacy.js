@@ -1,6 +1,7 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {domains} from './domains.js';
 import {targets} from './site-index.js';
+import {claudeRuleID} from './claude-filter.js';
 
 const dnr = api.declarativeNetRequest;
 const key = id => 'filter:' + id;
@@ -17,12 +18,12 @@ async function replace(id, origin, external, aliases, paused) {
   const extra = aliases ? await targets(host) : [];
   if (aliases && !extra.length) throw Error('filter');
   const existing = await dnr.getSessionRules();
-  const old = existing.filter(r => r.condition.tabIds?.includes(id));
+  const old = existing.filter(r => r.id !== claudeRuleID && r.condition.tabIds?.includes(id));
   const used = new Set(existing.map(r => r.id));
   const rules = [];
   let next = 1;
   function block(domainType, requestDomains) {
-    while (used.has(next)) next++;
+    while (next === claudeRuleID || used.has(next)) next++;
     rules.push({id:next++, priority:1, action:{type:'block'}, condition:{
       tabIds:[id], initiatorDomains:[host], domainType, requestDomains, resourceTypes:types
     }});

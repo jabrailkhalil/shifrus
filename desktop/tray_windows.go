@@ -1,16 +1,17 @@
-//go:build windows
-
 package main
 
 import (
- "shifrus/internal/browser"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
+
+	"shifrus/internal/browser"
 )
 
-// Win32 NOTIFYICONDATAW and MSG. Pointers are HWND/HICON values, never Go references.
+// Win32 NOTIFYICONDATAW, MSG and WNDCLASSEXW.
 type trayIcon struct {
 	size               uint32
 	hwnd               uintptr
@@ -33,77 +34,254 @@ type trayMessage struct {
 	x, y           int32
 	private        uint32
 }
+type windowClass struct {
+	size, flags                        uint32
+	proc                               uintptr
+	classExtra, windowExtra            int32
+	instance, icon, cursor, background uintptr
+	menu, name                         *uint16
+	smallIcon                          uintptr
+}
 
 const (
-	trayClick = 0x8001
-	trayQuit  = 0x8002
+	trayClick = 0x8001 + iota
+	trayQuit
+	trayRefresh
+	panelTrayChanged
+	panelRestore
+	panelToggle
 )
 
-func startTray(show func()) func() {
-	ready := make(chan uintptr, 1)
-	done := make(chan struct{})
-	go func() {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		defer close(done)
-		shell := browser.SystemDLL("shell32.dll")
-		notify := shell.NewProc("Shell_NotifyIconW")
-		// A hidden top-level STATIC receives TaskbarCreated after Explorer restarts.
-		class, _ := syscall.UTF16PtrFromString("STATIC")
-		hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0x80000000, 0, 0, 0, 0, 0, 0, 0, 0)
-		if hwnd == 0 {
-			ready <- 0
-			return
+const (
+	trayAdd = iota
+	trayModify
+	trayDelete
+)
+
+var (
+	activeTray  atomic.Pointer[trayWindow]
+	trayReady   atomic.Bool
+	trayProc    = syscall.NewCallback(trayWndProc)
+	trayPost    = user32.NewProc("PostMessageW")
+	trayDefault = user32.NewProc("DefWindowProcW")
+	trayKernel  = browser.SystemDLL("kernel32.dll")
+)
+
+type trayWindow struct {
+	icon             trayIcon
+	created, shell   uintptr
+	nextCheck        time.Time
+	show, exit       func()
+	inMenu, stopping bool
+}
+
+func trayAvailable() bool { return trayReady.Load() }
+
+func postToPanel(message uintptr) bool {
+	hwnd := nativePanelWindow()
+	if hwnd == 0 {
+		return false
+	}
+	ok, _, _ := trayPost.Call(hwnd, message, 0, 0)
+	return ok != 0
+}
+
+func trayExitText(language uintptr) string {
+	if language&0x3ff == 0x19 { // LANG_RUSSIAN
+		return "Выйти"
+	}
+	return "Exit"
+}
+
+func (t *trayWindow) menu() {
+	if t.inMenu {
+		return
+	}
+	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
+	if menu == 0 {
+		return
+	}
+	t.inMenu = true
+	defer func() { t.inMenu = false }()
+	defer user32.NewProc("DestroyMenu").Call(menu)
+	lang, _, _ := trayKernel.NewProc("GetUserDefaultUILanguage").Call()
+	text := syscall.StringToUTF16Ptr(trayExitText(lang))
+	const quitItem = 1
+	if ok, _, _ := user32.NewProc("AppendMenuW").Call(menu, 0, quitItem, uintptr(unsafe.Pointer(text))); ok == 0 {
+		return
+	}
+	var cursor struct{ x, y int32 }
+	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&cursor)))
+	setForegroundWindow.Call(t.icon.hwnd)
+	// TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON. A dismiss sends
+	// no command. Foreground ownership lets an outside click dismiss it.
+	selected, _, _ := user32.NewProc("TrackPopupMenuEx").Call(menu, 0x182, uintptr(cursor.x), uintptr(cursor.y), t.icon.hwnd, 0)
+	trayPost.Call(t.icon.hwnd, 0, 0, 0)
+	if selected == quitItem {
+		t.exit()
+	}
+}
+
+func (t *trayWindow) publish(shell uintptr, notify func(uintptr, *trayIcon) bool) bool {
+	if shell == 0 || t.icon.icon == 0 {
+		return false
+	}
+	// Explorer can re-create the taskbar without first sending a
+	// destruction event. Refresh the existing ID or publish it anew.
+	if shell == t.shell {
+		probe := t.icon
+		probe.flags = 0 // don't redraw the icon on periodic checks
+		if notify(trayModify, &probe) {
+			return true
 		}
-		defer user32.NewProc("DestroyWindow").Call(hwnd)
-		event, _ := syscall.UTF16PtrFromString("TaskbarCreated")
-		taskbar, _, _ := user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(event)))
-		var icon uintptr
-		if exe, err := os.Executable(); err == nil {
-			ptr, _ := syscall.UTF16PtrFromString(exe)
-			shell.NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(ptr)), 0, 0, uintptr(unsafe.Pointer(&icon)), 1)
-		}
-		if icon != 0 {
-			defer user32.NewProc("DestroyIcon").Call(icon)
-		} else {
-			icon, _, _ = user32.NewProc("LoadIconW").Call(0, 32512)
-		}
-		data := trayIcon{hwnd: hwnd, id: 1, flags: 7, message: trayClick, icon: icon}
-		data.size = uint32(unsafe.Sizeof(data))
-		copy(data.tip[:], syscall.StringToUTF16("Shifrus"))
-		publish := func(action uintptr) { notify.Call(action, uintptr(unsafe.Pointer(&data))) }
-		publish(0)
-		defer publish(2)
-		get := user32.NewProc("GetMessageW")
-		dispatch := user32.NewProc("DispatchMessageW")
-		ready <- hwnd
-		for {
-			var msg trayMessage
-			ok, _, _ := get.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
-			if int32(ok) <= 0 || msg.message == trayQuit {
-				return
+	}
+	return notify(trayAdd, &t.icon) || notify(trayModify, &t.icon)
+}
+
+func (t *trayWindow) refresh(force bool) {
+	shell := trayDesktop()
+	if !force && shell == t.shell && (shell == 0 || time.Now().Before(t.nextCheck)) {
+		return
+	}
+	ok := t.publish(shell, trayNotify)
+	t.shell = 0
+	if ok {
+		t.shell = shell
+		t.nextCheck = time.Now().Add(30 * time.Second)
+	}
+	if trayReady.Swap(ok) != ok {
+		postToPanel(panelTrayChanged)
+	}
+}
+
+func trayWndProc(hwnd, msg, w, l uintptr) uintptr {
+	t := activeTray.Load()
+	if t != nil && t.icon.hwnd == hwnd && !t.stopping {
+		switch {
+		case msg == trayQuit:
+			t.stopping = true
+			if t.inMenu {
+				user32.NewProc("EndMenu").Call()
 			}
-			if taskbar != 0 && uintptr(msg.message) == taskbar {
-				publish(0)
-				continue
-			}
-			if msg.message == trayClick && msg.hwnd == hwnd && msg.wParam == 1 {
-				switch msg.lParam {
-				case 0x0202, 0x0205, 0x0400, 0x0401: // left/right release or keyboard activation
-					show()
+			return 0
+		case msg == t.created && t.created != 0:
+			// A broadcast can be synchronous. Don't call Explorer back
+			// until the sending thread has received our reply.
+			trayPost.Call(hwnd, trayRefresh, 0, 0)
+			return 0
+		case msg == trayRefresh || (msg == 0x0113 && w == 1): // WM_TIMER
+			t.refresh(msg == trayRefresh)
+			return 0
+		case msg == trayClick && w == uintptr(t.icon.id):
+			switch l {
+			case 0x0202, 0x0400, 0x0401: // left release or keyboard activation
+				if !postToPanel(panelToggle) {
+					go t.show()
 				}
-				continue
+			case 0x0205, 0x007b: // right release or context menu
+				t.menu()
 			}
-			dispatch.Call(uintptr(unsafe.Pointer(&msg)))
+			return 0
+		case msg == 0x10: // Keep the hidden receiver alive until shutdown.
+			return 0
+		}
+	}
+	r, _, _ := trayDefault.Call(hwnd, msg, w, l)
+	return r
+}
+
+func (t *trayWindow) run(started chan<- uintptr, done chan<- struct{}) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer close(done)
+	defer close(started)
+	if dpi := user32.NewProc("SetThreadDpiAwarenessContext"); dpi.Find() == nil {
+		if old, _, _ := dpi.Call(^uintptr(3)); old != 0 { // PER_MONITOR_AWARE_V2
+			defer dpi.Call(old)
+		}
+	}
+	module, _, _ := trayKernel.NewProc("GetModuleHandleW").Call(0)
+	name := syscall.StringToUTF16Ptr("Shifrus.Tray")
+	wc := windowClass{proc: trayProc, instance: module, name: name}
+	wc.size = uint32(unsafe.Sizeof(wc))
+	if atom, _, _ := user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
+		return
+	}
+	defer user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(name)), module)
+	// Broadcasts such as TaskbarCreated don't reach message-only windows.
+	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0x80, uintptr(unsafe.Pointer(name)), 0, 0x80000000, 0, 0, 0, 0, 0, 0, module, 0)
+	if hwnd == 0 {
+		return
+	}
+	defer user32.NewProc("DestroyWindow").Call(hwnd)
+	event := syscall.StringToUTF16Ptr("TaskbarCreated")
+	t.created, _, _ = user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(event)))
+	if timer, _, _ := user32.NewProc("SetTimer").Call(hwnd, 1, 2500, 0); timer == 0 {
+		return
+	}
+	var icon uintptr
+	if exe, err := os.Executable(); err == nil {
+		ptr, _ := syscall.UTF16PtrFromString(exe)
+		browser.SystemDLL("shell32.dll").NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(ptr)), 0, 0, uintptr(unsafe.Pointer(&icon)), 1)
+	}
+	if icon != 0 {
+		defer user32.NewProc("DestroyIcon").Call(icon)
+	} else {
+		icon, _, _ = user32.NewProc("LoadIconW").Call(0, 32512)
+	}
+	t.icon = trayIcon{hwnd: hwnd, id: 1, flags: 7, message: trayClick, icon: icon}
+	t.icon.size = uint32(unsafe.Sizeof(t.icon))
+	copy(t.icon.tip[:], syscall.StringToUTF16("Shifrus"))
+	activeTray.Store(t)
+	defer func() {
+		activeTray.Store(nil)
+		if trayReady.Swap(false) && !t.stopping {
+			postToPanel(panelTrayChanged)
+		}
+		if trayDesktop() != 0 {
+			trayNotify(trayDelete, &t.icon)
 		}
 	}()
-	hwnd := <-ready
+	t.refresh(true)
+	started <- hwnd
+	get := user32.NewProc("GetMessageW")
+	dispatch := user32.NewProc("DispatchMessageW")
+	for !t.stopping {
+		var msg trayMessage
+		ok, _, _ := get.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		if int32(ok) <= 0 {
+			return
+		}
+		dispatch.Call(uintptr(unsafe.Pointer(&msg)))
+	}
+}
+
+func startTray(show, exit func()) func() {
+	started := make(chan uintptr, 1)
+	done := make(chan struct{})
+	t := &trayWindow{show: show, exit: exit}
+	go t.run(started, done)
+	var hwnd uintptr
+	select {
+	case hwnd = <-started:
+	case <-time.After(time.Second): // show a regular window if Explorer stalls
+	}
 	return func() {
-		if hwnd != 0 {
-			if sent, _, _ := user32.NewProc("PostMessageW").Call(hwnd, trayQuit, 0, 0); sent == 0 {
+		if hwnd == 0 {
+			select {
+			case hwnd = <-started:
+			case <-time.After(time.Second):
 				return
 			}
 		}
-		<-done
+		if hwnd != 0 {
+			if sent, _, _ := trayPost.Call(hwnd, trayQuit, 0, 0); sent == 0 {
+				return
+			}
+		}
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second): // a stalled shell cannot block shutdown
+		}
 	}
 }

@@ -7,7 +7,7 @@ el("pcButton").addEventListener("click",()=>changeView("privacy"));
 let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
-  Choice:[word("Protection options","Состав защиты"),word("Choose what turns on with the shield","Что включать вместе со щитом"),"M9 5h11M9 12h11M9 19h11M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5"],
+  Choice:[pcName,word("Choose what turns on with the shield","Что включать вместе со щитом"),"M9 5h11M9 12h11M9 19h11M2 5l1.5 1.5L6 3.5M2 12l1.5 1.5L6 10.5M2 19l1.5 1.5L6 17.5"],
   Shield:[word("Tracker filter","Фильтр трекеров"),word("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
   Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
@@ -37,6 +37,16 @@ function pcBtn(label,cls="sub-btn"){
 el("privacyHub").setAttribute("aria-label",pcName);
 for(const [id,[title,description,symbol]] of Object.entries(pcScreens)){
   if(id==="Web"){
+    const browser=pcBtn("","pcCard");
+    browser.id="navBrowser";
+    const icon=pcText("span","");
+    icon.className="pcIcon";
+    icon.append(pcIcon("M3 5h18v14H3z M3 9h18 M6 7h.1 M9 7h.1"));
+    const copy=pcText("span","");
+    copy.append(pcText("strong",word("Browser","Браузер")),pcText("small",word("Current profile or separate window","Свой профиль или отдельное окно")));
+    browser.append(icon,copy,pcIcon("m9 6 6 6-6 6"));
+    browser.onclick=()=>changeView("home");
+    el("privacyHub").append(browser);
     const heading=pcText("h2",word("Other tools","Другие инструменты"));
     heading.className="pcHeading";
     el("privacyHub").append(heading);
@@ -70,12 +80,16 @@ function showPrivacy(id){
   const previous=pcScreen;
   closePrivacy();
   pcScreen=id;
-  el("pcTitle").textContent=id==="hub"?pcName:pcScreens[id][0];
+  el("pcTitle").textContent=id==="hub"?(state.hasBasic?word("Tools","Инструменты"):pcName):pcScreens[id][0];
   el("privacyHub").hidden=id!=="hub";
-  el("navChoice").hidden=!state.hasBasic;
+  el("navChoice").hidden=true;
+  el("navShield").hidden=state.hasBasic;
+  el("navWeb").hidden=state.hasBasic;
+  el("navBrowser").hidden=!state.hasBasic;
+  el("privacyHub").classList.toggle("simple",state.hasBasic);
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
   el("privacyPage").scrollTop=0;
-  if(id==="Shield"||id==="hub")loadShield();
+  if(id==="Shield"||(id==="hub"&&!state.hasBasic))loadShield();
   if(id==="Options")loadOptions();
   if(id==="Choice")loadChoices();
   if(id==="Web")renderWeb();

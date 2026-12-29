@@ -61,6 +61,7 @@ type appState struct {
 	choiceTemporary   bool
 	canPick           bool
 	basicAvailable    bool
+	startInTray       bool
 	geo               geo.Info
 	hasGeo            bool
 	lastGeoAttempt    time.Time
@@ -89,6 +90,7 @@ type appState struct {
 
 type stateResponse struct {
 	AppVersion        string            `json:"appVersion"`
+	TrayAvailable     bool              `json:"trayAvailable"`
 	Browsers          []browser.Browser `json:"browsers"`
 	SelectedBrowserID string            `json:"selectedBrowserId"`
 	AutoBrowser       bool              `json:"autoBrowser"`
@@ -121,6 +123,7 @@ func (a *appState) snapshot() stateResponse {
 
 	resp := stateResponse{
 		AppVersion:        appVersion,
+		TrayAvailable:     trayAvailable(),
 		Browsers:          a.browsers,
 		SelectedBrowserID: a.selectedBrowserID,
 		AutoBrowser:       a.canPick && !a.choice.Pinned,
@@ -778,6 +781,7 @@ func main() {
 	}
 
 	noUI := flag.Bool("no-ui", false, "run HTTP API without opening the app window")
+	startInTray := flag.Bool("tray", false, "start in the Windows notification area and load the panel on first click")
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")
 	flag.Parse()
 
@@ -807,7 +811,11 @@ func main() {
 		log.Printf("updater disabled: %v", err)
 	}
 
-	state := &appState{upd: upd, basicAvailable: runtime.GOOS == "windows" && !*noUI}
+	state := &appState{
+		upd:            upd,
+		basicAvailable: runtime.GOOS == "windows" && !*noUI,
+		startInTray:    runtime.GOOS == "windows" && *startInTray && !*noUI,
+	}
 	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
 
 	if upd != nil {

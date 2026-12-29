@@ -213,8 +213,8 @@ func TestConfigureTransportAndHistory(t *testing.T) {
 	}
 	invoke(`{"action":"status","excluded":[]}`, 400)
 	invoke(`{"action":"apply","revision":"`+base.Revision+`","excluded":[]}`, 400)
-	v := invoke(prefix+`,"excluded":["browser","usage"]}`, 200)
-	if !slices.Equal(v.Excluded, []string{"usage", "browser"}) {
+	v := invoke(prefix+`,"excluded":["claude","browser","usage"]}`, 200)
+	if !slices.Equal(v.Excluded, []string{"usage", "browser", "claude"}) {
 		t.Fatal(v)
 	}
 	invoke(prefix+`,"excluded":[]}`, 409)
@@ -228,4 +228,33 @@ func TestConfigureTransportAndHistory(t *testing.T) {
 	if got := invoke(`{"action":"status"}`, 409); got.Error != "history" {
 		t.Fatal(got)
 	}
+}
+
+func TestClaudeExclusionIndependentOfCookies(t *testing.T) {
+	b, f := fixtureBasic(t)
+	check := func(v basicView, cookie, claude bool) {
+		t.Helper()
+		h, e := b.controls.load()
+		if e != nil || v.Error != "" || v.Partial || h.browserProtection() != cookie || h.claudeProtection() != claude {
+			t.Fatal(v, e)
+		}
+	}
+	v := stepBasic(b, "status", basicView{})
+	check(v, false, false)
+	v = stepBasic(b, "apply", v)
+	check(v, true, true)
+	v = configure(b, v, "browser")
+	check(v, false, true)
+	v = configure(b, v, "claude")
+	check(v, true, false)
+	restartSwitch(b, f)
+	check(stepBasic(b, "status", basicView{}), true, false)
+	v = configure(b, v, "claude", "browser")
+	check(v, false, false)
+	v = configure(b, v)
+	check(v, true, true)
+	if f.prompts != 1 || f.writes != 4 {
+		t.Fatal("browser switches changed unrelated options")
+	}
+	check(stepBasic(b, "undo", v), false, false)
 }

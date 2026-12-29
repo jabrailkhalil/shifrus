@@ -21,6 +21,7 @@ const (
 	panelDrag
 	panelMove
 	panelRelease
+	panelExit
 	wmPanelClose = 0x10
 	panelTimer   = 73
 )
@@ -67,14 +68,6 @@ type monitorInfo struct {
 	monitor, work panelRect
 	flags         uint32
 }
-type panelClass struct {
-	size, flags                        uint32
-	proc                               uintptr
-	classExtra, windowExtra            int32
-	instance, icon, cursor, background uintptr
-	menu, name                         *uint16
-	smallIcon                          uintptr
-}
 
 func nativePanelWindow() uintptr {
 	if p := activePanel.Load(); p != nil {
@@ -102,7 +95,7 @@ func launchNativePanel(url string) <-chan struct{} {
 
 func closeNativePanel() {
 	if p := activePanel.Load(); p != nil {
-		panelPost.Call(p.hwnd, wmPanelClose, 0, 0)
+		panelPost.Call(p.hwnd, panelExit, 0, 0)
 		select {
 		case <-p.done:
 		case <-time.After(2 * time.Second):
@@ -120,7 +113,7 @@ func (p *nativePanel) failed(stage string) {
 		return
 	}
 	log.Printf("WebView2 panel unavailable (%s)", stage)
-	p.post(wmPanelClose)
+	p.post(panelExit)
 }
 func (p *nativePanel) run() {
 	runtime.LockOSThread()
@@ -158,7 +151,7 @@ func (p *nativePanel) run() {
 	icon, _, _ := user32.NewProc("LoadIconW").Call(module, 1)
 	cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
 	black, _, _ := browser.SystemDLL("gdi32.dll").NewProc("GetStockObject").Call(4) // BLACK_BRUSH
-	wc := panelClass{proc: panelWindowProc, instance: module, icon: icon, smallIcon: icon, cursor: cursor, background: black, name: panelClassName}
+	wc := windowClass{proc: panelWindowProc, instance: module, icon: icon, smallIcon: icon, cursor: cursor, background: black, name: panelClassName}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	atom, _, _ := user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&wc)))
 	if atom == 0 {
@@ -169,7 +162,7 @@ func (p *nativePanel) run() {
 	panelCursor.Call(uintptr(unsafe.Pointer(&pt)))
 	// WS_POPUP | WS_CLIPCHILDREN | WS_SYSMENU | WS_MINIMIZEBOX
 	title := syscall.StringToUTF16Ptr("Shifrus")
-	p.hwnd, _, _ = user32.NewProc("CreateWindowExW").Call(0x40008, uintptr(unsafe.Pointer(panelClassName)), uintptr(unsafe.Pointer(title)), 0x820a0000, uintptr(pt.x), uintptr(pt.y), 1, 1, 0, 0, module, 0)
+	p.hwnd, _, _ = user32.NewProc("CreateWindowExW").Call(panelStyleForTray(0x8, trayAvailable()), uintptr(unsafe.Pointer(panelClassName)), uintptr(unsafe.Pointer(title)), 0x820a0000, uintptr(pt.x), uintptr(pt.y), 1, 1, 0, 0, module, 0)
 	if p.hwnd == 0 {
 		return
 	}
@@ -318,19 +311,89 @@ func (p *nativePanel) moveDrag(dx, dy int32) {
 	}
 }
 
+func panelStyleForTray(style uintptr, available bool) uintptr {
+	const tool, app = 0x80, 0x40000 // WS_EX_TOOLWINDOW, WS_EX_APPWINDOW
+	if available {
+		return style&^app | tool
+	}
+	return style&^tool | app
+}
+
+func (p *nativePanel) restore(activate bool) {
+	if !p.shown || p.controller == nil {
+		return
+	}
+	if minimized, _, _ := isIconic.Call(p.hwnd); minimized != 0 {
+		panelShowWindow.Call(p.hwnd, 9) // SW_RESTORE
+	}
+	p.place(false, 0, 0)
+	p.controller.call(4, 1)
+	if activate {
+		panelShowWindow.Call(p.hwnd, 5)
+		setForegroundWindow.Call(p.hwnd)
+		p.controller.call(12, 0) // MoveFocus(PROGRAMMATIC)
+	} else {
+		panelShowWindow.Call(p.hwnd, 8) // SW_SHOWNA
+	}
+}
+
+func (p *nativePanel) hideToTray() bool {
+	if !p.shown || !trayAvailable() {
+		return false
+	}
+	p.drag = nil
+	panelShowWindow.Call(p.hwnd, 0)
+	p.controller.call(4, 0)
+	return true
+}
+
+// Keep a way back to the panel if Explorer exits or the icon registration
+// fails. Windows expects the window to be hidden during taskbar style changes.
+func (p *nativePanel) syncTray() {
+	const exStyle = ^uintptr(19) // GWL_EXSTYLE = -20
+	available := trayAvailable()
+	old, _, _ := panelStyle.Call(p.hwnd, exStyle)
+	style := panelStyleForTray(old, available)
+	if old == style {
+		return
+	}
+	visible, _, _ := isWindowVisible.Call(p.hwnd)
+	minimized, _, _ := isIconic.Call(p.hwnd)
+	if visible != 0 {
+		panelShowWindow.Call(p.hwnd, 0)
+	}
+	user32.NewProc("SetWindowLongPtrW").Call(p.hwnd, exStyle, style)
+	positionPanel.Call(p.hwnd, 0, 0, 0, 0, 0, 0x37) // frame changed, no size, move, focus or z-order changes
+	if !available || (visible != 0 && minimized == 0) {
+		p.restore(false)
+	}
+}
+
 func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 	p := activePanel.Load()
 	if p != nil && p.hwnd == hwnd && !p.closed {
 		switch msg {
 		case panelShow:
 			if !p.shown && p.controller != nil {
+				p.syncTray()
 				p.shown = true
 				user32.NewProc("KillTimer").Call(hwnd, panelTimer)
-				panelShowWindow.Call(hwnd, 5)
-				setForegroundWindow.Call(hwnd)
-				p.controller.call(12, 0) // MoveFocus(PROGRAMMATIC)
+				p.restore(true)
 				p.result <- true
 			}
+			return 0
+		case panelTrayChanged:
+			p.syncTray()
+			return 0
+		case panelRestore, panelToggle:
+			if msg == panelToggle {
+				visible, _, _ := isWindowVisible.Call(hwnd)
+				minimized, _, _ := isIconic.Call(hwnd)
+				if visible != 0 && minimized == 0 && p.hideToTray() {
+					return 0
+				}
+			}
+			p.restore(true)
 			return 0
 		case 0x0113: // WM_TIMER
 			if w == panelTimer && !p.shown {
@@ -338,7 +401,9 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 				return 0
 			}
 		case panelMinimize:
-			panelShowWindow.Call(hwnd, 6)
+			if !p.hideToTray() {
+				panelShowWindow.Call(hwnd, 6)
+			}
 			return 0
 		case panelDrag:
 			p.startDrag()
@@ -353,6 +418,11 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 			}
 			return 0
 		case wmPanelClose:
+			if !p.hideToTray() {
+				p.post(panelExit)
+			}
+			return 0
+		case panelExit:
 			p.closed = true
 			return 0
 		case 0x02e0: // WM_DPICHANGED
@@ -365,10 +435,14 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 		case 0x0005: // WM_SIZE
 			if p.controller != nil {
 				if w == 1 {
-					p.controller.call(4, 0)
+					if !p.hideToTray() {
+						p.controller.call(4, 0)
+					}
 				} else {
 					p.resize()
-					p.controller.call(4, 1)
+					if visible, _, _ := isWindowVisible.Call(hwnd); visible != 0 {
+						p.controller.call(4, 1)
+					}
 				}
 			}
 			return 0
@@ -381,6 +455,9 @@ func nativeWndProc(hwnd, msg, w, l uintptr) uintptr {
 				p.controller.call(12, 0)
 			}
 		case 0x0112: // WM_SYSCOMMAND
+			if w&0xfff0 == 0xf020 && p.hideToTray() { // SC_MINIMIZE
+				return 0
+			}
 			if w&0xfff0 == 0xf030 || w&0xfff0 == 0xf000 {
 				return 0
 			}

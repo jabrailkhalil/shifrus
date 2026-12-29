@@ -3,6 +3,8 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {setImmediate as tick} from 'node:timers/promises';
 import {firefoxSettings, startFirefoxBridge} from '../src/firefox-bridge.js';
+import {claudeFilter, claudeRuleID} from '../src/claude-filter.js';
+import {domains} from '../src/domains.js';
 
 const target = 'reject_trackers_and_partition_foreign';
 const available = 'controllable_by_this_extension';
@@ -38,6 +40,9 @@ function setting(original, control = available) {
 
 function fixture(behavior = 'allow_all', control = available) {
   const local = {}, session = {}, alarms = new Map(), peers = [];
+  const manual = {id:1,action:{type:'block'},condition:{tabIds:[19],initiatorDomains:['demo.test']}};
+  const rules = new Map([[manual.id, manual]]);
+  const updates = [];
   const cookies = setting({behavior,nonPersistentCookies:true},control);
   const tracking = setting('private_browsing');
   const storage = data => ({
@@ -46,6 +51,14 @@ function fixture(behavior = 'allow_all', control = available) {
     async remove(key) { delete data[key]; }
   });
   const api = {
+    declarativeNetRequest:{
+      async getSessionRules() { return structuredClone([...rules.values()]); },
+      async updateSessionRules({removeRuleIds,addRules}) {
+        updates.push({removeRuleIds,addRules});
+        for (const id of removeRuleIds) rules.delete(id);
+        for (const rule of addRules) rules.set(rule.id, structuredClone(rule));
+      }
+    },
     privacy: {websites:{cookieConfig:cookies, trackingProtectionMode:tracking}},
     storage: {local:storage(local), session:storage(session)},
     runtime: {
@@ -65,13 +78,13 @@ function fixture(behavior = 'allow_all', control = available) {
     alarms: {onAlarm:event(), async get(key) { return alarms.get(key); },
       async create(key,alarm) { alarms.set(key, alarm); }, async clear(key) { alarms.delete(key); }}
   };
-  return {api,cookies,tracking,peers,local,session,alarms};
+  return {api,cookies,tracking,peers,local,session,alarms,manual,rules,updates};
 }
 
 test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.3');
+  assert.equal(firefox.version,'1.4.4');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);
@@ -206,4 +219,107 @@ test('A disconnect during an ongoing Firefox write cannot leave active settings 
   assert.deepEqual(local,{});
   assert.equal(session.desktopShield,'offline');
   assert.equal(peers[0].replies.length,0);
+});
+
+test('Claude rule uses the local tracker list and never matches first-party requests or navigation',async()=>{
+  const {api,rules,manual,updates} = fixture();
+  const apply = claudeFilter(api);
+  assert.equal(await apply(true),'on');
+  assert.equal(await apply(true),'on');
+  assert.equal(updates.length,1);
+  const {action,condition:c} = rules.get(claudeRuleID);
+  assert.equal(action.type,'block');
+  assert.deepEqual(c.initiatorDomains,['claude.ai']);
+  assert.equal(c.domainType,'thirdParty');
+  assert.deepEqual(c.requestDomains,domains);
+  assert.deepEqual(c.resourceTypes,['script','image','ping','xmlhttprequest']);
+  assert.equal(c.tabIds,undefined);
+  for (const host of ['claude.ai','claude.com','anthropic.com','claudeusercontent.com',
+                     'accounts.google.com','challenges.cloudflare.com','stripe.com']) {
+    assert.ok(c.excludedRequestDomains.includes(host));
+  }
+  // A new background worker must clean up session rules from its predecessor.
+  assert.equal(await claudeFilter(api)(false),'off');
+  assert.deepEqual([...rules.values()],[manual]);
+  assert.deepEqual(updates.at(-1),{removeRuleIds:[claudeRuleID],addRules:[]});
+});
+
+test('Independent switches report confirmed states and a disconnect only removes our session rule',async()=>{
+  const {api,cookies,peers,session,rules,manual,updates} = fixture();
+  startFirefoxBridge(api);
+  await tick();
+  const [peer] = peers;
+  for (const [enabled,claude] of [[false,false],[false,true],[true,true],[true,false],[false,true]]) {
+    peer.onMessage.send({enabled,claude});
+    await tick();
+    const state = enabled ? 'on' : 'off', filter = claude ? 'on' : 'off';
+    assert.deepEqual(peer.replies.at(-1),{state, claude:filter});
+    assert.deepEqual(await api.runtime.onMessage.send({action:'desktopStatus'},sender),{desktop:state,claude:filter});
+    assert.equal(rules.has(claudeRuleID),claude);
+    assert.equal(cookies.level,enabled ? owner : available);
+  }
+  peer.onDisconnect.send();
+  await tick();
+  assert.equal(updates.length,4);
+  assert.deepEqual([...rules.values()],[manual]);
+  assert.deepEqual(session,{desktopShield:'offline',desktopClaude:'off'});
+});
+
+test('An unavailable Claude filter and a Firefox settings conflict are reported independently',async()=>{
+  const {api,cookies,peers,rules,manual} = fixture();
+  cookies.level = other;
+  startFirefoxBridge(api);
+  await tick();
+  const [peer] = peers;
+  peer.onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.deepEqual(peer.replies.at(-1),{state:'blocked',claude:'on'});
+  peer.onMessage.send({enabled:false,claude:false});
+  await tick();
+  cookies.level = available;
+  const dnr = api.declarativeNetRequest;
+  const original = dnr.updateSessionRules;
+  dnr.updateSessionRules = async()=>{ throw Error('unavailable'); };
+  peer.onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.deepEqual(peer.replies.at(-1),{state:'on',claude:'blocked'});
+  dnr.updateSessionRules = original;
+  peer.onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.deepEqual(peer.replies.at(-1),{state:'on',claude:'on'});
+  peer.onMessage.send({enabled:true,claude:'on'});
+  await tick();
+  assert.equal(peer.closed,true);
+  assert.equal(cookies.level,available);
+  assert.deepEqual([...rules.values()],[manual]);
+});
+
+test('An unexpected ID collision cannot overwrite or remove a manually set rule',async()=>{
+  const {api,rules,updates,manual} = fixture();
+  rules.set(claudeRuleID,{...manual,id:claudeRuleID});
+  const set = claudeFilter(api);
+  assert.equal(await set(true),'blocked');
+  assert.equal(await set(false),'off');
+  assert.equal(updates.length,0);
+  assert.equal(rules.size,2);
+});
+
+test('Disconnect during a pending rule update rolls it back before reconnecting',async()=>{
+  const {api,peers,rules,manual} = fixture();
+  const dnr = api.declarativeNetRequest;
+  const update = dnr.updateSessionRules;
+  let finish;
+  dnr.updateSessionRules = async change=>{
+    if (change.addRules.length) await new Promise(resolve=>{finish=resolve;});
+    await update(change);
+  };
+  startFirefoxBridge(api);
+  await tick();
+  peers[0].onMessage.send({enabled:false,claude:true});
+  await tick();
+  peers[0].onDisconnect.send();
+  finish();
+  await tick();
+  assert.equal(peers[0].replies.length,0);
+  assert.deepEqual([...rules.values()],[manual]);
 });

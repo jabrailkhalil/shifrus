@@ -125,6 +125,9 @@ func pinPanel(cmd *exec.Cmd) {
 }
 
 func restoreUI(cmd *exec.Cmd, clients int, opening bool) bool {
+	if postToPanel(panelRestore) {
+		return true
+	}
 	if hwnd := panelWindow(cmd); hwnd != 0 {
 		if minimized, _, _ := isIconic.Call(hwnd); minimized != 0 {
 			const swRestore = 9

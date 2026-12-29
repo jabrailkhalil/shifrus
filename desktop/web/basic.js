@@ -4,6 +4,7 @@ if(location.hash==="#panel" && window.chrome?.webview){
   const host=window.chrome.webview;
   document.body.classList.add("nativeFrame");
   el("caption").hidden=false;
+  el("caption").insertBefore(el("pcButton"),el("minimizePanel"));
   const bar=el("dragArea");
   let drag=null;
   bar.addEventListener("pointerdown",e=>{
@@ -29,12 +30,20 @@ if(location.hash==="#panel" && window.chrome?.webview){
     button.onclick=()=>host.postMessage(command);
   }
 }
-el("mainModes").setAttribute("aria-label",word("Main sections","Разделы"));
-el("safetyMode").textContent=word("Protection","Защита");
-el("browserMode").textContent=word("Browser","Браузер");
+function captionActions(tray){
+  if(el("caption").hidden)return;
+  for(const [id,title] of [
+    ["minimizePanel",tray?word("Hide in tray","Свернуть в трей"):word("Minimize","Свернуть")],
+    ["closePanel",tray?word("Hide in tray · Right-click Shifrus to quit","В трей · Для выхода нажмите правой кнопкой на Shifrus"):word("Close","Закрыть")]
+  ]){
+    const button=el(id);
+    if(button.title!==title){
+      button.title=title;
+      button.setAttribute("aria-label",title);
+    }
+  }
+}
 el("pcButton").setAttribute("aria-label",word("Settings","Настройки"));
-el("safetyMode").onclick=()=>{if(state.view!=="start")changeView("start")};
-el("browserMode").onclick=()=>{if(state.view!=="home")changeView("home")};
 el("basicDetails").onclick=()=>changeView("details");
 el("customizeBasic").textContent=word("Protection options","Состав защиты");
 el("customizeBasic").onclick=openChoices;
@@ -49,7 +58,7 @@ const basicReasons={
   language:word("Sites may use another language.","Сайт может открыться на другом языке."),
   usage:word("Fewer suggestions in Start and Search.","В «Пуске» будет меньше подсказок.")
 };
-const turnOn=word("Turn on protection","Включить защиту"),turnOff=word("Turn off protection","Отключить защиту");
+const turnOn=word("Turn on","Включить"),turnOff=word("Turn off","Выключить");
 const finishSetup=word("Apply remaining settings","Включить остальное");
 function basicError(key){
   if(key==="changed")return word("Settings changed. Review them and try again.","Настройки изменились. Проверьте их и повторите.");
@@ -63,6 +72,7 @@ function basicRows(d){
     row.className="basicRow"+(on?" isOn":"");
     const line=pcText("div","");
     line.append(pcText("strong",name),pcText("span",status));
+    row.title=detail;
     row.append(line,pcText("p",detail));
     rows.append(row);
   }
@@ -70,7 +80,8 @@ function basicRows(d){
   const filterStatus=d.filter==="unavailable"?optionStatus.unavailable:
     d.alwaysOn&&enabled?word("Always on","Всегда включён"):
     enabled?word("On","Включён"):word("Off","Выключен");
-  add(word("Tracker filter","Фильтр трекеров"),filterStatus,d.filter==="empty"?
+  const count=enabled&&d.domains&&d.filter==="reversible"?" · "+d.domains:"";
+  add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.filter==="empty"?
     word("Select categories in Settings.","Категории можно выбрать в настройках."):
     d.filter==="unavailable"?word("Could not check the Windows filter.","Не удаётся проверить фильтр Windows."):
     word("Tracker domains for this PC","Домены для блокировки на всём ПК")+" · "+d.domains,enabled);
@@ -81,13 +92,13 @@ function basicRows(d){
     const used=included(d,item.id);
     add(optionText[item.id][0],used?status:word("Excluded","Не выбрано"),basicReasons[item.id],used&&limited(item.status));
   }
-  const want=included(d,"browser");
-  const protecting=linkState.connected&&linkState.state==="on";
-  add(word("Firefox cookies","Cookie в Firefox"),!want?word("Excluded","Не выбрано"):
-    !linkState.connected?word("Not connected","Нет связи"):protecting?word("Protected","Под защитой"):
-    linkState.state==="blocked"?word("Unavailable","Недоступно"):word("Connected","Подключено"),
-    !linkState.connected?word("Connect it on the Browser tab.","Подключите во вкладке «Браузер»."):
-    word("Site sign-ins are kept.","Cookie для входа сохраняются."),protecting);
+  for(const [id,key,name] of [["browser","state",word("Firefox cookies","Cookie в Firefox")],["claude","claude","Claude · Firefox"]]){
+    const want=included(d,id),value=linkState.connected?linkState[key]:"";
+    const text=!want?word("Excluded","Не выбрано"):
+      !linkState.connected?word("Not connected","Нет связи"):value==="on"?word("Active","Активно"):
+      value==="blocked"?word("Unavailable","Недоступно"):value==="off"?word("Off","Выключено"):word("Waiting","Ждём ответ");
+    add(name,text,controlsToFollow[id][1],want&&value==="on");
+  }
   el("basicList").replaceChildren(rows);
   el("basicNote").textContent=d.error?basicError(d.error):d.enabled?
     word("Turning off restores prior settings and leaves your windows open.","Вернём прежние настройки. Окна останутся открытыми."):
@@ -102,11 +113,12 @@ function basicText(title,description,button,extra=""){
   el("basicTitle").textContent=title;
   const copy=el("basicDescription");
   copy.textContent=description;
-  if(button===turnOff&&description.endsWith(connectPrompt)){
+  if(description===connectPrompt){
     const action=pcBtn(connectPrompt,"link-button");
     action.id="connectFromShield";
     copy.textContent=description.slice(0,-connectPrompt.length);
-    action.onclick=()=>{state.separate=false;changeView("home")};
+    action.title=word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows");
+    action.onclick=openFirefoxSetup;
     copy.append(action);
   }
   el("powerLabel").textContent=button;
@@ -116,38 +128,36 @@ function basicText(title,description,button,extra=""){
   el("basicDetails").hidden=!extra;
 }
 
-const connectPrompt=word("Connect Firefox for cookie protection","Подключить защиту cookie в Firefox");
+const connectPrompt=word("Connect Firefox","Подключить Firefox");
+function firefoxFeatures(d){
+  if(!linkState.registered&&!linkState.connected&&!state.data?.browsers?.some(isFirefox))return [];
+  return [["browser","state"],["claude","claude"]].filter(([id])=>included(d,id)).map(([,key])=>key);
+}
 function basicStatus(d){
-  const selected=d.items.filter(item=>included(d,item.id));
-  const n=selected.filter(item=>limited(item.status)).length;
-  const os=selected.length?word("Windows · "+n+" of "+selected.length,"Windows · "+n+" из "+selected.length):"";
-  const active=limited(d.filter);
-  const filter=active?word("Domains · "+d.domains,"Доменов · "+d.domains):"";
-  const firefox=included(d,"browser")&&linkState.connected;
-  const waiting=firefox&&!["blocked","on"].includes(linkState.state);
-  const partial=d.partial||(firefox&&linkState.state==="blocked");
-  const extra=word("How it works","Как это работает");
+  const info=word("Protection details","Что работает");
   if(!d.enabled){
-    const text=active?word("The tracker filter stays on.","Фильтр работает отдельно."):
-      !selected.length?word("Block known trackers.","Блокировка известных трекеров."):
-      d.filter==="available"?word("Tracker blocking and Windows privacy.","Фильтр трекеров и настройки Windows."):
-      word("Your selected privacy settings.","Выбранные настройки приватности.");
-    return [word("Your privacy","Ваша приватность"),text+"\n"+
-      word("Keep your tabs and sign-ins.","Оставайтесь в своём профиле."),turnOn,extra];
+    const off=limited(d.filter)?word("Tracker filter still on","Фильтр работает отдельно"):"";
+    return [word("Protection off","Защита выключена"),off,turnOn,info];
   }
-  let text=[filter,os].filter(Boolean).join("   ·   ");
-  const firefoxText=firefox?(waiting?word("Connecting to Firefox…","Проверяем Firefox…"):linkState.state==="blocked"?
-    word("Check Firefox settings","Проверьте настройки Firefox"):word("Firefox · Tracker cookies blocked","Firefox · Cookie трекеров заблокированы")):
-    included(d,"browser")&&isFirefox(selectedBrowser())?connectPrompt:"";
-  let detail=d.canApply?word("See the remaining settings","Посмотрите подробности"):firefoxText;
-  if(!detail)detail=active&&d.alwaysOn?word("Filter stays on independently.","Фильтр работает отдельно."):
-    word("Your browser stays open.","Браузер остаётся открытым.");
-  return [partial?word("Partially protected","Частичная защита"):waiting?word("Applying settings","Включаем защиту"):
-    !firefox?word("Windows protection","Защита Windows"):word("Protection active","Защита работает"),[text,detail].filter(Boolean).join("\n"),turnOff,extra];
+  const features=firefoxFeatures(d);
+  const pending=features.some(key=>linkState[key]!=="on");
+  const pendingWindows=d.partial||d.canApply;
+  let title=word("Protection on","Защита включена");
+  let detail="";
+  if(pendingWindows){
+    title=word("Partial protection","Частичная защита");
+    detail=word("See details","Проверьте подробности");
+  }else if(features.length&&(!linkState.connected||pending)){
+    title=word("Windows protection","Защита Windows");
+    detail=!linkState.connected?connectPrompt:features.some(key=>linkState[key]==="blocked")?
+      word("Firefox settings blocked","Firefox не применил настройки"):
+      word("Waiting for Firefox…","Ждём ответ Firefox…");
+  }
+  return [title,detail,turnOff,info];
 }
 
 function nothingSelected(d){
-  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(included(d,"browser")&&linkState.connected);
+  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(firefoxFeatures(d).length&&linkState.connected);
 }
 
 function showBasic(d){
@@ -157,8 +167,8 @@ function showBasic(d){
   root.classList.remove("checking","filling","emptying");
   const noEffects=ok&&nothingSelected(d);
   root.classList.toggle("enabled",ok&&d.enabled);
-  root.classList.toggle("partial",Boolean(ok&&d.enabled&&(d.partial||noEffects||
-    (included(d,"browser")&&linkState.connected&&linkState.state!=="on"))));
+  root.classList.toggle("partial",Boolean(ok&&d.enabled&&(d.partial||d.canApply||noEffects||
+    firefoxFeatures(d).some(key=>!linkState.connected||linkState[key]!=="on"))));
   el("protect").disabled=el("applyBasic").disabled=el("undoBasic").disabled=false;
   if(!ok){
     el("protect").removeAttribute("aria-pressed");
@@ -173,7 +183,7 @@ function showBasic(d){
   const labels=basicStatus(d);
   if(noEffects){
     labels[0]=word("Choose protection","Настройте защиту");
-    labels[1]=word("Choose features or connect Firefox.","Выберите функции или подключите Firefox.");
+    labels[1]=firefoxFeatures(d).length&&!linkState.connected?connectPrompt:"";
     if(!d.enabled)labels[2]=el("applyBasic").textContent=word("Choose features","Выбрать функции");
   }
   if(d.error)labels[1]=basicError(d.error);
@@ -202,7 +212,7 @@ async function updateBasic(action){
     const progress=undo?word("Turning off…","Выключаем…"):writing?word("Turning on…","Включаем…"):word("Checking…","Проверяем…");
     const message=prompt?word("Windows may ask you to approve the filter change.","Windows может запросить разрешение на изменение фильтра."):
       word("Checking Windows settings.","Проверяем настройки Windows.");
-    basicText(word("Protection","Защита"),message,progress);
+    basicText(word("Protection","Защита"),prompt?message:"",progress);
     if(writing){
       el(undo?"undoBasic":"applyBasic").textContent=progress;
       el("basicNote").textContent=message;

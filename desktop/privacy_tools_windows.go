@@ -40,14 +40,14 @@ type isolationReply struct {
 
 // Only legacy installations need a hosts read. The native messaging host
 // uses the same read-only migration as the panel and sends no domain names.
-func firefoxProtectionEnabled(h changeHistory) bool {
+func firefoxProtectionMode(h changeHistory) firefoxMode {
 	if h.Mode == "" {
 		s := protectionState{history: h}
 		s.file, s.readErr = readSystemShield()
 		s.inspectFilter()
 		h = s.history
 	}
-	return h.browserProtection()
+	return firefoxMode{Enabled: h.browserProtection(), Claude: h.claudeProtection()}
 }
 
 func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState) func() {

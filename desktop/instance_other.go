@@ -15,4 +15,5 @@ func restoreUI(_ *exec.Cmd, _ int, _ bool) bool { return false }
 
 func panelWindow(_ *exec.Cmd) uintptr { return 0 }
 func pinPanel(_ *exec.Cmd)            {}
-func startTray(_ func()) func()       { return func() {} }
+func startTray(_, _ func()) func()    { return func() {} }
+func trayAvailable() bool             { return false }

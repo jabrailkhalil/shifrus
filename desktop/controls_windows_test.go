@@ -174,7 +174,7 @@ func TestConfigureWindowsAndFirefoxFollowTheSameSwitch(t *testing.T) {
 		}
 		h, err := b.controls.load()
 		// Avoid probing the system hosts even via the migration path.
-		if err != nil || h.Mode == "" || firefoxProtectionEnabled(h) != wantBrowser {
+		if err != nil || h.Mode == "" || firefoxProtectionMode(h).Enabled != wantBrowser {
 			t.Fatal("unexpected browser setting", err)
 		}
 		for _, spec := range preferences {

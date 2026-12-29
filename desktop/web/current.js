@@ -9,12 +9,19 @@ function usingCurrent(){
   return state.hasBasic&&!state.separate&&!state.data?.runningBrowserId;
 }
 
-let linkState={registered:false,connected:false,state:""};
+let linkState={registered:false,connected:false,state:"",claude:""};
 let linkRequest=0,linkBusy=false;
 const bridgeOn=()=>linkState.connected&&linkState.state==="on";
 const linkEnabled=()=>included(basicData,"browser");
 const isLiveSetup=()=>state.hasBasic&&state.view==="setup"&&prepare.dataset.format==="firefox";
 
+function openFirefoxSetup(){
+  if(state.busy||linkBusy||!state.data)return;
+  state.setupOrigin=state.view;
+  changeView("setup");
+  // Only an explicit Connect click can register this Windows account.
+  if(isLiveSetup()&&!linkState.connected&&!pathField.value&&!linkState.error)prepare.click();
+}
 function bridgeError(code){
   if(code==="conflict")return word("Another registration is using this name. Nothing was overwritten.","Имя занято другой программой. Её настройки сохранены.");
   if(code==="write")return word("Windows could not save the connection. Check access and try again.","Windows не удалось сохранить подключение. Проверьте права и повторите.");
@@ -100,16 +107,16 @@ function renderLinkSetup(){
     step.replaceChildren(word("In Firefox, open ","В Firefox откройте "),debugPath);
   }
   el("step2").textContent=ready&&pathField.value?
-    word("Copy the folder path. Click “Load Temporary Add-on” in Firefox and select manifest.json there.","Скопируйте путь. В Firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке."):
-    word("Set up the connection below. In Firefox, click “Load Temporary Add-on” and select manifest.json from the Shifrus folder.","Подготовьте подключение внизу. В Firefox нажмите «Загрузить временное дополнение» и выберите manifest.json по указанному пути.");
+    word("Click “Load Temporary Add-on” and select manifest.json in the folder below.","Нажмите «Загрузить временное дополнение» и выберите manifest.json из папки ниже."):
+    word("Prepare the add-on below, then load its manifest.json as a temporary add-on.","Подготовьте дополнение внизу. В Firefox загрузите его manifest.json как временное дополнение.");
   note.textContent=linkState.error?bridgeError(linkState.error):
     linkState.stale?word("Shifrus was moved. Update the connection.","Путь к Shifrus изменился. Обновите связь."):
-    linkState.connected?(linkState.state==="blocked"?
+    linkState.connected?(firefoxFeatures(basicData).some(key=>linkState[key]==="blocked")?
         word("Firefox could not apply the settings. Check for another extension or a browser policy.","Не удалось изменить настройки Firefox. Проверьте, не управляет ли ими другое расширение или политика браузера."):
-        word("Connected. The shield controls tracking protection in this profile. Disconnecting restores the previous settings.","Firefox подключён. Щит управляет защитой от отслеживания в вашем профиле. Если отключить связь, вернутся прежние настройки.")):
-    ready?word("Windows is ready. Load the add-on in your current Firefox.","Связь настроена. Загрузите дополнение в свой Firefox."):
-    word("Registers Shifrus for your Windows account. Only the shield state is sent.","Связь действует для вашей учётной записи Windows. Firefox получает только статус щита.");
-  note.classList.toggle("linked",!!linkState.connected&&linkState.state!=="blocked");
+        word("Firefox is connected. Your sign-ins are kept.","Firefox подключён. Входы на сайтах сохраняются.")):
+    ready?word("Waiting for the Firefox add-on","Ждём дополнение Firefox"):
+    word("Connect this Windows account. Firefox will receive the settings you choose.","Подключение для вашей учётной записи Windows. Firefox получит выбранные настройки.");
+  note.classList.toggle("linked",!!linkState.connected&&!firefoxFeatures(basicData).some(key=>linkState[key]==="blocked"));
   if(!pathField.value)prepare.textContent=linkState.stale?word("Update connection","Обновить связь"):
     ready?word("Show add-on path","Показать путь к дополнению"):word("Set up connection","Настроить связь");
 }
@@ -138,9 +145,8 @@ function renderCurrent(){
   const enabled=linkEnabled();
   const blocked=connected&&linkState.state==="blocked";
   title.textContent=ff?word("Keep your sign-ins","Без повторного входа"):word("In your open tabs","В открытых вкладках");
-  info.textContent=ff?word("Firefox keeps the cookies sites use to sign you in. With the add-on, the shield blocks tracking cookies and separates other third-party cookies by site.",
-    "Firefox сохранит cookie для входа. Дополнение заблокирует cookie трекеров, а остальные сторонние cookie разделит по сайтам."):
-    word("The Windows filter applies to this browser too. For extra protection on a tab, use the extension there.","Фильтр Windows работает и в этом браузере. Для дополнительной защиты отдельной вкладки установите расширение.");
+  info.textContent=ff?word("The add-on works in your current Firefox profile and keeps sign-ins.","Дополнение работает в вашем профиле Firefox и сохраняет входы на сайтах."):
+    word("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
   status.classList.toggle("linked",ff?bridgeOn():limited(basicData?.filter));
   status.textContent=!ff?(limited(basicData?.filter)?word("Windows filter active","Фильтр Windows работает"):word("System filter off","Фильтр Windows выключен")):
     linkState.error?bridgeError(linkState.error):
@@ -158,7 +164,7 @@ function renderCurrent(){
     blocked?word("Check connection","Проверить подключение"):
     linkState.registered?word("Show setup steps","Как подключить"):word("Connect Firefox","Подключить Firefox");
   action.disabled=state.busy;
-  action.onclick=choose?openChoices:shield?()=>changeView("start"):()=>changeView("setup");
+  action.onclick=choose?openChoices:shield?()=>changeView("start"):ff&&!connected?openFirefoxSetup:()=>changeView("setup");
   const manage=el("currentManage");
   manage.textContent=connected?word("Manage connection","Управление подключением"):word("Protection options","Состав защиты");
   manage.onclick=connected?()=>changeView("setup"):openChoices;
@@ -167,18 +173,20 @@ function renderCurrent(){
 
 let choiceSeq=0,choiceData=null;
 const controlsToFollow={
-  browser:[word("Cookies in Firefox","Cookie в Firefox"),word("Block trackers and keep sign-ins.","Блокировать трекеры, сохранять входы.")],
-  ads:[word("Advertising ID","Рекламный ID"),word("Limit ad personalization in apps.","Ограничить подбор рекламы.")],
-  offers:[word("Windows tips","Советы Windows"),word("Keep diagnostics out of suggestions.","Не использовать данные диагностики.")],
-  language:[word("Language list","Список языков"),word("Hide your preferred languages from sites.","Не сообщать сайтам ваши языки.")],
-  usage:[word("App launch history","История запусков"),word("Stop Windows counting launches.","Не учитывать запуски программ.")]
+  browser:[word("Block tracking cookies","Блокировать cookie трекеров"),word("Firefox keeps the cookies needed to sign in.","В Firefox останутся cookie для входа на сайты.")],
+  claude:[word("Filter trackers on Claude","Фильтр при открытии Claude"),word("Block known third-party trackers on claude.ai in Firefox.","Блокировать известные сторонние трекеры на claude.ai в Firefox.")],
+  ads:[word("Hide advertising ID","Скрыть рекламный ID"),word("Limit ad personalization in Windows apps.","Ограничить подбор рекламы в приложениях Windows.")],
+  offers:[word("Limit personalized tips","Ограничить подбор советов"),word("Keep diagnostics out of suggestions.","Не использовать данные диагностики для советов Windows.")],
+  language:[word("Hide language list","Скрыть список языков"),word("Hide preferred languages from sites that use the Windows setting.","Скрыть языки от сайтов, которые используют этот параметр Windows.")],
+  usage:[word("Stop counting app launches","Не учитывать запуски программ"),word("Fewer personalized suggestions in Start and Search.","В «Пуске» и поиске будет меньше личных рекомендаций.")]
 };
 function openChoices(){
   if(state.busy||!state.hasBasic)return;
   changeView("privacy");
-  showPrivacy("Choice");
 }
-el("choiceFilter").textContent=word("Tracker categories and exceptions","Категории трекеров и исключения");
+el("choiceFilter").textContent=word("Tracker filter","Фильтр трекеров");
+el("choiceMore").textContent=word("Tools","Инструменты");
+el("choiceMore").onclick=()=>{if(!state.busy)showPrivacy("hub")};
 el("choiceFilter").onclick=()=>showPrivacy("Shield");
 const followControls={};
 for(const [id,[title,description]] of Object.entries(controlsToFollow)){
@@ -191,6 +199,7 @@ for(const [id,[title,description]] of Object.entries(controlsToFollow)){
   box.type="checkbox";
   box.setAttribute("role","switch");
   box.setAttribute("aria-label",title);
+  box.setAttribute("aria-description",description);
   label.title=description;
   box.disabled=true;
   label.append(copy,box);
@@ -205,11 +214,20 @@ for(const [id,[title,description]] of Object.entries(controlsToFollow)){
 function choiceSummary(){
   if(!choiceData||state.busy)return;
   const label=el("choiceTip");
-  label.textContent=choiceData.error?basicError(choiceData.error):choiceData.enabled?
-    word("Changes apply immediately.","Изменения применяются сразу."):
-    word("The shield activates these together.","Эти функции включаются вместе со щитом.");
-  followControls.browser.previousElementSibling.lastElementChild.textContent=
-    linkState.connected?controlsToFollow.browser[1]:word("Connect on the Browser tab.","Подключите во вкладке «Браузер».");
+  const installed=linkState.connected||linkState.registered||state.data?.browsers?.some(isFirefox);
+  for(const key of ["browser","claude"])followControls[key].parentElement.hidden=!installed;
+  const wants=firefoxFeatures(choiceData);
+  const connect=wants.length&&!linkState.connected;
+  const blocked=wants.some(key=>linkState[key]==="blocked");
+  const hint=choiceData.enabled?word("Changes apply immediately","Изменения применяются сразу"):word("Active with the shield","Включатся вместе с защитой");
+  label.textContent=choiceData.error?basicError(choiceData.error):hint;
+  if(!choiceData.error&&(connect||blocked)){
+    const link=pcBtn(connect?connectPrompt:word("Check Firefox","Проверить Firefox"),"link-button");
+    link.id="choiceConnect";
+    link.title=connect?word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows"):link.textContent;
+    link.onclick=openFirefoxSetup;
+    label.replaceChildren(link);
+  }
 }
 async function loadChoices(excluded){
   const save=Array.isArray(excluded),seq=++choiceSeq;
@@ -223,7 +241,7 @@ async function loadChoices(excluded){
     refreshConnection();
   }
   for(const box of Object.values(followControls))box.disabled=true;
-  el("choiceFilter").disabled=true;
+  el("choiceMore").disabled=el("choiceFilter").disabled=true;
   el("choiceTip").textContent=save?word("Saving…","Сохраняем…"):word("Checking…","Проверяем…");
   let next;
   try{
@@ -234,7 +252,7 @@ async function loadChoices(excluded){
     if(save){state.busy=false;render()}
     if(seq!==choiceSeq||state.view!=="privacy"||pcScreen!=="Choice")return;
     if(next?.revision)choiceData=basicData=next;
-    el("choiceFilter").disabled=false;
+    el("choiceMore").disabled=el("choiceFilter").disabled=false;
     for(const [id,box] of Object.entries(followControls)){
       box.disabled=!choiceData;
       box.checked=Boolean(choiceData)&&included(choiceData,id);

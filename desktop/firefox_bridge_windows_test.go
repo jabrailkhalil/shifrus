@@ -146,20 +146,27 @@ func firefoxFrame(data string) []byte {
 
 func TestFirefoxWireFormat(t *testing.T) {
 	var out bytes.Buffer
-	if writeFirefoxMode(&out, true) != nil || !bytes.Equal(out.Bytes(), firefoxFrame(`{"enabled":true}`)) {
+	if writeFirefoxMode(&out, firefoxMode{Enabled: true}) != nil || !bytes.Equal(out.Bytes(), firefoxFrame(`{"enabled":true,"claude":false}`)) {
 		t.Fatal(out.String())
 	}
 	for _, state := range []string{"on", "off", "blocked"} {
-		if got := readFirefoxAck(bytes.NewReader(firefoxFrame(`{"state":"` + state + `"}`))); got != state {
+		if got := readFirefoxAck(bytes.NewReader(firefoxFrame(`{"state":"` + state + `"}`))); got != (firefoxAck{State: state}) {
 			t.Fatal(got)
 		}
+		for _, claude := range []string{"on", "off", "blocked"} {
+			got := readFirefoxAck(bytes.NewReader(firefoxFrame(`{"claude":"` + claude + `","state":"` + state + `"}`)))
+			if got != (firefoxAck{State: state, Claude: claude}) {
+				t.Fatal(got)
+			}
+		}
 	}
-	for _, raw := range []string{`{"state":"on","url":"bad"}`, `{"state":"on","state":"off"}`, `{"state":"run"}`, `{"State":"off"}`, `{"state":true}`, `{"state":"off"}null`, strings.Repeat(" ", 130)} {
-		if readFirefoxAck(bytes.NewReader(firefoxFrame(raw))) != "" {
+	for _, raw := range []string{`{"state":"on","url":"bad"}`, `{"state":"on","state":"off"}`, `{"state":"run"}`, `{"State":"off"}`, `{"state":true}`, `{"state":"off"}null`, strings.Repeat(" ", 130),
+		`{"state":"on","claude":"on","claude":"off"}`, `{"claude":"on"}`, `{"state":"on","claude":true}`, `{"state":"off","claude":"ok"}`, `{"state":"off","Claude":"on"}`} {
+		if readFirefoxAck(bytes.NewReader(firefoxFrame(raw))) != (firefoxAck{}) {
 			t.Fatal("accepted", raw)
 		}
 	}
-	if readFirefoxAck(bytes.NewReader([]byte{255, 255, 255, 255})) != "" {
+	if readFirefoxAck(bytes.NewReader([]byte{255, 255, 255, 255})) != (firefoxAck{}) {
 		t.Fatal("accepted oversized input")
 	}
 	if firefoxNativeEntry(nil) || firefoxNativeEntry([]string{"--no-ui"}) || !firefoxNativeEntry([]string{"unknown.json", "other"}) {
@@ -173,24 +180,61 @@ func TestFirefoxAcknowledgements(t *testing.T) {
 	if a == 0 || both == 0 {
 		t.Fatal("no local events")
 	}
-	if b.acknowledged() != "on" {
+	if b.acknowledged() != (firefoxAck{State: "on"}) {
 		t.Fatal("missing on")
 	}
 	syscall.CloseHandle(a)
-	if b.acknowledged() != "on" {
+	if b.acknowledged() != (firefoxAck{State: "on"}) {
 		t.Fatal("one remaining host")
 	}
 	off := b.retain("off")
-	if b.acknowledged() != "blocked" {
+	if b.acknowledged() != (firefoxAck{State: "blocked"}) {
 		t.Fatal("mixed replies")
 	}
 	syscall.CloseHandle(both)
-	if b.acknowledged() != "off" {
+	if b.acknowledged() != (firefoxAck{State: "off"}) {
 		t.Fatal("one host")
 	}
 	syscall.CloseHandle(off)
-	if b.acknowledged() != "" {
+	if b.acknowledged() != (firefoxAck{}) {
 		t.Fatal("stale connections")
+	}
+}
+
+func TestFirefoxPairAcknowledgement(t *testing.T) {
+	b := fixtureFirefox(t)
+	if !b.action("register").Registered {
+		t.Fatal("registration")
+	}
+	check := func(cookie, claude string) {
+		t.Helper()
+		if got := b.action("status"); !got.Connected || !got.Registered || got.State != cookie || got.Claude != claude {
+			t.Fatal(got, cookie, claude)
+		}
+	}
+	add := func(name string) func() {
+		t.Helper()
+		h := b.retain(name)
+		if h == 0 {
+			t.Fatal("no marker")
+		}
+		return func() { syscall.CloseHandle(h) }
+	}
+	first := add("on.on")
+	check("on", "on")
+	second := add("on.off")
+	check("on", "blocked")
+	second()
+	third := add("off.on")
+	check("blocked", "on")
+	third()
+	legacy := add("on")
+	check("on", "blocked")
+	first()
+	check("on", "")
+	legacy()
+	if got := b.action("status"); got.Connected || got.Claude != "" || got.State != "" {
+		t.Fatal(got)
 	}
 }
 
@@ -206,9 +250,12 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		b.servePort(server, server, func() (bool, bool) { v := mode.Load(); return v == 1, v != 2 }, 10*time.Millisecond, time.Second)
+		b.servePort(server, server, func() (firefoxMode, bool) {
+			v := mode.Load()
+			return firefoxMode{Enabled: v&1 != 0, Claude: v&2 != 0}, v != -1
+		}, 10*time.Millisecond, time.Second)
 	}()
-	exchange := func(enabled bool, reply string) {
+	exchange := func(enabled firefoxMode, reply string) {
 		t.Helper()
 		var want bytes.Buffer
 		_ = writeFirefoxMode(&want, enabled)
@@ -216,11 +263,11 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 		if _, e := io.ReadFull(port, got); e != nil || !bytes.Equal(got, want.Bytes()) {
 			t.Fatal(e, string(got))
 		}
-		if _, e := port.Write(firefoxFrame(`{"state":"` + reply + `"}`)); e != nil {
+		if _, e := port.Write(firefoxFrame(reply)); e != nil {
 			t.Fatal(e)
 		}
 	}
-	wait := func(state string) {
+	wait := func(state firefoxAck) {
 		t.Helper()
 		end := time.Now().Add(900 * time.Millisecond)
 		for time.Now().Before(end) {
@@ -231,17 +278,28 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 		}
 		t.Fatalf("expected %q got %q", state, b.acknowledged())
 	}
-	exchange(false, "off")
-	wait("off")
-	mode.Store(1)
-	exchange(true, "on")
-	wait("on")
+	exchange(firefoxMode{}, `{"state":"off"}`)
+	wait(firefoxAck{State: "off"})
+	mode.Store(3)
+	exchange(firefoxMode{Enabled: true, Claude: true}, `{"state":"on","claude":"on"}`)
+	wait(firefoxAck{"on", "on"})
 	mode.Store(2)
-	exchange(false, "off")
+	exchange(firefoxMode{Claude: true}, `{"state":"off","claude":"on"}`)
+	wait(firefoxAck{"off", "on"})
+	mode.Store(1)
+	exchange(firefoxMode{Enabled: true}, `{"state":"on","claude":"on"}`)
+	// A stale site acknowledgement must not mark the new pair active.
+	wait(firefoxAck{})
+	if _, e := port.Write(firefoxFrame(`{"state":"on","claude":"blocked"}`)); e != nil {
+		t.Fatal(e)
+	}
+	wait(firefoxAck{"on", "blocked"})
+	mode.Store(-1)
+	exchange(firefoxMode{}, `{"state":"off","claude":"off"}`)
 	select {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("did not stop")
 	}
-	wait("")
+	wait(firefoxAck{})
 }
