@@ -102,7 +102,7 @@ function changeView(view, intent="home", last=false) {
   if (state.busy || !state.data) return;
   if (state.data.runningBrowserId && view==="catalog") return;
   const before=state.view;
-  if(before==="privacy") clearPCResults();
+  if(before==="privacy") closePrivacy();
   state.view=view;
   state.intent=intent;
   state.feedback="";
@@ -114,7 +114,7 @@ function changeView(view, intent="home", last=false) {
     (entries.length ? browserList : el("rescan")).focus({preventScroll:true});
     highlightChoice(state.highlight);
   } else if (view==="setup"||view==="privacy") {
-    el("profileMode").focus();
+    if(view==="privacy") showPrivacy("hub"); else el("profileMode").focus();
   } else if (before==="setup") el("tabMode").focus();
   else if (before==="privacy") el("pcButton").focus();
   else if (!choice.disabled) choice.focus();
@@ -126,7 +126,11 @@ choice.addEventListener("keydown",event=>{
     changeView("catalog","home",event.key==="ArrowUp");
   }
 });
-el("profileMode").addEventListener("click",()=>changeView("home"));
+function backToParent(){
+  if(state.view==="privacy" && pcScreen!=="hub")showPrivacy("hub");
+  else changeView("home");
+}
+el("profileMode").addEventListener("click",backToParent);
 el("tabMode").addEventListener("click",()=>{
   if (!selectedBrowser() && state.data?.browsers?.length) changeView("catalog","setup");
   else changeView("setup");
@@ -134,7 +138,7 @@ el("tabMode").addEventListener("click",()=>{
 document.addEventListener("keydown",event=>{
   if (event.key==="Escape" && state.view!=="home" && !state.busy) {
     event.preventDefault();
-    changeView("home");
+    backToParent();
   }
 });
 
@@ -573,96 +577,6 @@ for(const id of ["localOnly","syncIP"]) {
     render();
   });
 }
-
-el("pcLabel").textContent=word("PC privacy","Приватность ПК");
-el("pcTitle").textContent=word("Windows settings","Разрешения Windows");
-el("pcButton").title=word("Manage permissions and inspect active TCP connections","Настройки доступа и проверка активных TCP-соединений");
-el("pcButton").addEventListener("click",()=>changeView("privacy"));
-el("connectionTitle").textContent=word("Network connections","Подключения к сети");
-el("pcHelp").textContent=word("See apps with open external TCP connections. Names stay in this window. A connection alone does not mean data collection.",
-  "Покажем программы с внешними TCP-соединениями. Имена останутся в этом окне. Подключение само по себе не означает сбор данных.");
-const tcpLabel=word("Show connected apps","Показать программы");
-el("checkTCP").textContent=tcpLabel;
-
-let pcRequest=0;
-function clearPCResults(){
-  ++pcRequest;
-  el("clearTCP").hidden=true;
-  el("appConnections").replaceChildren();
-  el("appConnections").hidden=true;
-  el("pcStatus").hidden=true;
-  el("pcStatus").textContent="";
-  el("checkTCP").textContent=tcpLabel;
-  el("checkTCP").disabled=false;
-}
-function pcStatus(text){
-  el("pcStatus").textContent=text;
-  el("pcStatus").hidden=!text;
-}
-
-for(const [id,en,ru] of [
-  ["camera","Camera","Камера"],["mic","Microphone","Микрофон"],
-  ["location","Location","Геопозиция"],["diagnostics","Diagnostics","Диагностика"],
-  ["security","Windows Security","Безопасность Windows"]
-]){
-  const btn=document.createElement("button");
-  btn.type="button";
-  btn.className="sub-btn";
-  btn.textContent=word(en,ru);
-  btn.title=word("Open Windows settings for ","Открыть в параметрах Windows — ")+btn.textContent;
-  btn.addEventListener("click",async()=>{
-    if(state.view!=="privacy")return;
-    btn.disabled=true;
-    const seq=pcRequest;
-    try{
-      const result=await fetch("/api/privacy/"+id,{method:"POST",headers:apiHeaders()});
-      if(!result.ok)throw Error();
-    }catch{
-      if(seq===pcRequest)pcStatus(word("Open Settings in Windows to review this permission.","Проверьте этот раздел в параметрах Windows."));
-    }finally{btn.disabled=false;}
-  });
-  el("pcActions").append(btn);
-}
-
-el("clearTCP").textContent=word("Clear list","Скрыть список");
-el("clearTCP").title=word("Remove the list from this window","Удалить результат проверки из окна");
-el("clearTCP").addEventListener("click",()=>{
-  clearPCResults();
-  el("checkTCP").focus({preventScroll:true});
-});
-el("checkTCP").addEventListener("click",async()=>{
-  if(state.view!=="privacy")return;
-  clearPCResults();
-  const seq=pcRequest;
-  const btn=el("checkTCP"), list=el("appConnections");
-  btn.disabled=true;
-  btn.textContent=word("Checking…","Проверяем…");
-  try{
-    const reply=await fetch("/api/privacy/connections",{method:"POST",headers:apiHeaders(),cache:"no-store"});
-    if(!reply.ok)throw Error();
-    const data=await reply.json();
-    if(seq!==pcRequest)return;
-    for(const entry of data.apps){
-      const row=document.createElement("li"),name=document.createElement("bdi"),num=document.createElement("span");
-      name.textContent=entry.name||word("Name unavailable","Имя недоступно");
-      num.textContent=String(entry.count);
-      row.append(name,num);
-      list.append(row);
-    }
-    list.hidden=!data.apps.length;
-    list.scrollTop=0;
-    el("clearTCP").hidden=list.hidden;
-    const message=data.apps.length?word("App · TCP connections","Программа · соединения TCP"):word("No external TCP connections found.","Внешних TCP-соединений не найдено.");
-    pcStatus(message+(data.partial?word(" · Partial results"," · Неполные данные"):""));
-    btn.textContent=word("Refresh","Обновить");
-    btn.disabled=false;
-  }catch{
-    if(seq!==pcRequest)return;
-    btn.textContent=tcpLabel;
-    pcStatus(word("Windows could not provide this list.","Не удалось прочитать список подключений Windows."));
-  }finally{if(seq===pcRequest)btn.disabled=false;}
-});
-window.addEventListener("pagehide",clearPCResults);
 
 const eventSource = new EventSource(`/api/events?token=${encodeURIComponent(apiToken)}`);
 const closeEvents = () => eventSource.close();

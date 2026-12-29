@@ -289,33 +289,13 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
 #regionChoice button:hover:enabled {color:var(--text)}
 #regionChoice button[aria-pressed=true] {background:#303035;color:var(--text);font-weight:550}
 #regionChoice button:disabled {cursor:default}
-#privacyPage {display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;overflow:auto;scrollbar-width:thin;padding:3px;}
-#privacyPage h1,#privacyPage h2 {margin:0;font-size:16px;line-height:1.3;font-weight:600;}
-#privacyPage h2 {margin-top:7px;}
-#privacyPage p {font-size:12px;color:#bcbcc5;line-height:1.45;margin:0;}
-#pcActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
-#pcActions button {min-height:31px;padding:5px;background:var(--surface);overflow-wrap:anywhere;}
-#pcActions button:hover {background:var(--surface-elevated)}
-#pcActions button:last-child {grid-column:span 2}
-#checkTCP {flex:none;min-height:34px;color:var(--accent);}
-#appConnections {margin:0;padding:0 10px;overflow:auto;min-height:84px;scrollbar-width:thin;background:var(--surface);
-  border:1px solid var(--border); border-radius:11px;}
-#appConnections:focus-visible {outline:1px solid var(--accent)}
-#appConnections li {padding:6px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;}
-#appConnections bdi {overflow-wrap:anywhere;}
-#appConnections li+li {border-top:1px solid var(--border);}
-#appConnections li span {color:var(--accent);font-variant-numeric:tabular-nums;}
-#privacyPage:has(#appConnections:not([hidden])) #pcHelp {display:none;}
 @media (max-height:440px) {
   #regionChoice {margin-top:7px}
   .hero {padding:8px 0}
   .hero-time {font-size:39px}
   .hero-tz {margin-top:4px}
-  #privacyPage {gap:6px}
 }
 @media (max-height:360px) {
-  #privacyPage {gap:4px;}
-  #pcActions button {min-height:26px;padding:3px}
   #regionChoice button {font-size:12px;padding:4px}
   #regionChoice {margin-top:5px}
   .hero {padding:5px 0;}
@@ -324,17 +304,76 @@ button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--acce
   #profileHelp {line-height:1.3}
   #preview {padding:3px;font-size:12px}
   #tabMode {font-size:12px}
-  #appConnections {min-height:68px}
-  #privacyPage h2 {margin-top:2px}
 }
-
-#pcTools {margin-top:0;gap:6px;flex:none;}
-#pcTools button {min-height:33px;flex:1 1 0;padding:5px 8px;}
-#privacyPage:has(#appConnections:not([hidden])) :is(#pcTitle,#pcActions) {display:none;}
-#privacyPage:has(#appConnections:not([hidden])) #connectionTitle {margin:0 0 3px;}
-#appConnections {max-height:100%;padding-block:3px;scroll-padding-block:3px;}
-#appConnections li {padding:8px 0;}
 @media (forced-colors:active) {
   #regionChoice button[aria-pressed=true] {outline:1px solid Highlight;}
   #browserList [aria-selected=true] {text-decoration:underline;}
+}
+
+/* PC privacy stays inside the same panel and uses native scrolling. */
+#privacyPage {display:flex;flex-direction:column;min-height:0;flex:1;gap:11px;overflow:auto;overscroll-behavior:contain;
+  padding:4px;scroll-padding-block:5px;margin-inline:-4px;scrollbar-width:thin;overflow-wrap:anywhere;}
+#pcTitle {font-size:19px;line-height:1.25;font-weight:600;letter-spacing:-.3px;margin:0;outline:none;}
+#privacyPage :is(p,ol) {margin:0;color:#b9b9c3;font-size:13px;line-height:1.45}
+.pcStack {display:flex;flex-direction:column;gap:9px;min-width:0;}
+#privacyPage .sub-btn {min-height:36px;padding:7px 10px;flex:none;}
+#privacyHub {gap:6px;}
+.pcCard {display:flex;align-items:center;gap:11px;width:100%;text-align:start;
+  background:var(--surface);border:1px solid var(--border);border-radius:11px;
+  min-height:55px;cursor:pointer;padding:9px 10px;color:var(--text);}
+.pcCard:hover {background:var(--surface-elevated);border-color:var(--border-strong);}
+.pcCard:active {background:#232326;}
+.pcCard>svg {width:15px;height:15px;flex:none;color:#a6a6b0;margin-inline-start:auto;}
+.pcCard:dir(rtl)>svg,#profileMode:dir(rtl)>svg {transform:scaleX(-1);}
+.pcIcon {width:32px;height:32px;flex:none;color:var(--accent);border-radius:9px;
+  background:rgba(242,184,141,.09);display:grid;place-items:center;}
+.pcIcon svg {height:19px;width:19px;}
+.pcCard strong,.pcSetting strong {font-weight:550;font-size:14px;line-height:1.3;display:block;}
+.pcCard small,.pcState {display:block;margin-top:3px;color:#b5b5bf;font-size:12px;line-height:1.32;}
+.pcSetting {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;
+  padding:10px 11px;background:var(--surface);border:1px solid var(--border);border-radius:11px;}
+.pcSetting p {grid-column:1/-1;}
+#privacyPage .pcSetting p {font-size:12px;}
+#privacyPage .pcSetting button {font-size:12px;max-width:106px;min-height:31px;color:var(--accent);padding:6px 9px;}
+.pcState:is(.limited,.reversible){color:#91d6af;}
+.pcState.external {color:var(--accent)}
+#pcTip[role=status] {min-height:2.9em;}
+#pcActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+#privacyPage #pcActions button {min-height:32px;padding:5px 7px;font-size:12px;}
+#pcActions button,#webLaunch button {background:var(--surface);}
+#pcActions button:hover:enabled,#webLaunch button:hover:enabled {background:var(--surface-elevated);}
+#webLaunch button {justify-content:start;padding:9px 12px;min-height:44px;text-align:start;}
+#webLaunch .browser-icon {flex:none;}
+#privacyPage #pcStatus {color:var(--accent);}
+#offlineSteps {padding-inline-start:19px;}
+#offlineSteps li+li {margin-top:6px;}
+#offlineSteps li::marker {color:var(--accent);}
+#wsbDirectory {width:100%;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);
+  color:var(--text);font-size:13px;padding:8px;}
+#privacyNet {flex:1;min-height:0;}
+#pcTools {flex:none;gap:7px;margin:0;}
+#pcTools button {flex:1 1 0;min-width:0;}
+#appConnections {margin:0;overflow:auto;min-height:92px;scrollbar-width:thin;background:var(--surface);
+  padding:3px 11px;border:1px solid var(--border);border-radius:10px;scroll-padding-block:3px;}
+#appConnections li {padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;}
+#appConnections:focus-visible,#wsbDirectory:focus-visible {outline:1px solid var(--accent)}
+#appConnections li+li {border-top:1px solid var(--border);}
+#appConnections li bdi {min-width:0;overflow-wrap:anywhere;}
+#appConnections li span {flex:none;white-space:nowrap;color:var(--accent);font-variant-numeric:tabular-nums;}
+#privacyNet:has(#appConnections:not([hidden])) #pcHelp {display:none;}
+@media (max-height:370px), (max-width:330px) {
+  #pcTitle {font-size:17px}
+  #privacyPage {gap:7px}
+  #privacyHub {gap:4px}
+  .pcCard {min-height:45px;padding:5px 8px;gap:8px;}
+  .pcIcon {width:28px;height:28px;}
+  .pcCard strong,.pcSetting strong {font-size:13px}
+  .pcCard small {font-size:11.5px;margin-top:1px;}
+  .pcCard>svg {width:13px}
+  #privacyPage :is(p,ol) {font-size:12px;}
+  .pcStack {gap:7px;}
+  #privacyPage .sub-btn {font-size:12px;min-height:32px;}
+  #pcActions {gap:5px;}
+  #pcActions button {padding:6px;}
+  #privacyPage .pcSetting {padding:8px}
 }

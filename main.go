@@ -87,7 +87,9 @@ type stateResponse struct {
 	AppVersion        string            `json:"appVersion"`
 	Browsers          []browser.Browser `json:"browsers"`
 	SelectedBrowserID string            `json:"selectedBrowserId"`
+	WebBrowsers       []string          `json:"webBrowsers,omitempty"`
 	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
+	SandboxLauncher   bool              `json:"sandboxLauncher"`
 	CanPick           bool              `json:"canPick"`
 	HasManual         bool              `json:"hasManual"`
 	ChoiceTemporary   bool              `json:"choiceTemporary,omitempty"`
@@ -113,6 +115,7 @@ func (a *appState) snapshot() stateResponse {
 		SelectedBrowserID: a.selectedBrowserID,
 		CanPick:           a.canPick,
 		HasPCPrivacy:      runtime.GOOS == "windows",
+		SandboxLauncher:   sandboxLauncher(),
 		HasManual:         a.choice.ManualPath != "",
 		ChoiceTemporary:   a.choiceTemporary,
 		RunningBrowserID:  a.runningBrowserID,
@@ -120,6 +123,11 @@ func (a *appState) snapshot() stateResponse {
 		UpdateAvailable:   a.updateAvailable,
 		UpdateStatus:      a.updateStatus,
 		UpdateError:       a.updateError,
+	}
+	for _, b := range a.browsers {
+		if browser.WebSupported(b) {
+			resp.WebBrowsers = append(resp.WebBrowsers, b.ID)
+		}
 	}
 	if !a.lastGeoSuccess.IsZero() {
 		when := a.lastGeoSuccess
@@ -799,6 +807,11 @@ func main() {
 	mux.HandleFunc("/api/local", state.serveLocal)
 	if runtime.GOOS == "windows" {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
+		if !*noUI {
+			mux.Handle("/api/privacy/controls", newControls())
+			mux.HandleFunc("/api/privacy/claude", state.serveWeb)
+			mux.Handle("/api/privacy/offline", &offlineFolder{})
+		}
 	}
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

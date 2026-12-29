@@ -46,17 +46,40 @@
       </div>
     </section>
 
-    <section id="privacyPage" hidden>
-      <h1 id="pcTitle"></h1>
-      <div id="pcActions"></div>
-      <h2 id="connectionTitle"></h2>
-      <p id="pcHelp"></p>
-      <div class="catalog-actions" id="pcTools">
-        <button type="button" class="sub-btn" id="checkTCP" aria-describedby="pcHelp"></button>
-        <button type="button" class="sub-btn" id="clearTCP" hidden></button>
-      </div>
+    <section id="privacyPage" hidden aria-labelledby="pcTitle">
+      <h1 id="pcTitle" tabindex="-1"></h1>
+      <nav id="privacyHub" class="pcStack"></nav>
+      <section id="privacyOptions" class="pcStack" hidden>
+        <p id="pcTip" role="status"></p>
+        <div id="settingRows" class="pcStack"></div>
+        <button type="button" class="link-button" id="recheck"></button>
+      </section>
+      <section id="privacyWeb" class="pcStack" hidden>
+        <p id="webTip"></p>
+        <div id="webLaunch" class="pcStack"></div>
+        <p id="webNotice"></p>
+      </section>
+      <section id="privacyOffline" class="pcStack" hidden>
+        <p id="offlineTip"></p>
+        <ol id="offlineSteps"></ol>
+        <button type="button" class="sub-btn" id="createWSB"></button>
+        <input id="wsbDirectory" readonly hidden>
+      </section>
+      <section id="privacyLinks" class="pcStack" hidden>
+        <p id="winTip"></p>
+        <div id="pcActions"></div>
+        <p id="winLimits"></p>
+      </section>
+      <section id="privacyNet" class="pcStack" hidden>
+        <p id="pcHelp"></p>
+        <div class="catalog-actions" id="pcTools">
+          <button type="button" class="sub-btn" id="checkTCP" aria-describedby="pcHelp"></button>
+          <button type="button" class="sub-btn" id="clearTCP" hidden></button>
+        </div>
+        <p id="connectionTitle" hidden></p>
+        <ul id="appConnections" tabindex="0" aria-labelledby="connectionTitle" hidden></ul>
+      </section>
       <p id="pcStatus" role="status" hidden></p>
-      <ul id="appConnections" tabindex="0" aria-labelledby="connectionTitle" hidden></ul>
     </section>
     <section id="tabSetup" hidden>
       <h1 id="setupTitle"></h1>
@@ -92,5 +115,6 @@
     <p class="error-text hidden" id="errorText" role="status" aria-live="polite"></p>
   </main>
   <script src="/app.js"></script>
+  <script src="/pc.js"></script>
 </body>
 </html>

@@ -2,9 +2,13 @@ package main
 
 import (
 	"errors"
-	"shifrus/internal/browser"
+	"os"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"unsafe"
+
+	"shifrus/internal/browser"
 )
 
 var (
@@ -12,6 +16,18 @@ var (
 	imageQuery   = browser.SystemDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
 	settingsOpen = browser.SystemDLL("shell32.dll").NewProc("ShellExecuteW")
 )
+
+// This only checks for the system launcher. Feature availability and
+// virtualization support can still vary. Do not start it during discovery.
+var sandboxLauncher = sync.OnceValue(func() bool {
+	dir := filepath.Dir(browser.SystemDLL("kernel32.dll").Name)
+	for _, name := range []string{"WindowsSandbox.exe", "WindowsSandboxClient.exe"} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+})
 
 // IP Helper may grow the table between the size request and second call.
 func readTable(family uintptr) ([]byte, error) {

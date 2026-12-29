@@ -24,6 +24,13 @@ type connectionSummary struct {
 var snapshotLock sync.Mutex
 
 var privacySettings = map[string]string{
+	"general":     "ms-settings:privacy-general",
+	"clipboard":   "ms-settings:clipboard",
+	"startup":     "ms-settings:startupapps",
+	"files":       "ms-settings:privacy-broadfilesystemaccess",
+	"capture":     "ms-settings:privacy-graphicscaptureprogrammatic",
+	"appinfo":     "ms-settings:privacy-appdiagnostics",
+	"account":     "ms-settings:privacy-accountinfo",
 	"camera":      "ms-settings:privacy-webcam",
 	"mic":         "ms-settings:privacy-microphone",
 	"location":    "ms-settings:privacy-location",
