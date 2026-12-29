@@ -10,11 +10,10 @@ const assessment={
   blocked:word("A rule blocks the site or all region services.","Правила блокируют сайт или все сервисы региона."),
   match:word("Matching rules. Only matching services will be used.","Используем сервисы с тем же маршрутом."),
   unknown:word("No reliable match. Use a manual time zone.","Маршрут не определён. Выберите пояс вручную."),
-  split:word("Split routing. Compare a site or choose a time zone.","Раздельные маршруты. Укажите сайт или выберите пояс вручную."),
+  split:word("Sites take different routes. Local time is the default.","У сайтов разные маршруты. По умолчанию оставим местное время."),
   possible:word("Routes may differ. The region service only sees its own connection.","Маршруты могут различаться. Сервис видит только своё подключение."),
   service:word("No split detected. The site may still use a different route.","Разделение не обнаружено. У сайта всё равно может быть другой маршрут.")
 };
-el("manualZone").textContent=word("Manual","Вручную");
 el("manualZone").title=word("Pick a time zone without an IP lookup","Выбрать часовой пояс без проверки IP");
 el("zoneTitle").textContent=word("Time zone","Часовой пояс");
 el("zoneQuery").placeholder=word("Search city or UTC","Найти город или UTC");
@@ -30,7 +29,8 @@ el("shieldRoutes").textContent=word("Check VPN compatibility","Проверит�
 el("routeLabel").title=word("Review the routing rules","Проверить правила маршрутизации");
 
 function resetRegion(){
- state.syncIP=false;state.zone="";state.policy={};state.feedback="";state.hasPreview=false;
+ state.syncIP=false;state.privateMode=true;state.allowSite=false;state.routeFallback=false;
+ state.zone="";state.policy={};state.feedback="";state.hasPreview=false;
  el("siteName").value="";
 }
 function enterPage(view) {
@@ -53,14 +53,42 @@ function leaveRegionPage(){
 function setMode(mode,policy={}){
  if(state.data?.runningBrowserId)return;
  resetRegion();state.policy=policy;
+ state.privateMode=mode==="private"||mode==="privateSite"||mode==="fallback";
+ state.allowSite=mode==="privateSite";
+ state.routeFallback=mode==="fallback";
  state.syncIP=mode==="ip";
  state.zone=policy.zone||"";
  originPage="home";
  leaveRegionPage();
 }
+el("privateOnly").onclick=()=>setMode("private");
+el("privateSite").onclick=()=>setMode("privateSite");
 el("localOnly").onclick=()=>setMode("local");
 el("manualZone").onclick=()=>enterPage("zones");
-for(const id of ["syncIP","routeLabel","netRoutes","shieldRoutes"])el(id).onclick=()=>enterPage("routes");
+for(const id of ["routeLabel","netRoutes","shieldRoutes"])el(id).onclick=()=>enterPage("routes");
+// Selecting IP mode only reads local routing rules. A location request needs
+// a separate launch or explicit preview. Never guess a site on split routes.
+el("syncIP").onclick=async()=>{
+ if(state.busy||state.refreshing||state.view!=="modes")return;
+ const seq=++routeSeq;
+ state.refreshing=true;
+ el("syncIP").setAttribute("aria-busy","true");
+ render();
+ let eligible=false,policy={};
+ try{
+   const reply=await fetch("/api/routes",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+     body:JSON.stringify({browserId:state.selectedBrowserId}),signal:AbortSignal.timeout(6000)});
+   const report=await readJSONSafe(reply);
+   eligible=reply.ok&&report.status==="service"&&!report.split;
+   if(eligible&&report.target)policy={expected:report.target};
+ }catch{ /* Local time is safe when route checks fail. */ }
+ finally{
+   state.refreshing=false;
+   el("syncIP").removeAttribute("aria-busy");
+   if(seq===routeSeq&&state.view==="modes")setMode(eligible?"ip":"fallback",policy);
+   else render();
+ }
+};
 el("chooseZone").onclick=()=>changeView("zones");
 function startRegionPage(view){
  if(view==="routes"){

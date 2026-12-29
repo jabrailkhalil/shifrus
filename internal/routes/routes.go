@@ -38,9 +38,10 @@ func proxy(key string) path {
 }
 
 type profile struct {
-	hosts  string
-	split  bool
-	lookup func(string, string) path
+	hosts   string
+	split   bool
+	uniform bool // Explicit client-wide mode, independent of domain and process
+	lookup  func(string, string) path
 }
 
 type signals struct {
@@ -128,6 +129,11 @@ func compare(s signals, p profile, host, browser, self string, services []string
 		r.Status = "blocked"
 	case r.Split:
 		r.Status = "split"
+	case p.uniform && s.tunnel && !s.proxy && !s.uncertain && (first.kind == "direct" || first.kind == "proxy"):
+		// Global/direct mode is the only client-wide rule we can use
+		// without a target. A system proxy can still override the browser.
+		r.Status = "service"
+		r.Target = first.kind
 	case s.tunnel || s.proxy || s.client != "" || s.uncertain:
 		r.Status = "possible"
 	default:

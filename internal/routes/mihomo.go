@@ -205,6 +205,7 @@ func mihomo(data []byte, selected map[string]string, read func(string) []byte) p
 	}
 	if c.Mode == "direct" || c.Mode == "global" {
 		p.split = false
+		p.uniform = true
 		p.lookup = func(string, string) path {
 			if c.Mode == "direct" {
 				return direct

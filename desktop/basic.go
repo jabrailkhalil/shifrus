@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// Basic protection shares the same locks, policy checks and undo file as the
-// individual settings. Lock order is always filter first, then preferences.
+// Basic protection and the detailed filter editor share one mode and one
+// undo file. Lock order is always filter first, then preferences.
 type basicProtection struct {
 	controls *controls
 	shield   *shieldService
@@ -23,6 +23,9 @@ type basicRequest struct {
 
 type basicView struct {
 	Revision string   `json:"revision,omitempty"`
+	Enabled  bool     `json:"enabled"`
+	AlwaysOn bool     `json:"alwaysOn"`
+	Partial  bool     `json:"partial"`
 	Filter   string   `json:"filter,omitempty"`
 	Domains  int      `json:"domains"`
 	Items    []toggle `json:"items,omitempty"`
@@ -31,15 +34,12 @@ type basicView struct {
 	Error    string   `json:"error,omitempty"`
 }
 
-func (c *controls) detachQuickFilter() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	h, err := c.load()
-	if err != nil || h.QuickFilter == "" {
-		return err
-	}
-	h.QuickFilter = ""
-	return c.save(h)
+type protectionState struct {
+	view     basicView
+	history  changeHistory
+	file     shieldFile
+	readErr  error
+	selected []string
 }
 
 func selectedDigest(names []string) string {
@@ -48,139 +48,215 @@ func selectedDigest(names []string) string {
 	return shieldDigest([]byte(strings.Join(keys, "\n")))
 }
 
-// Never widen an existing filter. Unchecked domains can be user exceptions.
-// An unrelated hosts edit does not prevent undo of our unchanged block.
-func basicFilter(f shieldFile, err error, h changeHistory) (string, []string) {
-	if err != nil {
-		return "unavailable", nil
+// Resolve saved names against this release's catalogue, not the positions
+// of an earlier release's rules. Entries outside our hosts block always win.
+func availableSelection(f shieldFile, selection []string) []string {
+	chosen, excluded := map[string]bool{}, map[string]bool{}
+	for _, h := range selection {
+		chosen[h] = true
 	}
-	if names := f.view.Active; len(names) > 0 {
-		if h.QuickFilter == selectedDigest(names) {
-			return "reversible", names
-		}
-		return "limited", names
+	for _, h := range f.view.Existing {
+		excluded[h] = true
 	}
-	excluded := map[string]bool{}
-	for _, host := range f.view.Existing {
-		excluded[host] = true
-	}
-	var names []string
+	names := make([]string, 0, len(f.view.Rules))
 	for _, r := range f.view.Rules {
-		if !excluded[r.Host] {
+		if !excluded[r.Host] && (selection == nil || chosen[r.Host]) {
 			names = append(names, r.Host)
 		}
 	}
-	if len(names) == 0 {
-		return "unavailable", nil
-	}
-	return "available", names
+	return names
 }
 
-func (b *basicProtection) inspect(h changeHistory, f shieldFile, err error) (basicView, []string) {
-	kind, names := basicFilter(f, err, h)
-	v := basicView{Filter: kind, Domains: len(names), CanUndo: kind == "reversible", CanApply: kind == "available"}
+func (s *protectionState) inspectFilter() {
+	h, v := &s.history, &s.view
+	active := s.file.view.Active
+	// Read-only migration. A complete unmodified legacy block follows the
+	// switch. A manually narrowed filter stays independent until explicitly
+	// linked. An edited block or a different user's later change is not ours.
+	if h.Mode == "" && s.readErr == nil {
+		h.Mode = "off"
+		if len(h.Quick) > 0 || h.QuickFilter != "" {
+			h.Mode = "on"
+		}
+		if len(active) > 0 && h.QuickFilter == "" {
+			if _, err := shieldMask(active); err == nil {
+				h.QuickFilter = selectedDigest(active)
+				if h.QuickFilter == selectedDigest(availableSelection(s.file, nil)) {
+					h.Mode = "on"
+				} else {
+					h.AlwaysOn = true
+				}
+			}
+		}
+	}
+	v.Enabled = h.Mode == "on" || (h.Mode == "" && (len(h.Quick) > 0 || h.QuickFilter != ""))
+	v.AlwaysOn = h.AlwaysOn
+	s.selected = availableSelection(s.file, h.Selection)
+	switch {
+	case s.readErr != nil:
+		s.selected = h.Selection
+		v.Filter = "unavailable"
+		v.Partial = true
+	case len(active) > 0:
+		s.selected = availableSelection(s.file, active)
+		v.Filter = "limited"
+		if h.QuickFilter == selectedDigest(active) {
+			if !v.AlwaysOn {
+				v.Filter = "reversible"
+			}
+			// Remember the exact list before disabling it, never expand exceptions.
+			if h.Selection == nil {
+				h.Selection = active
+			}
+		} else {
+			v.Partial = true
+		}
+	case h.Selection != nil && len(h.Selection) == 0:
+		v.Filter = "empty"
+	case len(s.selected) == 0:
+		v.Filter = "unavailable"
+	default:
+		v.Filter = "available"
+	}
+	v.Domains = len(s.selected)
+}
+
+func (b *basicProtection) inspect() protectionState {
+	var s protectionState
+	h, err := b.controls.load()
+	if err != nil {
+		s.view.Error = "history"
+		return s
+	}
+	s.history = h
+	s.file, s.readErr = b.shield.read()
+	s.inspectFilter()
+	v := &s.view
+	v.CanApply = v.Filter == "available"
 	for _, spec := range preferences {
 		item := b.controls.inspect(spec, h)
 		if item.Status == "reversible" && !h.Quick[item.ID] {
 			item.Status = "limited"
 		}
-		v.CanUndo = v.CanUndo || item.Status == "reversible"
+		// An interrupted undo may already have removed the hosts block.
+		if item.Status == "reversible" && !v.Enabled {
+			v.Enabled = true
+			v.Partial = true
+		}
 		v.CanApply = v.CanApply || item.Status == "available" || item.Status == "default"
 		v.Items = append(v.Items, item)
 	}
-	// Reject stale clicks even if the number of enabled rules stayed the same.
+	v.CanUndo = v.Enabled
+	v.CanApply = v.CanApply || !v.Enabled
+	if v.Enabled {
+		for _, item := range v.Items {
+			if item.Status != "limited" && item.Status != "reversible" {
+				v.Partial = true
+			}
+		}
+	}
+	if (v.Enabled || v.AlwaysOn) && (v.Filter == "unavailable" || v.Filter == "available") {
+		v.Partial = true
+	}
+	// A different choice of equal size in the inactive editor also expires
+	// pending clicks. Keep the actual names and registry backup out of the UI.
 	snapshot, _ := json.Marshal(v)
-	v.Revision = shieldDigest(append(snapshot, f.view.Revision...))
-	return v, names
+	v.Revision = shieldDigest(append(snapshot, s.file.view.Revision+selectedDigest(s.selected)...))
+	return s
 }
 
-func (b *basicProtection) changeFilter(h changeHistory, f shieldFile, names []string, undo bool) string {
-	if undo {
-		names = nil
+// Apply a single verified change to hosts before touching Windows settings.
+// On refusal, restore the previous choice so an unrelated future block can
+// never be mistaken for our own. A status read never writes anything.
+func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, next changeHistory, editor bool) string {
+	if ctx.Err() != nil {
+		return "changed"
 	}
-	mask, err := shieldMask(names)
-	if err != nil {
-		return "invalid"
+	if s.readErr != nil {
+		return shieldError(s.readErr)
 	}
-	expected, err := f.render(names)
+	active := s.file.view.Active
+	// Turning off the main switch must never re-enable or rewrite an
+	// independent filter, including one removed elsewhere in the meantime.
+	if !editor && next.Mode == "off" && next.AlwaysOn && s.history.AlwaysOn {
+		if b.controls.save(next) != nil {
+			return "history"
+		}
+		return ""
+	}
+	if len(active) > 0 && s.history.QuickFilter != selectedDigest(active) {
+		// A different instance edited the block. Only the explicit rule editor
+		// used in an active mode can replace it. An edit saved while off
+		// must never silently remove the other user's active filter.
+		if next.AlwaysOn != s.history.AlwaysOn || editor && next.Mode == "off" && !next.AlwaysOn {
+			return "changed"
+		}
+		if !editor {
+			if b.controls.save(next) != nil {
+				return "history"
+			}
+			return ""
+		}
+	}
+	var wanted []string
+	if next.Mode == "on" || next.AlwaysOn {
+		wanted = availableSelection(s.file, next.Selection)
+		if next.AlwaysOn && !s.history.AlwaysOn && len(wanted) == 0 {
+			return "invalid"
+		}
+	}
+	next.QuickFilter = ""
+	if len(wanted) > 0 {
+		next.QuickFilter = selectedDigest(wanted)
+		if next.Selection == nil {
+			next.Selection = wanted
+		}
+	}
+	if selectedDigest(wanted) == selectedDigest(active) {
+		if b.controls.save(next) != nil {
+			return "history"
+		}
+		return ""
+	}
+	mask, err := shieldMask(wanted)
 	if err != nil {
 		return shieldError(err)
 	}
-	before := h.QuickFilter
-	if !undo {
-		h.QuickFilter = selectedDigest(names)
-		if b.controls.save(h) != nil {
-			return "history"
-		}
+	expected, err := s.file.render(wanted)
+	if err != nil {
+		return shieldError(err)
 	}
-	err = b.shield.apply(f.view.Revision, mask)
+
+	// Save ownership before enabling. Before removing a filter, persist the
+	// previous selection first, including exceptions migrated from 1.4.1.
+	staged := next
+	if len(wanted) == 0 {
+		staged = s.history
+	}
+	if b.controls.save(staged) != nil {
+		return "history"
+	}
+	err = b.shield.apply(s.file.view.Revision, mask)
 	current, readErr := b.shield.read()
-	if readErr != nil {
-		return shieldError(readErr)
-	}
-	if current.view.Revision != shieldDigest(expected) {
-		// A declined UAC prompt must not create ownership of a future manual filter.
-		if !undo && selectedDigest(current.view.Active) != h.QuickFilter {
-			h.QuickFilter = before
-			if b.controls.save(h) != nil {
-				return "history"
-			}
+	if err != nil || readErr != nil || current.view.Revision != shieldDigest(expected) {
+		if (readErr == nil || err != nil) && b.controls.save(s.history) != nil {
+			return "history"
 		}
 		if err != nil {
 			return shieldError(err)
 		}
+		if readErr != nil {
+			return shieldError(readErr)
+		}
 		return "verify"
 	}
-	if undo {
-		h.QuickFilter = ""
-		if b.controls.save(h) != nil {
-			return "history"
-		}
+	if len(wanted) == 0 && b.controls.save(next) != nil {
+		return "history"
 	}
-	return shieldError(err)
+	return ""
 }
 
-func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
-	if req.Action == "status" {
-		b.shield.mu.Lock()
-	} else if !b.shield.mu.TryLock() {
-		return basicView{Error: "busy"}
-	}
-	defer b.shield.mu.Unlock()
-	c := b.controls
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	read := func() (basicView, changeHistory, shieldFile, []string) {
-		h, err := c.load()
-		if err != nil {
-			return basicView{Error: "history"}, h, shieldFile{}, nil
-		}
-		f, err := b.shield.read()
-		v, names := b.inspect(h, f, err)
-		return v, h, f, names
-	}
-	v, h, f, names := read()
-	if v.Error != "" || req.Action == "status" {
-		return v
-	}
-	if req.Revision != v.Revision || ctx.Err() != nil {
-		v.Error = "changed"
-		return v
-	}
-	undo := req.Action == "undo"
-	if !undo && req.Action != "apply" {
-		v.Error = "invalid"
-		return v
-	}
-	// The optional administrator prompt is first. A refusal leaves the current
-	// user's preferences untouched. Never retry elevation automatically.
-	if (undo && v.Filter == "reversible") || (!undo && v.Filter == "available") {
-		if reason := b.changeFilter(h, f, names, undo); reason != "" {
-			current, _, _, _ := read()
-			current.Error = reason
-			return current
-		}
-	}
+func (b *basicProtection) changeOptions(v basicView, undo bool) string {
 	var reason string
 	for _, entry := range v.Items {
 		action := "limit"
@@ -192,24 +268,78 @@ func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
 		} else if entry.Status != "available" && entry.Status != "default" {
 			continue
 		}
-		h, err := c.load()
+		h, err := b.controls.load()
 		if err != nil {
-			reason = "history"
-			break
+			return "history"
 		}
 		if undo && !h.Quick[entry.ID] {
 			reason = "changed"
 			continue
 		}
-		result := c.applySetting(changeRequest{Action: action, ID: entry.ID, Expected: &entry.Value}, h, true)
+		result := b.controls.applySetting(changeRequest{Action: action, ID: entry.ID, Expected: &entry.Value}, h, true)
+		if result == "history" {
+			return result
+		}
 		if result != "" {
 			reason = result
 		}
-		if reason == "history" {
-			break
+	}
+	return reason
+}
+
+func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
+	if req.Action == "status" {
+		b.shield.mu.Lock()
+	} else if !b.shield.mu.TryLock() {
+		return basicView{Error: "busy"}
+	}
+	defer b.shield.mu.Unlock()
+	b.controls.mu.Lock()
+	defer b.controls.mu.Unlock()
+	s := b.inspect()
+	v := s.view
+	if v.Error != "" || req.Action == "status" {
+		return v
+	}
+	if req.Revision != v.Revision || ctx.Err() != nil {
+		v.Error = "changed"
+		return v
+	}
+	next := s.history
+	switch req.Action {
+	case "apply":
+		next.Mode = "on"
+	case "undo":
+		next.Mode = "off"
+	case "always", "linked":
+		next.AlwaysOn = req.Action == "always"
+	default:
+		v.Error = "invalid"
+		return v
+	}
+	changing := req.Action == "apply" || req.Action == "undo"
+	var reason string
+	if s.readErr != nil && changing {
+		// An unreadable or edited hosts file must not trap the user's Windows
+		// preferences. Never touch the file, discard ownership, or claim the
+		// switch is off while its block may still be present. Leave migration
+		// for a successful read. This is separate from rejecting a UAC prompt.
+		if req.Action == "undo" && !next.AlwaysOn && next.QuickFilter != "" {
+			next.Mode = "on"
+		}
+		if s.history.Mode != "" && b.controls.save(next) != nil {
+			reason = "history"
+		}
+	} else {
+		reason = b.saveFilter(ctx, s, next, false)
+	}
+	if reason == "" && changing {
+		reason = b.changeOptions(v, req.Action == "undo")
+		if reason == "" {
+			reason = shieldError(s.readErr)
 		}
 	}
-	current, _, _, _ := read()
+	current := b.inspect().view
 	if current.Error == "" {
 		current.Error = reason
 	}
@@ -229,7 +359,7 @@ func (b *basicProtection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF ||
-		!(req.Action == "status" && req.Revision == "" || (req.Action == "apply" || req.Action == "undo") && len(req.Revision) == 64) {
+		!(req.Action == "status" && req.Revision == "" || (req.Action == "apply" || req.Action == "undo" || req.Action == "always" || req.Action == "linked") && len(req.Revision) == 64) {
 		writeJSON(w, 400, basicView{Error: "invalid"})
 		return
 	}

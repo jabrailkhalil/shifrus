@@ -6,6 +6,7 @@
 
 | Проект и зафиксированная версия | Использование | Авторство и условия |
 | --- | --- | --- |
+| [Microsoft Edge WebView2 SDK 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50) | В Windows x64 встроенный файл `WebView2Loader.dll` загружает установленную среду WebView2 для окна Shifrus. Сама среда в комплект не входит. [Условия распространения](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution). | © Microsoft Corporation. [Лицензия](LICENSE-WebView2.txt) и [уведомления](NOTICE-WebView2.txt). |
 | [Time Travel](https://github.com/cpulvermacher/time-travel/tree/373f8d9fb37b3dacdcd11ed324a885a3eb45b065) | В `extension/src/clock.js` адаптированы расчёт даты, смещения, переходы на летнее время, форматирование и Temporal. Изменения действуют в основной странице выбранной вкладки и могут быть сброшены. | © 2023 Christian Pulvermacher. [Лицензия MIT](../extension/src/LICENSE-Time-Travel.txt). |
 | [AdAway default blocklist](https://github.com/AdAway/adaway.github.io/blob/40757f166b5d1534e67400b5b93f5c822ae84319/hosts.txt) | В `extension/src/domains.js` сохранён обработанный снимок списка. Исключены локальные и некорректные записи, повторы и поддомены уже включённых доменов. | Kicelo, Dominik Schuermann и [участники AdAway](https://github.com/AdAway/adaway.github.io/commits/master/hosts.txt). [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Описание изменений](../extension/src/NOTICE-AdAway.txt). |
 | [AdGuard CNAME Trackers](https://github.com/AdguardTeam/cname-trackers/blob/7e363934743a97565fca97ada121478d48ff5501/data/combined_disguised_trackers_justdomains.txt) | В `extension/src/aliases.dat` локальный индекс известных поддоменов. Изменения и исключения описаны ниже. | Copyright 2021 Adguard Software Ltd. [MIT](../extension/src/LICENSE-AdGuard.txt). |
@@ -13,6 +14,12 @@
 | [tldts 7.6.10](https://www.npmjs.com/package/tldts/v/7.6.10) | Используется только при генерации индекса для определения регистрируемой части домена с учётом частных суффиксов. Код парсера в расширение не входит. | Thomas Parisot, Rémi Berson. [MIT](https://github.com/remusao/tldts/blob/master/LICENSE). |
 
 Код управления вкладками, выпадающее окно, правила фильтрации, запросы пояса и интеграция с Windows находятся в этом проекте. Список из 4 265 доменов применяется локально и учитывает поддомены. Включение фильтра не отправляет историю или адреса страниц в AdAway. Данные могут устареть, поэтому список обновляется при выпуске сборки.
+
+## Окно для Windows x64
+
+Подписанный Microsoft файл `build/native/x64/WebView2Loader.dll` из [пакета NuGet](https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg) включён без изменений. SHA-256 файла равна `aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3`. Это подпись библиотеки, у самого Shifrus отдельный статус подписи.
+
+При первом открытии программа извлекает библиотеку в каталог Shifrus внутри `%LOCALAPPDATA%`. Перед загрузкой по полному пути программа повторно проверяет содержимое файла. Данные оболочки WebView2 находятся в отдельной папке `%LOCALAPPDATA%\shifrus\panel`. Если запуск WebView2 недоступен, Shifrus открывает обычное окно браузера. Для проверки этого режима задайте переменную среды `SHIFRUS_BROWSER_PANEL=1` перед запуском.
 
 ## Маршруты в версии 1.4.0
 

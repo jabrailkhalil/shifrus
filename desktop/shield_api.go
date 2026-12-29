@@ -8,16 +8,24 @@ import (
 )
 
 type shieldService struct {
-	mu           sync.Mutex
-	read         func() (shieldFile, error)
-	apply        func(revision, mask string) error
-	manualChange func() error
+	mu       sync.Mutex
+	read     func() (shieldFile, error)
+	apply    func(revision, mask string) error
+	controls *controls
 }
 
 type shieldRequest struct {
 	Action   string   `json:"action"`
 	Revision string   `json:"revision,omitempty"`
-	Selected []string `json:"selected,omitempty"`
+	Selected []string `json:"selected"`
+}
+
+type shieldSettings struct {
+	shieldView
+	Selected      []string `json:"selected"`
+	Enabled       bool     `json:"enabled"`
+	AlwaysOn      bool     `json:"alwaysOn"`
+	BasicRevision string   `json:"basicRevision"`
 }
 
 func shieldError(err error) string {
@@ -29,6 +37,21 @@ func shieldError(err error) string {
 	default:
 		return "denied"
 	}
+}
+
+func (s protectionState) settings() shieldSettings {
+	result := shieldSettings{
+		shieldView: s.file.view, Selected: s.selected,
+		Enabled: s.view.Enabled, AlwaysOn: s.view.AlwaysOn, BasicRevision: s.view.Revision,
+	}
+	// Also invalidate edits if the mode or saved selection changes while
+	// hosts is unchanged. The elevated helper still uses the real file digest.
+	result.Revision = s.view.Revision
+	result.Error = s.view.Error
+	if result.Error == "" {
+		result.Error = shieldError(s.readErr)
+	}
+	return result
 }
 
 func (s *shieldService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,72 +69,58 @@ func (s *shieldService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF ||
 		(req.Action != "status" && req.Action != "save" && req.Action != "disable") ||
 		(req.Action == "status" && req.Revision != "") ||
-		((req.Action == "save") != (len(req.Selected) > 0)) {
+		((req.Action == "save") != (req.Selected != nil)) {
 		writeJSON(w, 400, shieldView{Error: "invalid"})
 		return
 	}
-	// Opening the hub and then its filter page can issue two status reads.
-	// Serialize these rather than showing a spurious write conflict.
 	if req.Action == "status" {
 		s.mu.Lock()
-		if r.Context().Err() != nil {
-			s.mu.Unlock()
-			return
-		}
 	} else if !s.mu.TryLock() {
 		writeJSON(w, 409, shieldView{Error: "busy"})
 		return
 	}
 	defer s.mu.Unlock()
-	f, err := s.read()
-	if err != nil {
-		writeJSON(w, 409, shieldView{Error: shieldError(err)})
-		return
-	}
-	if req.Action == "status" {
-		writeJSON(w, 200, f.view)
-		return
-	}
-	if req.Revision != f.view.Revision {
-		f.view.Error = "changed"
-		writeJSON(w, 409, f.view)
-		return
-	}
-	desired, err := f.render(req.Selected)
-	if err != nil {
-		writeJSON(w, 400, shieldView{Error: "invalid"})
-		return
-	}
-	if shieldDigest(desired) == req.Revision {
-		writeJSON(w, 200, f.view)
-		return
-	}
-	mask, err := shieldMask(req.Selected)
-	if err != nil {
-		writeJSON(w, 400, shieldView{Error: "invalid"})
-		return
-	}
 	if r.Context().Err() != nil {
 		return
 	}
-	err = s.apply(req.Revision, mask)
-	current, readErr := s.read()
-	if readErr != nil {
-		writeJSON(w, 409, shieldView{Error: shieldError(readErr)})
+	b := basicProtection{s.controls, s}
+	b.controls.mu.Lock()
+	defer b.controls.mu.Unlock()
+	before := b.inspect()
+	view := before.settings()
+	if view.Error != "" {
+		writeJSON(w, 409, view)
 		return
 	}
-	if err == nil && shieldDigest(desired) != current.view.Revision {
-		err = errVerification
-	}
-	if err != nil {
-		current.view.Error = shieldError(err)
-		writeJSON(w, 409, current.view)
+	if req.Action == "status" {
+		writeJSON(w, 200, view)
 		return
 	}
-	if s.manualChange != nil && s.manualChange() != nil {
-		current.view.Error = "history"
-		writeJSON(w, 409, current.view)
+	if req.Revision != view.Revision {
+		view.Error = "changed"
+		writeJSON(w, 409, view)
 		return
 	}
-	writeJSON(w, 200, current.view)
+	if _, err := before.file.render(req.Selected); err != nil {
+		writeJSON(w, 400, shieldView{Error: "invalid"})
+		return
+	}
+	next := before.history
+	next.Selection = req.Selected
+	if len(req.Selected) == 0 {
+		next.Selection = []string{}
+		next.AlwaysOn = false
+	}
+	// With the main switch off, editing a linked filter only updates the
+	// saved selection. No hosts write or elevation is required.
+	reason := b.saveFilter(r.Context(), before, next, true)
+	result := b.inspect().settings()
+	if result.Error == "" {
+		result.Error = reason
+	}
+	status := 200
+	if result.Error != "" {
+		status = 409
+	}
+	writeJSON(w, status, result)
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"net/http"
+
 	"shifrus/internal/browser"
 )
 
@@ -13,7 +15,7 @@ func (a *appState) serveLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, err := readBrowserRequest(w, r)
-	if err != nil || req.BrowserID == "" || req.Action != "" {
+	if err != nil || req.BrowserID == "" || (req.Action != "" && req.Action != "private" && req.Action != "privateSite") {
 		writeJSON(w, http.StatusBadRequest, a.snapshot())
 		return
 	}
@@ -33,9 +35,24 @@ func (a *appState) serveLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.clearPreview()
-	proc, err := browser.LaunchLocal(b)
+	launch := browser.LaunchLocal
+	if req.Action == "private" {
+		launch = browser.LaunchPrivate
+	} else if req.Action == "privateSite" {
+		launch = browser.LaunchPrivateSite
+	}
+	proc, err := launch(b)
 	if err != nil {
-		a.setError("localFailed")
+		switch {
+		case errors.Is(err, browser.ErrPrivateBusy):
+			a.setError("privateBusy")
+		case errors.Is(err, browser.ErrPrivateDisabled):
+			a.setError("privateDisabled")
+		case errors.Is(err, browser.ErrPrivateUnsupported):
+			a.setError("privateUnsupported")
+		default:
+			a.setError("localFailed")
+		}
 		writeJSON(w, http.StatusBadRequest, a.snapshot())
 		return
 	}

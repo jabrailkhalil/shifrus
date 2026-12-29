@@ -7,8 +7,9 @@ import (
 )
 
 // Seed a new app-owned profile only. prefs.js is owned by Firefox from
-// this point on. We never write user.js, lock a preference or edit a user's
-// regular profile. Global Privacy Control is a request to sites, not a block.
+// this point on. Only the two cookie-specific profiles receive their own
+// startup rules from prepareCookieRules. Regular profiles remain untouched.
+// Global Privacy Control is a request to sites, not a block.
 func prepareFirefox(dir string) error { return seedFirefox(dir, false) }
 
 func seedFirefox(dir string, webOnly bool) error {

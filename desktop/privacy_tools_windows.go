@@ -49,7 +49,7 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	mux.HandleFunc("/api/privacy/isolate", tools.serveIsolation)
 	mux.HandleFunc("/api/privacy/activity", serveActivity)
 	settings := newControls()
-	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, manualChange: settings.detachQuickFilter}
+	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, controls: settings}
 	mux.Handle("/api/privacy/controls", settings)
 	mux.Handle("/api/privacy/shield", shield)
 	mux.Handle("/api/privacy/basic", &basicProtection{settings, shield})

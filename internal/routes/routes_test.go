@@ -184,3 +184,25 @@ func TestGenericRoutes(t *testing.T) {
 		t.Error("punycode")
 	}
 }
+
+func TestImplicitRouteOnlyForUniformTunnel(t *testing.T) {
+	global := mihomo([]byte("mode: global\n"), map[string]string{"GLOBAL": "work"}, nil)
+	for _, tc := range []struct {
+		config         profile
+		signals        signals
+		status, target string
+	}{
+		{global, signals{tunnel: true}, "service", "proxy"},
+		{sample("mode: direct\n"), signals{tunnel: true}, "service", "direct"},
+		{global, signals{tunnel: true, proxy: true}, "possible", ""},
+		{global, signals{tunnel: true, uncertain: true}, "possible", ""},
+		{sample("mode: global\n"), signals{tunnel: true}, "possible", ""},
+		{sample("rules:\n  - DOMAIN-SUFFIX,work.example,proxy\n  - MATCH,DIRECT\n"), signals{tunnel: true}, "split", ""},
+		{sample("rules:\n  - MATCH,DIRECT\n"), signals{tunnel: true}, "possible", ""},
+	} {
+		r := compare(tc.signals, tc.config, "", "browser.exe", "shifrus.exe", services)
+		if r.Status != tc.status || r.Target != tc.target {
+			t.Fatalf("expected %s %s, got %+v", tc.status, tc.target, r)
+		}
+	}
+}

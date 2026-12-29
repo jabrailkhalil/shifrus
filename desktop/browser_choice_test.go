@@ -127,3 +127,16 @@ func TestSessionOnlyChoice(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestShieldBrowserPreferencePersists(t *testing.T) {
+	cfg := t.TempDir() + "/choice.json"
+	a := appState{canPick: true, choiceFile: cfg}
+	for _, action := range []string{"shieldOnly", "withShield"} {
+		if a.browserAction(browserRequest{Action: action}) != "" {
+			t.Fatal(action)
+		}
+		if a.snapshot().ShieldOnly != (action == "shieldOnly") || readChoice(cfg).ShieldOnly != (action == "shieldOnly") {
+			t.Fatal("choice not saved")
+		}
+	}
+}

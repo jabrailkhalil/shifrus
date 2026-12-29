@@ -99,6 +99,7 @@ func TestBasicOnWindows(t *testing.T) {
 	}
 	c := &controls{store: store, historyFile: filepath.Join(dir, "history.json")}
 	s := &shieldService{
+		controls: c,
 		read: func() (shieldFile, error) {
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -128,5 +129,36 @@ func TestBasicOnWindows(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, original) {
 		t.Fatal("hosts did not round-trip")
+	}
+	// Verify both switch modes and the editor on Windows plumbing as well.
+	saved := editFilter(t, b, shieldRequest{"save", restored.Revision, []string{shieldRules[1].Host}}, 200)
+	if len(saved.Active) != 0 || len(saved.Selected) != 1 {
+		t.Fatal(saved.Error)
+	}
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, original) {
+		t.Fatal("saving rules while off rewrote hosts")
+	}
+	pinned := stepBasic(b, "always", basicView{Revision: saved.BasicRevision})
+	if !pinned.AlwaysOn || pinned.Enabled || pinned.Domains != 1 || pinned.Error != "" {
+		t.Fatal(pinned)
+	}
+	on := stepBasic(b, "apply", pinned)
+	disabled := stepBasic(b, "undo", on)
+	if !disabled.AlwaysOn || disabled.Enabled || disabled.Domains != 1 || disabled.Error != "" {
+		t.Fatal(disabled)
+	}
+	for _, setting := range preferences {
+		if got, err := store.read(setting); err != nil || got != absentValue {
+			t.Fatal(setting.id, got, err)
+		}
+	}
+	if view := readFilter(t, b); len(view.Active) != 1 || view.Active[0] != shieldRules[1].Host {
+		t.Fatal("independent selection missing")
+	}
+	if unpinned := stepBasic(b, "linked", disabled); unpinned.Error != "" || unpinned.AlwaysOn || unpinned.Enabled {
+		t.Fatal(unpinned)
+	}
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, original) {
+		t.Fatal("returning to linked mode did not restore original hosts")
 	}
 }

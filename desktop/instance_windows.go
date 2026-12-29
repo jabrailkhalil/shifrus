@@ -71,6 +71,9 @@ var (
 // Windows may decline the foreground request. Never open a duplicate in
 // response or try to force keyboard focus away from the user's current app.
 func panelWindow(cmd *exec.Cmd) uintptr {
+	if hwnd := nativePanelWindow(); hwnd != 0 {
+		return hwnd
+	}
 	if cmd == nil || cmd.Process == nil {
 		return 0
 	}

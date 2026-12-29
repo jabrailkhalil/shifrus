@@ -86,3 +86,17 @@ func TestPreviewNeverChangesRunningProfile(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestUniformRouteStopsWhenTunnelChanges(t *testing.T) {
+	p := regionPolicy{Expected: "proxy"}
+	if !p.valid("launch") || p.valid("routes") || p.warning(routes.Report{Status: "service", Target: "proxy"}) != "" {
+		t.Fatal("bad global route")
+	}
+	for _, report := range []routes.Report{
+		{Status: "service", Target: "direct"}, {Status: "service"}, {Status: "unknown"}, {Status: "split"}, {Status: "blocked"}, {Status: "possible"},
+	} {
+		if p.warning(report) == "" {
+			t.Fatal("unexpected fallback", report)
+		}
+	}
+}

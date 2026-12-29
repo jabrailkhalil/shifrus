@@ -57,7 +57,7 @@ func fixtureBasic(t *testing.T) (*basicProtection, *privacyFixture) {
 	t.Helper()
 	f := &privacyFixture{values: map[string]int{"ads": 1, "offers": -1, "language": 0, "usage": -1}, policy: map[string]bool{}, hosts: []byte("# untouched\r\n192.0.2.1 example.org\r\n")}
 	c := &controls{store: f, historyFile: filepath.Join(t.TempDir(), "undo.json")}
-	s := &shieldService{read: func() (shieldFile, error) { return shieldParse(f.hosts) }, apply: f.filter, manualChange: c.detachQuickFilter}
+	s := &shieldService{read: func() (shieldFile, error) { return shieldParse(f.hosts) }, apply: f.filter, controls: c}
 	return &basicProtection{c, s}, f
 }
 func stepBasic(b *basicProtection, action string, prev basicView) basicView {
@@ -216,5 +216,19 @@ func TestBasicAPI(t *testing.T) {
 	applied := invoke(http.MethodPost, origin, `{"action":"apply","revision":"`+v.Revision+`"}`, 200)
 	if !applied.CanUndo || applied.CanApply || f.writes != 4 || f.prompts != 1 {
 		t.Fatal(applied)
+	}
+	invoke(http.MethodPost, origin, `{"action":"always"}`, 400)
+	invoke(http.MethodPost, origin, `{"action":"linked","revision":"`+v.Revision+`"}`, 409)
+	always := invoke(http.MethodPost, origin, `{"action":"always","revision":"`+applied.Revision+`"}`, 200)
+	if !always.Enabled || !always.AlwaysOn || f.prompts != 1 || f.writes != 4 {
+		t.Fatal(always)
+	}
+	off := invoke(http.MethodPost, origin, `{"action":"undo","revision":"`+always.Revision+`"}`, 200)
+	if off.Enabled || !off.AlwaysOn || f.prompts != 1 || f.writes != 8 {
+		t.Fatal(off)
+	}
+	linked := invoke(http.MethodPost, origin, `{"action":"linked","revision":"`+off.Revision+`"}`, 200)
+	if linked.Enabled || linked.AlwaysOn || f.prompts != 2 || f.writes != 8 {
+		t.Fatal(linked)
 	}
 }

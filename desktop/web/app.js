@@ -30,6 +30,9 @@ const prepare = el("prepareExtension");
 const pathField = el("extensionDir");
 const choice = el("choiceBtn");
 state.syncIP=false;
+state.privateMode=true;
+state.allowSite=false;
+state.routeFallback=false;
 state.zone="";
 state.policy={};
 const iconStore = new Map();
@@ -57,6 +60,9 @@ const browserName = b => b ? (labels[familyOf(b)] || b.name) : "";
 const description = b => browserName(b) + (b?.custom ? word(" · Custom"," · Вручную") : "");
 const selectedBrowser = () => state.data?.browsers?.find(b => b.id === (state.data.runningBrowserId || state.data.selectedBrowserId));
 const errors = {
+  privateBusy:word("Your private window is already open. Switch to Firefox.","Приватное окно уже открыто. Перейдите в Firefox."),
+  privateDisabled:word("Private windows are disabled by policy. Choose another browser.","Приватные окна запрещены политикой. Выберите другой браузер."),
+  privateUnsupported:word("For cookie controls use Firefox, Chrome or Edge.","Для блокировки cookie выберите Firefox, Chrome или Edge."),
   localFailed:word("The profile could not start. Check the browser installation.","Не удалось открыть профиль. Проверьте установку браузера."),
   missing:word("This browser is no longer available. Choose another.","Браузер больше недоступен. Выберите другой."),
   unsupported:word("Choose firefox.exe or a supported Chromium browser executable.","Укажите firefox.exe или EXE браузера на Chromium. Установщики не подходят."),
@@ -66,7 +72,7 @@ const errors = {
   network:word("Connection to the panel was interrupted. Try again.","Связь с панелью прервалась. Повторите попытку.")
 };
 Object.assign(state,{view:"home", highlight:0, action:"", feedback:"", intent:"home"});
-el("catalogNote").textContent=word("We’ll remember your choice. You can change it before opening a profile.", "Запомним ваш выбор. Сменить браузер можно перед запуском профиля.");
+el("catalogNote").textContent=word("A manual choice stays until you select Auto.","Ручной выбор сохранится, пока вы не вернётесь к «Авто».");
 el("tabLabel").textContent=word("Use an open tab","Использовать открытую вкладку");
 el("backLabel").textContent=word("Back","Назад");
 el("rescanLabel").textContent=word("Refresh list","Найти заново");
@@ -110,8 +116,8 @@ function changeView(view, intent="home", last=false) {
   state.intent=intent;
   state.feedback="";
   const selected = selectedBrowser();
-  const entries = state.data.browsers || [];
-  state.highlight=selected ? entries.indexOf(selected) : last ? entries.length-1 : 0;
+  const entries = catalogEntries(state.data);
+  state.highlight=state.data.autoBrowser?0:selected ? entries.indexOf(selected) : last ? entries.length-1 : 0;
   render();
   if(view==="start"||view==="details") {
     if(view==="details"){
@@ -124,6 +130,8 @@ function changeView(view, intent="home", last=false) {
     return;
   }
   if(view==="routes"||view==="zones"){startRegionPage(view);return}
+  if(view==="modes"){el("modeTitle").focus({preventScroll:true});return}
+  if(view==="home"&&before!=="catalog"&&before!=="modes"&&before!=="routes"&&before!=="zones")refreshActiveBrowsers();
   if (view === "catalog") {
     (entries.length ? browserList : el("rescan")).focus({preventScroll:true});
     highlightChoice(state.highlight);
@@ -131,6 +139,7 @@ function changeView(view, intent="home", last=false) {
     if(view==="privacy") showPrivacy("hub"); else el("profileMode").focus();
   } else if (before==="setup") el("tabMode").focus();
   else if (before==="privacy") el("pcButton").focus();
+  else if (before==="modes"&&!el("sessionMode").hidden) el("sessionMode").focus();
   else if (before!=="start" && !choice.disabled) choice.focus();
 }
 choice.addEventListener("click", () => changeView(state.view==="catalog" ? "home" : "catalog"));
@@ -142,6 +151,7 @@ choice.addEventListener("keydown",event=>{
 });
 function backToParent(){
   if(state.busy)return;
+  if(state.view==="modes"){++routeSeq;changeView("home");return;}
   if(state.view==="details"){changeView("start");return;}
   if(state.view==="routes"||state.view==="zones"){leaveRegionPage();return}
   if(state.view==="privacy"&&pcScreen==="Shield"&&!el("shieldList").hidden){shieldDetails(false);return;}
@@ -231,7 +241,7 @@ function formatClock(date, tz) {
 function updateClocks() {
   const now = new Date();
   const idle=!!state.data && (!state.hasPreview||!state.data.geo?.timezone) && !state.data.runningBrowserId && !state.busy;
-  el("preview").hidden=!idle || !state.syncIP || !!state.data?.runningBrowserId;
+  el("preview").hidden=!idle || !state.syncIP || !!state.data?.runningBrowserId || (!state.policy.site&&!state.policy.serviceOnly);
   if(state.zone&&!state.data?.runningBrowserId) {
     vpnTimeEl.textContent=formatClock(now,state.zone);
     vpnTzEl.textContent=state.zone;
@@ -262,6 +272,29 @@ function highlightChoice(i) {
   if (!el("catalog").hidden) active.scrollIntoView({block:"nearest"});
 }
 
+function catalogEntries(d){
+  const detected=d.browsers||[];
+  return d.canPick&&detected.length?[{id:"auto",name:word("Auto","Авто")},...detected]:detected;
+}
+let activeScan=false;
+async function refreshActiveBrowsers(){
+  if(!state.data?.canPick||state.data.runningBrowserId||state.busy||state.refreshing||activeScan||!["home","start"].includes(state.view))return;
+  const id=++state.requestId;
+  activeScan=true;
+  try{
+    const r=await fetch("/api/browsers",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"active"})});
+    if(!r.ok)return;
+    const result=await readJSONSafe(r);
+    if(!result.appVersion||state.busy||state.refreshing||id!==state.requestId||!["start","home","catalog"].includes(state.view))return;
+    const changed=state.data.selectedBrowserId!==result.selectedBrowserId;
+    if(changed)state.hasPreview=false;
+    state.data=result;
+    render();
+    if(changed&&state.view==="start"&&basicData&&!basicWriting)showBasic(basicData);
+  }catch{ /* Keep the last known choice when discovery is unavailable. */ }
+  finally{activeScan=false}
+}
+window.addEventListener("focus",()=>{if(document.visibilityState==="visible")refreshActiveBrowsers()});
 function renderBrowsers(browsers, runningId) {
   const d=state.data;
   if (runningId && state.view==="catalog") state.view="home";
@@ -269,19 +302,19 @@ function renderBrowsers(browsers, runningId) {
   state.selectedBrowserId = selected?.id || "";
   const listing=state.view==="catalog";
   const configuring=state.view==="setup";
-  const isMissing=!selected && Boolean(d.selectedBrowserId) && !runningId;
+  const isMissing=!selected && Boolean(d.selectedBrowserId||d.choiceMissing) && !runningId;
   choice.disabled=state.busy || !!runningId;
   choice.setAttribute("aria-expanded",String(listing));
   choice.classList.toggle("active",Boolean(runningId));
-  el("choiceName").textContent = selected ? description(selected) :
+  el("choiceName").textContent = selected ? (d.autoBrowser&&!runningId?word("Auto · ","Авто · "):"")+description(selected) :
     runningId ? word("Running browser","Запущенный браузер") :
     word("Select a browser","Выберите браузер");
   choice.title = selected ? description(selected) : word("Open the list of supported browsers","Открыть список поддерживаемых браузеров");
   el("browserTitle").textContent = listing && state.intent==="setup"
     ? word("Browser for the extension","Браузер для расширения")
-    : runningId ? word("Active profile","Активный профиль") : word("Browser","Браузер");
+    : runningId ? word("Active profile","Активный профиль") : word("Preferred browser","Основной браузер");
   const pc=state.view==="privacy";
-  const region=state.view==="routes"||state.view==="zones";
+  const region=state.view==="routes"||state.view==="zones"||state.view==="modes";
   const start=state.view==="start", details=state.view==="details";
   const primary=start||state.view==="home";
   const modes=primary && state.hasBasic;
@@ -304,11 +337,16 @@ function renderBrowsers(browsers, runningId) {
   el("profileMode").hidden = !configuring && !pc && !region && !details;
   el("profileMode").disabled=state.busy;
   el("picker").hidden = configuring || pc || region || start || details;
-  el("regionChoice").hidden=state.view!=="home" || Boolean(runningId);
+  el("modePanel").hidden=state.view!=="modes";
+  el("sessionMode").hidden=state.view!=="home"||Boolean(runningId);
+  el("sessionMode").disabled=state.busy||state.refreshing;
+  el("sessionName").textContent=sessionTitle();
+  el("privateOnly").setAttribute("aria-pressed",String(state.privateMode&&!state.allowSite));
+  el("privateSite").setAttribute("aria-pressed",String(state.privateMode&&state.allowSite));
   el("syncIP").setAttribute("aria-pressed",String(state.syncIP));
-  el("localOnly").setAttribute("aria-pressed",String(!state.syncIP&&!state.zone));
+  el("localOnly").setAttribute("aria-pressed",String(!state.privateMode&&!state.syncIP&&!state.zone));
   el("manualZone").setAttribute("aria-pressed",String(Boolean(state.zone)));
-  el("localOnly").disabled=el("syncIP").disabled=el("manualZone").disabled=state.busy || state.refreshing;
+  el("privateSite").disabled=el("privateOnly").disabled=el("localOnly").disabled=el("syncIP").disabled=el("manualZone").disabled=state.busy || state.refreshing;
   el("clockPanel").hidden = state.view!=="home";
   el("controls").hidden = state.view!=="home";
   setup.hidden=!configuring;
@@ -334,24 +372,28 @@ function renderBrowsers(browsers, runningId) {
   browserList.setAttribute("aria-disabled",String(state.busy));
   el("emptyList").hidden=!!browsers.length;
   el("catalogNote").hidden=!browsers.length || browsers.length>3 || d.hasManual || !!state.feedback || d.choiceTemporary || isMissing;
-  const key=JSON.stringify([browsers,state.selectedBrowserId]);
+  const key=JSON.stringify([browsers,state.selectedBrowserId,d.activeBrowsers,d.autoBrowser]);
   if(state.renderedBrowsersKey!==key) {
     state.renderedBrowsersKey=key;
     choice.querySelector(".browser-icon").replaceWith(browserIcon(selected));
     browserList.replaceChildren();
-    for(const [index,b] of browsers.entries()) {
+    for(const [index,b] of catalogEntries(d).entries()) {
+      const auto=b.id==="auto";
+      const chosen=auto?d.autoBrowser:!d.autoBrowser&&b.id===state.selectedBrowserId;
       const row=document.createElement("div");
       row.id="browserOption"+index;
       row.dataset.browserId=b.id;
       row.dataset.family=familyOf(b);
       row.title=description(b);
       row.setAttribute("role","option");
-      row.setAttribute("aria-selected",String(b.id===state.selectedBrowserId));
-      row.className=b.id===state.selectedBrowserId?"selected":"";
+      row.setAttribute("aria-selected",String(!!chosen));
+      row.className=chosen?"selected":"";
       const text=document.createElement("span");
       text.textContent=description(b);
-      row.append(browserIcon(b),text);
-      row.addEventListener("click",()=>chooseBrowser("select",b.id));
+      if(auto)text.append(pcText("small",word("Last active browser or system default","Последний активный или системный")));
+      else if(d.activeBrowsers?.includes(b.id))text.append(pcText("small",word("Open","Запущен")));
+      row.append(browserIcon(auto?null:b),text);
+      row.addEventListener("click",()=>auto?chooseBrowser("auto"):chooseBrowser("select",b.id));
       browserList.append(row);
     }
     highlightChoice(state.highlight);
@@ -402,7 +444,7 @@ async function chooseBrowser(action,browserId="") {
     if(result.selectedBrowserId!==state.data?.selectedBrowserId)state.hasPreview=false;
     state.data=result;
     if(!res.ok) state.feedback=errors[result.choiceResult]||errors.network;
-    else if(result.choiceResult!=="cancelled" && (action==="select"||action==="browse")) next=state.intent;
+    else if(result.choiceResult!=="cancelled" && ["select","browse","auto"].includes(action)) next=state.intent;
     else if(action==="refresh"){
       const n=result.browsers?.length||0;
       state.feedback=n?word("Browsers found · ","Найдено браузеров · ")+n:"";
@@ -416,7 +458,7 @@ async function chooseBrowser(action,browserId="") {
       render();
       if(state.view==="catalog"){
         (browserList.hidden ? el("rescan"):browserList).focus({preventScroll:true});
-        const current=(state.data.browsers || []).findIndex(b=>b.id===state.selectedBrowserId);
+        const current=catalogEntries(state.data).findIndex(b=>b.id===(state.data.autoBrowser?"auto":state.selectedBrowserId));
         highlightChoice(Math.max(0,current));
       }
     }
@@ -451,8 +493,18 @@ function render() {
   const running = Boolean(d.runningBrowserId);
   const missing = renderBrowsers(d.browsers || [], d.runningBrowserId || "");
   const b = selectedBrowser();
+  const privateWindow=state.privateMode&&!running;
+  el("privateIntro").hidden=!privateWindow;
+  vpnTimeEl.hidden=vpnTzEl.hidden=privateWindow;
+  el("privateTitle").textContent=state.routeFallback?word("Local time","Местное время"):state.allowSite?word("Sign in for this session","Вход на время сеанса"):word("No cookies","Без cookie");
+  const unsupported=privateWindow&&b&&!cookieCapable(b);
   el("profileHelp").textContent = running
     ? d.manualZone ? word("Fixed time zone. IP checks are off.","Выбранный пояс действует без проверок IP.") : word("Stop this profile to switch browsers.", "Чтобы сменить браузер, остановите профиль.")
+    : unsupported ? errors.privateUnsupported
+    : b && state.routeFallback ? word("Routes can differ by site. We’ll open a private window without sending your IP to a region service.","Маршрут зависит от сайта. Откроем окно без cookie и запроса региона.")
+    : b && privateWindow ? (state.allowSite?
+      word("Allow site cookies until you close all private windows of this profile.","Cookie сайта сохранятся, пока вы не закроете все приватные окна этого профиля."):
+      word("Sites won’t be able to save cookies in this window. To sign in, choose the sign-in mode.","В новом окне сайты не смогут сохранять cookie. Для авторизации выберите режим «Для входа»."))
     : b && state.zone ? word("Only the profile time zone changes. No IP checks.","Часовой пояс только для профиля. Без запросов по IP.")
     : b && !state.syncIP ? word("Separate profile without an IP lookup.","Отдельный профиль без проверки IP.")
     : b ? word("IP check on launch, then every 15 seconds.","Сервис увидит IP при запуске и каждые 15 секунд.")
@@ -460,16 +512,17 @@ function render() {
     : word("Open the list to check for installed browsers.", "Откройте список, чтобы найти установленные браузеры.");
   stopIcon.classList.toggle("hidden", !running);
   ctaBtn.classList.toggle("running", running);
-  ctaBtn.disabled = state.busy || state.refreshing || (!running && !b);
+  ctaBtn.disabled = state.busy || state.refreshing || (!running && !b) || Boolean(unsupported);
   ctaLabel.textContent = running ? word("Stop","Остановить")
     : state.busy && !state.action && !state.syncIP ? word("Opening…","Открываем…")
     : state.busy && !state.action ? word("Checking location…","Проверяем регион…")
+    : b && privateWindow ? word("Open private window","Открыть приватное окно")
     : b ? word("Open ", "Открыть ") + browserName(b) : word("Open profile","Открыть профиль");
   ctaBtn.title = ctaLabel.textContent;
 
   const home=state.view==="home";
-  el("routeLabel").hidden=!home||!state.syncIP||running;
-  el("routeLabel").textContent=state.policy.site||word("Service IP only","Только IP сервиса");
+  el("routeLabel").hidden=!home||!(state.syncIP||state.routeFallback)||running;
+  el("routeLabel").textContent=state.policy.site||(state.policy.serviceOnly?word("Service IP only","Только IP сервиса"):word("Check a site","Проверить для сайта"));
   const temporary = d.choiceTemporary && word("Choice saved for this session only.", "Выбор сохранён только до закрытия программы.");
   const early=d.lastError==="browserClosedBeforeReady";
   const warning = home && (early ? word("The browser closed before sync started. Try the installed version or another browser.", "Браузер закрылся до синхронизации. Выберите установленную версию или другой браузер.") : ((state.syncIP || running) && locationWarning(d)) || errors[d.lastError] || (!d.geoUnavailable && d.lastError) || d.updateError);
@@ -594,7 +647,7 @@ updateBtn.addEventListener("click", async () => {
 });
 
 ctaBtn.addEventListener("click", async () => {
-  if (state.busy || !state.data || state.view !== "home" || (!state.data.runningBrowserId && !selectedBrowser())) return;
+  if (state.busy || state.refreshing || !state.data || state.view !== "home" || (!state.data.runningBrowserId && !selectedBrowser())) return;
   state.feedback = "";
   state.busy = true;
   // Late polling and focus responses must not undo the result of Start or Stop.
@@ -608,12 +661,14 @@ ctaBtn.addEventListener("click", async () => {
       headers: apiHeaders({ "Content-Type": "application/json" }),
     };
     if (!running) {
-      opts.body = JSON.stringify({ browserId: state.selectedBrowserId, ...state.policy });
+      opts.body = JSON.stringify({ browserId: state.selectedBrowserId, ...(state.privateMode?{action:state.allowSite?"privateSite":"private"}:state.policy) });
     }
     const res = await fetch(url, opts);
     state.data = await readJSONSafe(res);
     state.hasPreview=state.syncIP&&!res.ok;
-    if(res.ok && !running && !state.syncIP&&!state.zone) state.feedback=word("Close this profile in the browser.","Закрыть профиль можно в самом браузере.");
+    if(res.ok && !running && !state.syncIP&&!state.zone) state.feedback=state.privateMode?
+      word("Check the private browsing icon in the new window.","Проверьте значок приватного режима в новом окне."):
+      word("Close this profile in the browser.","Закрыть профиль можно в самом браузере.");
     if(res.ok && running)resetRegion();
   } catch (err) {
     if (state.data) {
@@ -626,10 +681,25 @@ ctaBtn.addEventListener("click", async () => {
 });
 
 el("regionChoice").setAttribute("aria-label",word("Profile region","Регион профиля"));
-el("localOnly").textContent=word("Local","Местное");
-el("syncIP").textContent=word("By IP","По IP");
-el("localOnly").title=word("Open a separate profile without checking your IP.","Открывает отдельный профиль без обращения к сервисам региона.");
-el("syncIP").title=word("Use the approximate time zone and location supplied by an IP service.","Использовать часовой пояс и примерное местоположение от внешнего сервиса.");
+el("sessionMode").onclick=()=>changeView("modes");
+el("modeTitle").textContent=word("Browsing mode","Как открыть браузер");
+el("modeHint").textContent=word("Only the new window uses these settings. Sites can still see the IP you connect from.","Применяется к новому окну. Сайты могут видеть IP, с которого вы к ним подключаетесь.");
+const sessionOptions={
+  privateOnly:[word("Block cookies","Блокировать cookie"),word("For reading sites without signing in.","Для просмотра сайтов без входа.")],
+  privateSite:[word("Private sign-in","Для входа"),word("Allow site cookies for one private session.","Разрешить cookie сайта на один сеанс.")],
+  localOnly:[word("Keep me signed in","Сохранять входы"),word("A separate profile that keeps site data.","Отдельный профиль запоминает ваши входы.")],
+  syncIP:[word("Time by IP","Время по IP"),word("Check the route first. If unclear, use a private window.","Сначала проверим маршрут. Если он неясен, откроем приватное окно.")],
+  manualZone:[word("Choose time zone","Выбрать часовой пояс"),word("Set the time for a separate profile by city.","Задайте время в отдельном профиле по городу.")]
+};
+document.addEventListener("DOMContentLoaded",()=>{
+  for(const [id,[name,tip]] of Object.entries(sessionOptions)){
+    el(id).append(pcText("strong",name),pcText("small",tip));
+  }
+});
+function sessionTitle(){
+  if(state.zone)return word("Time · ","Время · ")+state.zone;
+  return sessionOptions[state.privateMode?(state.allowSite?"privateSite":"privateOnly"):state.syncIP?"syncIP":"localOnly"][0];
+}
 
 const eventSource = new EventSource(`/api/events?token=${encodeURIComponent(apiToken)}`);
 const closeEvents = () => eventSource.close();

@@ -97,7 +97,13 @@ func TestShieldAPI(t *testing.T) {
 	original := []byte("# Private comment\r\n192.0.2.123 employee.corp\r\n")
 	data := original
 	writes := 0
-	s := shieldService{read: func() (shieldFile, error) { return shieldParse(data) }, apply: func(revision, mask string) error {
+	c, _ := testControls(t, -1)
+	h, _ := c.load()
+	h.Mode = "on"
+	if err := c.save(h); err != nil {
+		t.Fatal(err)
+	}
+	s := shieldService{controls: c, read: func() (shieldFile, error) { return shieldParse(data) }, apply: func(revision, mask string) error {
 		if revision != shieldDigest(data) {
 			return errConflict
 		}

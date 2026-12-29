@@ -73,105 +73,261 @@ body.onHome::before,body.onStart::before{
     url(earth.jpg) center/100% 100% no-repeat;
   filter:saturate(.6)
 }
-body.onStart::before{
-  background:
-    radial-gradient(ellipse 45% 28% at 50% 31%,#9899a023,transparent),
-    linear-gradient(#030304bd 2%,#03030420 32%,#03030452 42%,#030304ed 59%,#030304 77%),
-    url(earth.jpg) center 9%/100% 96% no-repeat
-}
 /* The primary actions use a single graphite surface and a brighter top edge. */
-#protect,#applyBasic,#ctaBtn:not(.running):enabled,#prepareExtension:enabled,#shieldApply:enabled,
+#applyBasic,#ctaBtn:not(.running):enabled,#prepareExtension:enabled,#shieldApply:enabled,
 #useRoute,#chooseZone:has(+[hidden]){
   background:var(--primary-face) padding-box,var(--primary-edge) border-box;
   color:#fafafa;border:1px solid transparent;font-weight:570;
   box-shadow:inset 0 1px 0 #ffffff0c,0 4px 10px #0004;
   text-shadow:0 1px 2px #0007
 }
-:is(#protect,#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):hover:enabled{
+:is(#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):hover:enabled{
   --primary-face:linear-gradient(#414246,#252528);--primary-edge:linear-gradient(#949599,#5b5b60)
 }
-:is(#protect,#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):active:enabled{
+:is(#applyBasic,#ctaBtn:not(.running),#prepareExtension,#shieldApply,#useRoute,#chooseZone):active:enabled{
   --primary-face:linear-gradient(#141416,#27272a)
 }
-.withModes .topbar{flex:none;gap:6px;min-height:32px;margin-bottom:9px}
-#mainModes{display:flex;align-items:center;gap:5px;margin-inline-end:auto;min-width:0}
-#mainModes button{background:none;color:#b5b5bc;border:0;cursor:pointer;font-size:13px;font-weight:550;padding:8px 13px;border-radius:20px;line-height:1.15;transition:background .16s ease,color .16s ease}
+/* The title bar is shown only in the native Windows host. It shares the
+   panel's background. DWM owns the outer border and all four corners. */
+#caption{display:flex;align-items:stretch;height:36px;color:#c9cbd1;user-select:none;direction:ltr}
+#dragArea{display:flex;flex:1;align-items:center;font-size:13px;font-weight:600;letter-spacing:.15px;gap:6px;padding-inline-start:18px;touch-action:none}
+#dragArea svg{width:17px;height:17px}
+#caption button{background:transparent;color:inherit;width:40px;display:grid;place-items:center;border:0;padding:0}
+#caption button:hover{background:#ffffff19;color:white}
+#caption #closePanel:hover{background:#b93340}
+#caption button:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+.nativeFrame .app{max-width:100%;height:calc(100% - 36px);min-height:0;padding-top:7px}
+.nativeFrame:dir(rtl) #dragArea{padding:0 16px}
+.withModes .topbar{flex:none;gap:6px;min-height:32px;margin-bottom:12px}
+#mainModes{display:flex;align-items:center;gap:4px;margin-inline-end:auto;min-width:0}
+#mainModes button{background:none;color:#b5b5bc;border:0;cursor:pointer;font-size:13px;font-weight:550;padding:8px 14px;border-radius:20px;line-height:1.15;transition:background .16s ease,color .16s ease}
 #mainModes button:hover{color:white;background:#ffffff0e}
 #mainModes button[aria-pressed=true]{color:white;background:#ffffff1a;box-shadow:inset 0 0 0 1px #ffffff18}
 .withModes #pcButton{padding:6px;min-width:32px;border-radius:50%;order:1}
 .withModes #pcButton svg{color:#e5e5e9}
 .withModes #pcButton:hover{background:#ffffff13}
 .withModes #pcButton span{display:none}
-.update-pill{max-width:37%;min-width:0}
+.update-pill{max-width:36%;min-width:0}
 #updateLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .onStart .topbar{margin-bottom:0}
-#protection{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;overflow-y:auto;text-align:center;scrollbar-width:thin;padding:0 3px 1px}
-#basicHero{flex:1 1 124px;min-height:73px;display:grid;place-items:center;align-self:stretch}
-#protectionIcon{color:#92ebc2;width:auto;height:clamp(69px,26vh,118px);filter:drop-shadow(0 6px 12px #000b)}
-#okGlyph,.enabled #lockGlyph{display:none}
-.enabled #okGlyph{display:block;filter:drop-shadow(0 0 6px #4cd69c54)}
-#basicCopy{width:100%;margin-bottom:clamp(15px,5vh,28px)}
-#basicTitle{font-size:clamp(21px,6.35vw,26px);line-height:1.2;font-weight:620;letter-spacing:-.7px;color:#fafafa;margin:0 0 8px;text-wrap:balance;text-shadow:0 2px 6px #000b}
-#basicDescription{color:#c1c1c7;margin:0 auto;font-size:13px;line-height:1.52;max-width:314px;text-wrap:balance;white-space:pre-line;text-shadow:0 1px 5px #000}
-#basicActions{flex:none;display:flex;flex-direction:column;gap:7px;align-items:center;width:100%;min-height:82px}
-#protect{
-  max-width:min(256px,88%);height:46px;border-radius:24px;
-  font-size:15px;letter-spacing:-.15px;
-  --primary-face:linear-gradient(#2c2d30,#19191b);
-  --primary-edge:linear-gradient(#78797d,#424347)
+body.onStart::before{
+  background:
+    linear-gradient(#030304d9 0%,#03030426 39%,#0303043d 56%,#030304e8 70%,#030304 92%),
+    url(earth.jpg) center calc(50% + 15vh)/100% 89% no-repeat;
+  filter:saturate(.67)
 }
-
-
-
-#basicActions:has(#basicDetails[hidden]){min-height:0;margin-bottom:8px}
-#basicDetails{font-weight:450;font-size:12.5px;color:#b2b2b8;min-height:30px}
-#basicDetails:hover{color:#e5f4ff}
+#protection{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;overflow-y:auto;text-align:center;scrollbar-width:thin;padding:0 3px 1px}
+#basicHero{flex:1 0 auto;min-height:0;display:grid;place-items:stretch;align-self:stretch}
+#protect{
+ --size:clamp(115px,min(40vh,49vw),182px);
+ display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;justify-self:center;
+ gap:12px;padding:4px 11px 8px;cursor:pointer;background:none;border:0;color:white;
+ border-radius:32px;user-select:none;-webkit-tap-highlight-color:transparent
+}
+#protectionIcon{height:var(--size);width:auto;overflow:visible;filter:drop-shadow(0 2px 6px #000b)}
+#shieldFill{transform:translateY(168px)}
+#shieldFill path:last-child{opacity:.9}
+.enabled #shieldFill{transform:translateY(-3px)}
+.enabled #shieldEdge{stroke:#b6ffe4;stroke-width:3px}
+.enabled #protectionIcon{filter:drop-shadow(0 0 18px #3deeb342)}
+.partial #shieldFill{transform:translateY(86px)}
+.partial #shieldEdge{stroke:#d9f9ee}
+.filling #shieldFill{transform:translateY(101px)}
+.emptying.enabled #shieldFill{transform:translateY(60px)}
+#powerLabel{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;font-size:15px;
+ font-weight:550;min-width:212px;color:#fafafa;min-height:45px;padding:8px 18px;border:1px solid #ffffff3a;
+ background:linear-gradient(#292a2def,#1a1b1ef5);border-radius:26px;box-shadow:0 6px 12px #0003}
+#protect:hover:enabled #powerLabel{border-color:#ffffff60;background:#303135}
+#protect:disabled{cursor:progress}
+#basicCopy{width:100%;margin-top:clamp(15px,5vh,30px)}
+.statusLine{display:flex;align-items:center;justify-content:center;gap:3px;margin-bottom:5px}
+#basicTitle{font-size:clamp(21px,6.35vw,26px);line-height:1.2;font-weight:620;letter-spacing:-.7px;color:#fafafa;margin:0;text-wrap:balance;text-shadow:0 2px 6px #000b}
+#basicDescription{color:#c1c1c7;margin:0 auto;font-size:13px;line-height:1.48;max-width:314px;min-height:2.96em;text-wrap:balance;white-space:pre-line;text-shadow:0 1px 5px #000}
+#basicDetails{color:#bfc0c6;min-height:30px;flex:none;padding:5px;border-radius:50%}
+#basicDetails:hover{color:white;background:#ffffff13}
 #basicList{padding:0 11px;overflow-y:auto;scrollbar-width:thin;min-height:75px}
 #basicDetailsTitle{margin:0;font-size:14px;font-weight:550;letter-spacing:-.15px;color:#e1e1e4}
-.basicRow{padding:7px 0}
+.basicRow{padding:4px 0}
 .basicRow+.basicRow{border-top:1px solid #ffffff17}
 .basicRow div{display:flex;align-items:baseline;gap:6px;justify-content:space-between;font-size:13px}
 .basicRow strong{font-weight:550}
-.basicRow span{text-align:end;font-size:12px;color:var(--accent)}
-.basicRow p{margin-top:2px;color:#b2b2b8}
+.basicRow span{text-align:end;font-size:12px;color:#cacad1}
+.basicRow.isOn span{color:#95e4bf}
+.basicRow p{margin-top:1px;color:#b9b9bf;font-size:12px;line-height:1.28}
 #basicNote{margin:2px 1px}
 #applyBasic{flex:none;height:38px}
 #undoBasic{background:#1a1a1d;min-height:38px;flex:none}
-#applyBasic,#undoBasic{width:min(256px,92%);align-self:center;border-radius:23px}
+#applyBasic,#undoBasic{width:min(270px,94%);align-self:center;border-radius:23px}
+#applyBasic:not([hidden])+#undoBasic{background:none;border:none;min-height:29px;padding-block:4px}
 #undoBasic:hover:enabled{background:#29292c}
-#protectionDetails{gap:7px}
-#protection button:focus-visible,#mainModes button:focus-visible{outline-offset:-2px;outline:2px solid #ffffff}
-#protection #protect:focus-visible{outline:2px solid #e6e6e9;outline-offset:-3px}
-#basicDetailsTitle:focus,#basicNote:focus{outline:none}
+#protectionDetails{gap:5px}
+#protection button:focus-visible,#mainModes button:focus-visible{outline-offset:-2px;outline:2px solid #fff}
+#basicDetailsTitle:focus,#basicNote:focus,#modeTitle:focus{outline:none}
+@media (prefers-reduced-motion:no-preference){
+  #shieldFill{transition:transform .73s cubic-bezier(.36,.03,.17,1)}
+  .filling #shieldFill,.emptying #shieldFill{transition-duration:1.2s}
+  #protectionIcon,#powerLabel{transition:transform .18s ease,filter .4s ease,background-color .15s ease}
+  #protect:hover:enabled #protectionIcon{transform:translateY(-2px)}
+  #protect:active:enabled #protectionIcon{transform:scale(.97)}
+  #protect:active:enabled #powerLabel{transform:scale(.98)}
+  .checking #protectionIcon{animation:checkPulse .8s ease-in-out infinite alternate}
+  @keyframes checkPulse{to{opacity:.72}}
+}
+@media (max-height:430px){
+ .nativeFrame #protect{--size:clamp(86px,33vh,133px)}
+ .basicRow{padding:3px 0}
+ #basicCopy{margin-top:12px}
+}
 @media (max-height:365px),(max-width:335px){
   .withModes .topbar{gap:4px;min-height:29px;margin-bottom:5px}
   #mainModes{gap:3px}
   #mainModes button{font-size:12px;padding:7px 10px}
   .withModes .update-pill{max-width:27%;padding:0 6px}
-  #protectionIcon{height:clamp(55px,21.5vh,84px)}
-  #basicCopy{margin-bottom:13px}
-  #basicTitle{font-size:20px;margin-bottom:6px}
+  #protect,.nativeFrame #protect{--size:clamp(73px,31vh,104px);padding-block:6px;gap:7px}
+  #powerLabel{padding:5px 14px;font-size:13px;min-height:36px}
+  #basicCopy{margin-top:4px}
+  #basicTitle{font-size:20px}
   #basicDescription{font-size:12px;line-height:1.37}
-  #basicActions{min-height:70px;gap:3px}
-  #protect{height:40px;font-size:14px}
   #basicDetails{padding:4px 7px;min-height:27px;font-size:12px}
-  #basicActions:has(#basicDetails[hidden]){margin-bottom:4px}
-  #basicHero{min-height:61px}
-  #protectionDetails{gap:5px}
-  #basicList{padding:0 8px}
-  .basicRow{padding:4px 0}
+  #protectionDetails{gap:4px}
+  #basicNote,.basicRow p{font-size:11.5px;line-height:1.25}
   .basicRow div{font-size:12px}
-  .basicRow p,.basicRow span,#basicNote{font-size:11.5px}
-  #undoBasic{min-height:32px}
-  #applyBasic{height:32px}
-  #basicDetailsTitle{font-size:13px}
+  .basicRow span{font-size:11.5px}
+  .basicRow p{margin-top:1px}
 }
-@media(max-height:390px){.basicRow{padding-block:4px}}
-@media(max-height:340px){.basicRow{padding-block:3px}.basicRow p{margin-top:1px}}
-@media (max-height:295px){#basicHero{display:none}#basicCopy{margin-block:auto;padding-block:10px}}
-@media (prefers-reduced-motion:no-preference){.checking #protectionIcon{animation:checkPulse 1s ease-in-out infinite alternate}@keyframes checkPulse{to{opacity:.55}}}
 @media (forced-colors:active){
  body.onHome,body.onStart{background:Canvas}body.onHome::before,body.onStart::before{display:none}
- #protect,#mainModes button[aria-pressed=true]{border:1px solid Highlight}
+ #powerLabel,#mainModes button[aria-pressed=true]{border:1px solid Highlight}
  #protectionIcon{filter:none}
+}
+
+/* Browser, filter and settings share quiet, compact rows. */
+#sessionMode{flex:none;justify-content:flex-start;gap:11px;width:100%;margin-top:7px;min-height:44px;
+ font-size:14px;padding:8px 14px;text-align:start;background:#131315f2;border-radius:12px}
+#sessionMode:hover:enabled{background:#242427}
+#sessionMode svg{color:#c4c6ce}
+#sessionName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#privateIntro{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:19px;letter-spacing:-.3px;text-shadow:0 2px 6px black}
+#privateIntro svg{width:53px;filter:drop-shadow(0 1px 5px #000);color:#e8eaf2}
+#privateIntro strong{font-weight:550}
+#modePanel #regionChoice{display:flex;flex-direction:column;gap:0;margin:3px 0;padding:0;border-radius:13px}
+#modePanel #regionChoice button{min-height:54px;display:flex;flex-direction:column;text-align:start;gap:3px;justify-content:center;position:relative;
+ padding:10px 12px;border-radius:0;padding-inline-end:30px;font-weight:400;line-height:1.35}
+#modePanel #regionChoice button:first-child{border-radius:13px 13px 0 0}
+#modePanel #regionChoice button:last-child{border-radius:0 0 13px 13px}
+#modePanel #regionChoice button+button{border-top:1px solid #ffffff15}
+#modePanel #regionChoice button:hover{background:#ffffff0b}
+#modePanel #regionChoice button[aria-pressed=true]{background:#ffffff10}
+#modePanel #regionChoice button[aria-pressed=true]::after{content:"";position:absolute;inset-inline-end:13px;top:calc(50% - 4px);border-radius:50%;width:8px;height:8px;background:#a2e8c9}
+#modePanel #regionChoice button[aria-busy=true]{cursor:progress;opacity:.67}
+#regionChoice strong{font-weight:550;font-size:14px;color:#fafafa}
+#regionChoice small,#browserList small{font-weight:400;font-size:12px;color:#c0c0c9}
+#browserList small{display:block;margin-top:3px}
+#browserList [data-browser-id=auto]{border-bottom:1px solid #ffffff18}
+#browserList [role=option][aria-selected=true]::after{flex:none}
+#sessionMode:focus-visible,#caption button:focus-visible,.switchLine input:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#pcButton,#pcTitle,#privacyPage,#shieldIntro{user-select:none}
+#privacyPage .pcIcon{background:#ffffff09;color:#dddde6}
+#privacyPage .pcCard{background:#131315;border-color:#ffffff12;border-radius:12px;padding:8px 10px}
+#privacyPage .pcCard:hover,.pcSetting:hover{background:#1b1b1e}
+#privacyPage #privacyHub{gap:7px}
+#privacyPage .pcCard small{display:block;line-height:1.35}
+#privacyPage .pcCard strong{font-weight:560}
+#privacyPage .pcCard>span:nth-child(2){min-width:0}
+.pcHeading{align-self:flex-start;margin:9px 0 1px;font-size:13px;font-weight:500;letter-spacing:.1px;color:#bbbbc3}
+#privacyPage #pcTitle{font-size:21px}
+#privacyPage #pcTip{min-height:0}
+#privacyPage .pcSetting span{min-width:0}
+#privacyPage .pcSetting{gap:4px;padding-block:9px}
+#privacyPage .pcState.limited{color:#bfc0c6}
+.switchLine{display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:start;
+ padding:9px 11px;background:var(--surface);border:1px solid var(--border);border-radius:11px;cursor:pointer;margin-block:0 4px}
+.switchLine strong{display:block;font-size:14px;font-weight:550}
+.switchLine small{color:#bbbcc4;display:block;margin-top:2px}
+.switchLine input{appearance:none;position:relative;cursor:pointer;width:37px;height:21px;border-radius:20px;flex:none;
+ border:1px solid #62636b;background:#24252a;margin:0}
+.switchLine input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:13px;height:13px;border-radius:50%;background:#c9cbd3}
+.switchLine input:checked{background:#8ee4bf;border-color:#8ee4bf}
+.switchLine input:checked::after{inset-inline-start:19px;background:#112720}
+.switchLine input:disabled{opacity:.55;cursor:default}
+.switchLine:has(:disabled){cursor:default}
+#privacyPage #shieldDetails,#privacyPage #shieldRoutes{min-height:27px}
+#privacyPage #shieldGroups input{accent-color:#90e0bf}
+#privacyPage #shieldNote{color:#b4b4bd}
+#privacyPage #shieldActions button{font-weight:550}
+#privacyPage #shieldActions[hidden]+#shieldNote{margin-top:0}
+body.onHome .app{overflow:auto;scrollbar-width:thin}
+#controls{flex:none}
+body.onHome #clockPanel{flex-basis:0;min-height:76px}
+body.onHome #clockPanel:has(#privateIntro:not([hidden])){min-height:96px}
+body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
+@media (max-height:430px){
+ #sessionMode{min-height:38px;margin-top:6px;padding-block:6px}
+ #privateIntro{font-size:17px;gap:6px}
+ #privateIntro svg{width:39px}
+ body.onHome #clockPanel:has(#privateIntro:not([hidden])){min-height:74px}
+ #privacyPage .pcCard{padding-block:6px}
+ #privacyPage #privacyHub{gap:5px}
+}
+@media (max-height:370px),(max-width:335px){
+ .withModes #picker #choiceBtn,#sessionMode{padding:6px 10px;min-height:35px;font-size:13px}
+ #privateIntro svg{display:none}
+ #privateIntro{font-size:16px}
+ body.onHome #clockPanel,body.onHome #clockPanel:has(#privateIntro:not([hidden])){min-height:36px}
+ body.onHome #clockPanel:has(#routeLabel:not([hidden])){min-height:60px}
+ #modePanel #regionChoice button{padding-block:7px}
+ .nativeFrame #profileHelp{font-size:11.5px}
+ #privacyPage .pcCard{padding:6px 8px}
+ #modePanel #regionChoice strong{font-size:13px}
+ #privacyPage .pcCard small,#modePanel #regionChoice small{font-size:11.5px}
+}
+@media(forced-colors:active){
+ .switchLine input{appearance:auto}
+ .switchLine input::after{display:none}
+}
+
+/* Keep the primary choices visible without scrolling the tools list. */
+#privacyPage #privacyHub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#privacyHub :is(.switchLine,#navShield,#navOptions,.pcHeading){grid-column:1/-1}
+#privacyHub .pcCard,#privacyHub .switchLine{margin:0;min-width:0;min-height:49px;gap:8px;padding:6px 10px}
+#privacyHub .switchLine{order:0}
+#privacyHub #navShield{order:-2}
+#privacyHub #navOptions{order:-1}
+#privacyHub .pcHeading{margin-top:5px}
+#privacyHub .switchLine strong{font-size:13px}
+#privacyHub .switchLine small{font-size:12px}
+#privacyHub .pcHeading~.pcCard{display:flex;flex-direction:column;justify-content:center;align-items:start;gap:4px;padding:8px 10px}
+#privacyHub .pcHeading~.pcCard>svg{display:none}
+#privacyHub .pcHeading~.pcCard .pcIcon{width:18px;height:18px;background:none;color:#b9c1ce}
+#privacyHub .pcHeading~.pcCard strong{font-size:13px;letter-spacing:-.08px}
+#privacyHub .pcHeading~.pcCard small{display:none}
+#privacyHub #navWeb strong{font-size:12.5px}
+#customizeBasic{font-size:12px;min-height:29px;align-self:center;flex:none;padding:4px 10px}
+#customizeBasic:hover{background:#ffffff10}
+#protectionDetails #basicList:has(~ #applyBasic:not([hidden])+#undoBasic:not([hidden])) .basicRow{padding-block:4px}
+#modePanel #regionChoice button{min-height:50px;padding-block:8px}
+#modeHint{font-size:12px}
+@media (max-height:430px){
+ #privacyHub .pcHeading~.pcCard{padding:7px 8px;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px}
+ #privacyHub .pcHeading~.pcCard .pcIcon{display:none}
+ #privacyPage #privacyHub{gap:5px}
+ #privacyHub .pcHeading~.pcCard{min-height:37px}
+ #privacyHub :is(#navShield,#navOptions,.switchLine){min-height:41px;padding:5px 8px}
+ .nativeFrame #privacyPage .pcHeading{margin-top:2px}
+ #protectionDetails .basicRow{padding-block:3px}
+}
+@media(max-height:365px){
+ #privacyPage:has(#privacyHub:not([hidden])){gap:4px}
+ #privacyPage #pcTitle{font-size:17px}
+ #privacyHub .pcHeading~.pcCard{padding-block:4px;min-height:32px}
+ #privacyHub .pcHeading{font-size:12px;margin:1px 0}
+ #privacyHub #navOptions small{display:none}
+ #privacyHub :is(#navShield,#navOptions,.switchLine){min-height:36px;padding:4px 7px}
+ #privacyHub .switchLine small{font-size:11.5px}
+ #modePanel #regionChoice button{padding-block:5px;min-height:44px}
+ #basicList .basicRow{padding-block:3px}
+ #basicNote{font-size:11px}
+ #basicList .basicRow p{font-size:11px}
+ #customizeBasic{padding:2px 6px;min-height:22px}
+ #applyBasic,#undoBasic{height:31px;min-height:31px}
 }

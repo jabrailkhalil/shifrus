@@ -1,18 +1,18 @@
 "use strict";
 
-const pcName=word("PC privacy","Приватность ПК");
+const pcName=word("Settings","Настройки");
 el("pcLabel").textContent=pcName;
-el("pcButton").title=word("Manage Windows privacy, permissions and web profiles","Настройки Windows, разрешения и отдельный профиль для Claude");
+el("pcButton").title=word("Protection settings and tools","Настройки щита и инструменты");
 el("pcButton").addEventListener("click",()=>changeView("privacy"));
 let pcScreen="hub",pcRequest=0;
 
 const pcScreens={
   Shield:[word("Tracker filter","Фильтр трекеров"),word("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
-  Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Персонализация и история запусков"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
-  Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Отдельный профиль без Claude Desktop"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
-  Links:[word("Access and activity","Доступ и активность"),word("Permissions and recent use","Разрешения и обращения за 7 дней"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
-  Net:[word("Network connections","Подключения к сети"),word("See apps with open TCP connections","Какие программы подключены сейчас"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
-  Offline:[word("Offline isolation","Изоляция без сети"),word("Run a portable tool or prepare Sandbox","Отдельный EXE или Песочница Windows"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
+  Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
+  Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
+  Links:[word("App permissions","Разрешения"),word("Camera, mic and more","Камера и микрофон"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
+  Net:[word("Connections","Подключения"),word("Apps using the web","Какие приложения в сети"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
+  Offline:[word("Offline isolation","Без интернета"),word("Run a tool offline","Запуск в изоляции"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
 };
 function pcIcon(path){
   const ns="http://www.w3.org/2000/svg";
@@ -34,9 +34,44 @@ function pcBtn(label,cls="sub-btn"){
   return button;
 }
 el("privacyHub").setAttribute("aria-label",pcName);
+el("openWhenLabel").textContent=word("Open browser with protection","Браузер вместе с защитой");
+function renderPrivateSwitch(){
+  const control=el("privateOnEnable");
+  el("privateSwitch").hidden=!state.data.basicAvailable;
+  control.checked=!state.data.shieldOnly;
+  control.disabled=Boolean(state.data.runningBrowserId||state.busy);
+  const b=selectedBrowser();
+  el("openWhenInfo").textContent=control.disabled?word("Stop the active profile to change this.","Сначала остановите профиль."):
+    !control.checked?word("Open windows from the Browser tab.","Открывайте окна во вкладке «Браузер»."):
+    b&&!b.custom&&cookieCapable(b)?word("Opens "+browserName(b)+" without cookies.","Откроется "+browserName(b)+" без cookie."):
+    word("Select an installed Chrome, Firefox or Edge.","Выберите установленный Chrome, Firefox или Edge.");
+}
+el("privateOnEnable").onchange=async e=>{
+  if(state.busy||pcScreen!=="hub")return;
+  const action=e.target.checked?"withShield":"shieldOnly";
+  ++state.requestId;
+  state.busy=true;
+  render();
+  e.target.disabled=true;
+  try{
+    const r=await fetch("/api/browsers",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action})});
+    const d=await readJSONSafe(r);
+    if(!r.ok||!d.appVersion)throw Error();
+    state.data=d;
+    pcStatus(d.choiceTemporary?word("Saved for this session only.","Выбор сохранён только на этот сеанс."):"");
+  }catch{pcStatus(errors.network)}
+  finally{state.busy=false;render();renderPrivateSwitch()}
+};
 for(const [id,[title,description,symbol]] of Object.entries(pcScreens)){
+  if(id==="Web"){
+    el("privacyHub").append(el("privateSwitch"));
+    const heading=pcText("h2",word("Other tools","Другие инструменты"));
+    heading.className="pcHeading";
+    el("privacyHub").append(heading);
+  }
   const button=pcBtn("","pcCard");
   button.id="nav"+id;
+  button.title=description;
   const left=document.createElement("span");
   left.className="pcIcon";
   left.append(pcIcon(symbol));
@@ -65,6 +100,7 @@ function showPrivacy(id){
   pcScreen=id;
   el("pcTitle").textContent=id==="hub"?pcName:pcScreens[id][0];
   el("privacyHub").hidden=id!=="hub";
+  if(id==="hub")renderPrivateSwitch();
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
   el("privacyPage").scrollTop=0;
   if(id==="Shield"||id==="hub")loadShield();
@@ -82,16 +118,16 @@ function showPrivacy(id){
 }
 
 const optionText={
-  ads:[word("Advertising ID","Рекламный ID"),word("Restrict apps from using the Windows ad ID. Ads may still appear.","Ограничить рекламный ID Windows для приложений. Реклама останется.")],
-  offers:[word("Personalized offers","Личные предложения"),word("Stop using diagnostics to tailor offers. Diagnostic uploads are separate.","Не использовать диагностику для предложений. Отправка данных настраивается отдельно.")],
-  language:[word("Language list","Список языков"),word("Limit access to your Windows language list. Sites may choose another language.","Ограничить доступ сайтов к списку языков Windows. Язык страницы может измениться.")],
-  usage:[word("App launches","История запусков"),word("Limit launch tracking. Start and Search may show fewer suggestions.","Сократить учёт запусков. В «Пуске» и поиске может стать меньше подсказок.")]
+  ads:[word("Advertising ID","Рекламный ID"),word("Apps can use the same Windows ID to personalize ads. Blocking it won’t remove ads.","Приложения используют общий идентификатор для подбора рекламы. После ограничения сама реклама останется.")],
+  offers:[word("Windows suggestions","Советы Windows"),word("Stop using diagnostic data for personalized tips. Diagnostic uploads have separate controls.","Windows может подбирать советы по данным диагностики. Ограничение касается только подбора советов.")],
+  language:[word("Site languages","Язык сайтов"),word("Sites can read your preferred Windows languages. Restricting this may change their language.","Сайты могут узнать, какие языки вы выбрали в Windows. Если закрыть доступ, язык сайта иногда придётся выбирать вручную.")],
+  usage:[word("App launch history","Запуски программ"),word("Windows learns which apps you open often. Restricting this can mean fewer suggestions in Start.","Windows запоминает, что вы часто открываете. После ограничения в «Пуске» может быть меньше подсказок.")]
 };
 const optionStatus={
   external:word("Changed outside Shifrus","Изменено вне Shifrus"),
   managed:word("Managed by policy","Задано политикой"),
-  limited:word("Already restricted","Уже ограничено"),
-  reversible:word("Restricted by Shifrus","Ограничено в Shifrus"),
+  limited:word("Previously set in Windows","Настроено ранее в Windows"),
+  reversible:word("Limited by Shifrus","Ограничено в Shifrus"),
   available:word("Allowed","Разрешено"),
   default:word("Windows default","Как в Windows"),
   unavailable:word("Unavailable","Недоступно")
@@ -144,7 +180,7 @@ async function loadOptions(payload={action:"read"}){
   }
   const seq=++pcRequest;
   changing=true;
-  const normal=word("Only your Windows account. You can undo each change.","Только ваша учётная запись. Каждое изменение можно отменить.");
+  const normal=word("The shield includes these four settings. Prior restrictions stay in place when you turn it off.","Щит включает эти четыре ограничения. При выключении сохранятся те, что были у вас раньше.");
   const report=el("pcTip");
   report.textContent=payload.action==="read"?word("Checking settings…","Проверяем настройки…"):word("Saving…","Сохранение…");
   el("recheck").disabled=true;

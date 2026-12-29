@@ -40,7 +40,15 @@ type changeHistory struct {
 	Before      map[string]int  `json:"before"`
 	Quick       map[string]bool `json:"quick,omitempty"`
 	QuickFilter string          `json:"quickFilter,omitempty"`
+	// No mode means a pre-switch installation. An absent/null selection uses
+	// the defaults, while [] records an explicit choice to block no domains.
+	Mode      string   `json:"mode,omitempty"`
+	AlwaysOn  bool     `json:"alwaysOn,omitempty"`
+	Selection []string `json:"selection"`
 }
+
+const historyLimit = 20 << 10
+
 type controls struct {
 	mu          sync.Mutex
 	store       preferenceStore
@@ -83,8 +91,8 @@ func (c *controls) load() (changeHistory, error) {
 		return h, err
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, 4097))
-	if err != nil || len(raw) > 4096 {
+	raw, err := io.ReadAll(io.LimitReader(f, historyLimit+1))
+	if err != nil || len(raw) > historyLimit {
 		return h, os.ErrInvalid
 	}
 	var loaded changeHistory
@@ -105,10 +113,24 @@ func (c *controls) load() (changeHistory, error) {
 	if loaded.QuickFilter != "" && len(loaded.QuickFilter) != 64 {
 		return h, os.ErrInvalid
 	}
+	if loaded.Mode != "" && loaded.Mode != "on" && loaded.Mode != "off" {
+		return h, os.ErrInvalid
+	}
+	seen := map[string]bool{}
+	for _, host := range loaded.Selection {
+		if !validEndpoint(host) || seen[host] {
+			return h, os.ErrInvalid
+		}
+		seen[host] = true
+	}
 	return loaded, nil
 }
 
 func (c *controls) save(h changeHistory) error {
+	data, err := json.Marshal(h)
+	if err != nil || len(data) > historyLimit {
+		return os.ErrInvalid
+	}
 	dir := filepath.Dir(c.historyFile)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -118,7 +140,7 @@ func (c *controls) save(h changeHistory) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(h)
+	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
 	}

@@ -57,6 +57,7 @@ type appState struct {
 	choice            browserChoice
 	choiceFile        string
 	selectedBrowserID string
+	activeBrowsers    []string
 	choiceTemporary   bool
 	canPick           bool
 	basicAvailable    bool
@@ -90,6 +91,9 @@ type stateResponse struct {
 	AppVersion        string            `json:"appVersion"`
 	Browsers          []browser.Browser `json:"browsers"`
 	SelectedBrowserID string            `json:"selectedBrowserId"`
+	AutoBrowser       bool              `json:"autoBrowser"`
+	ShieldOnly        bool              `json:"shieldOnly"`
+	ActiveBrowsers    []string          `json:"activeBrowsers"`
 	WebBrowsers       []string          `json:"webBrowsers,omitempty"`
 	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
 	BasicAvailable    bool              `json:"basicAvailable"`
@@ -97,6 +101,7 @@ type stateResponse struct {
 	CanPick           bool              `json:"canPick"`
 	HasManual         bool              `json:"hasManual"`
 	ChoiceTemporary   bool              `json:"choiceTemporary,omitempty"`
+	ChoiceMissing     bool              `json:"choiceMissing,omitempty"`
 	Geo               *geo.Info         `json:"geo,omitempty"`
 	RunningBrowserID  string            `json:"runningBrowserId"`
 	GeoUnavailable    bool              `json:"geoUnavailable,omitempty"`
@@ -119,6 +124,9 @@ func (a *appState) snapshot() stateResponse {
 		AppVersion:        appVersion,
 		Browsers:          a.browsers,
 		SelectedBrowserID: a.selectedBrowserID,
+		AutoBrowser:       a.canPick && !a.choice.Pinned,
+		ShieldOnly:        a.choice.ShieldOnly,
+		ActiveBrowsers:    append([]string{}, a.activeBrowsers...),
 		CanPick:           a.canPick,
 		HasPCPrivacy:      runtime.GOOS == "windows",
 		BasicAvailable:    a.basicAvailable,
@@ -137,6 +145,10 @@ func (a *appState) snapshot() stateResponse {
 		if browser.WebSupported(b) {
 			resp.WebBrowsers = append(resp.WebBrowsers, b.ID)
 		}
+	}
+	if a.canPick && a.choice.Pinned && !catalogContains(a.browsers, resp.SelectedBrowserID) {
+		resp.SelectedBrowserID = ""
+		resp.ChoiceMissing = true
 	}
 	if !a.lastGeoSuccess.IsZero() {
 		when := a.lastGeoSuccess
@@ -225,6 +237,23 @@ func (a *appState) openUI(url string) {
 	if restoreUI(current, clients, opening) {
 		return
 	}
+	if done := launchNativePanel(url); done != nil {
+		a.mu.Lock()
+		a.uiCmd = nil
+		a.uiOpenedAt = time.Now()
+		a.uiExitedAt = time.Time{}
+		a.hadUI = true
+		a.mu.Unlock()
+		go func() {
+			<-done
+			a.mu.Lock()
+			if nativePanelWindow() == 0 && a.uiCmd == nil {
+				a.uiExitedAt = time.Now()
+			}
+			a.mu.Unlock()
+		}()
+		return
+	}
 	cmd, err := browser.LaunchUIWindow(browsers, preferred, url)
 	if err != nil {
 		log.Printf("open UI window: %v", err)
@@ -258,6 +287,7 @@ func (a *appState) closeUI() {
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 
+	closeNativePanel()
 	a.mu.Lock()
 	cmd := a.uiCmd
 	a.uiCmd = nil
@@ -527,11 +557,12 @@ func (a *appState) launchRegion(ctx context.Context, browserID string, mode regi
 		return err
 	}
 
-	// Starting the only detected browser is an explicit choice too.
+	// A browser picked from the frontmost window must not become a permanent
+	// preference or overwrite the user's fallback browser on disk.
 	a.mu.RLock()
-	choice, temporary := a.choice, a.choiceTemporary
+	choice, temporary, auto := a.choice, a.choiceTemporary, a.canPick && !a.choice.Pinned
 	a.mu.RUnlock()
-	if choice.ID != b.ID || temporary {
+	if !auto && (choice.ID != b.ID || temporary) {
 		choice.ID = b.ID
 		temporary = choice.save(a.choiceFile) != nil
 	}

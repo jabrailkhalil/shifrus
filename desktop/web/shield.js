@@ -15,12 +15,8 @@ const shieldErrors={
   verify:word("Could not verify the file. Check the status again.","Проверка результата не прошла. Обновите статус."),
   busy:word("A change is in progress. Refresh in a moment.","Изменения сохраняются. Обновите статус чуть позже.")
 };
-el("shieldIntro").textContent=word(
-  "Windows keeps these rules after Shifrus closes.",
-  "Фильтр работает и после выхода из Shifrus."
-);
+el("shieldAlwaysLabel").textContent=word("Always on","Всегда включён");
 el("shieldDetails").textContent=word("Domains and exceptions","Домены и исключения");
-el("shieldDisable").textContent=word("Turn off","Отключить");
 el("shieldReload").textContent=word("Refresh status","Обновить статус");
 el("shieldDone").textContent=word("Back to categories","К категориям");
 el("shieldSearch").placeholder=word("Find a domain","Найти домен");
@@ -103,20 +99,24 @@ function showShieldDomains(){
 }
 function updateShieldActions(){
   if(!shieldData)return;
-  const active=shieldData.active||[];
-  const enabled=active.length>0;
+  const saved=shieldData.selected;
   const count=shieldSelected.size;
-  const changed=active.length!==count||active.some(h=>!shieldSelected.has(h));
+  const changed=saved.length!==count||saved.some(h=>!shieldSelected.has(h));
   const apply=el("shieldApply");
-  apply.textContent=(enabled?word("Save","Сохранить"):word("Enable","Включить"))+" · "+count;
-  apply.hidden=enabled&&!changed;
-  apply.disabled=shieldBusy||!count||!changed;
-  el("shieldDisable").hidden=!enabled;
-  el("shieldDisable").disabled=shieldBusy;
-  el("shieldNote").textContent=shieldExisting.size?
-    word("Existing hosts entries are left untouched.","Существующие записи hosts пропущены.")+" ("+shieldExisting.size+")":
-      word("Custom DNS may bypass these rules. Allow a domain if a site stops working.",
-      "Свой DNS может обойти фильтр. Если сайт не работает, добавьте домен в исключения.");
+  apply.textContent=count?word("Save selection","Сохранить выбор")+" · "+count:word("Clear all categories","Снять все категории");
+  el("shieldActions").hidden=!changed;
+  apply.disabled=shieldBusy||!changed;
+  const toggle=el("shieldAlways");
+  toggle.checked=shieldData.alwaysOn;
+  toggle.disabled=shieldBusy||!count||changed;
+  el("shieldIntro").textContent=changed?word("Save categories before changing this.","Сначала сохраните выбор категорий."):
+    !count?word("Choose at least one category.","Выберите хотя бы одну категорию."):
+    toggle.checked?word("Stays on when the shield is off.","Работает даже при выключенном щите."):
+    word("Turns on and off with the shield.","Включается и выключается вместе со щитом.");
+  el("shieldNote").textContent=changed&&!shieldData.enabled&&!toggle.checked&&count?
+    word("These rules will take effect next time you turn on the shield.","Выбор начнёт действовать при включении щита."):
+    word("Applies to all users. A browser or VPN with its own DNS may skip these rules.",
+    "Для всех пользователей ПК. Браузер или VPN со своим DNS может обойти фильтр.");
 }
 function setShieldStatus(data){
   const n=data?.active?.length||0;
@@ -124,7 +124,7 @@ function setShieldStatus(data){
   const status=el("shieldStatus"),nav=el("navShield").querySelector("small");
   const last=n%10,teens=n%100>=11&&n%100<=14;
   const noun=!teens&&last===1?"домен":!teens&&last>=2&&last<=4?"домена":"доменов";
-  const caption=n?word("On · "+n+(n===1?" domain":" domains"),"Включён · "+n+" "+noun):word("Off · for all Windows users","Выключен · для всей Windows");
+  const caption=n?word("On · "+n+(n===1?" domain":" domains"),"Включён · "+n+" "+noun):word("Off","Выключен");
   nav.textContent=error&&!data.rules?word("Check the status","Проверьте статус"):caption;
   el("navShield").classList.toggle("enabled",n>0&&!error);
   if(pcScreen!=="Shield")return;
@@ -135,8 +135,7 @@ function setShieldStatus(data){
   if(!data.rules||error)return;
   shieldData=data;
   shieldExisting=new Set(data.existing||[]);
-  const active=new Set(data.active||[]);
-  shieldSelected=new Set(data.rules.map(r=>r.host).filter(name=>!shieldExisting.has(name)&&(!n||active.has(name))));
+  shieldSelected=new Set(data.selected.filter(name=>!shieldExisting.has(name)));
   el("shieldMain").hidden=false;
   el("shieldNote").hidden=false;
   el("shieldList").hidden=true;
@@ -149,9 +148,10 @@ async function loadShield(action="status"){
   const changing=action!=="status";
   if(changing&&(!shieldData||pcScreen!=="Shield"||state.view!=="privacy"))return;
   const seq=++shieldSeq;
+  const switchMode=action==="always"||action==="linked";
   const payload={action};
   if(changing){
-    payload.revision=shieldData.revision;
+    payload.revision=switchMode?shieldData.basicRevision:shieldData.revision;
     if(action==="save")payload.selected=Array.from(shieldSelected);
     shieldBusy=true;
   }
@@ -164,17 +164,26 @@ async function loadShield(action="status"){
   }
   let data;
   try{
-    const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload),cache:"no-store"});
+    if(switchMode){
+      const applied=await fetch("/api/privacy/basic",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(payload),cache:"no-store"});
+      const result=await readJSONSafe(applied);
+      if(result.error||!applied.ok){data={error:result.error||"unavailable"};return}
+      basicData=result;
+    }
+    const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify(switchMode?{action:"status"}:payload),cache:"no-store"});
     data=await readJSONSafe(reply);
-    if(!data||(!data.error&&(!reply.ok||!Array.isArray(data.rules))))throw Error();
+    if(!data||(!data.error&&(!reply.ok||!Array.isArray(data.rules)||!Array.isArray(data.selected))))throw Error();
   }catch{data={error:"unavailable"};}
-  finally{if(changing)shieldBusy=false;}
-  if(seq===shieldSeq)setShieldStatus(data);
-  else if(changing&&state.view==="privacy"&&(pcScreen==="hub"||pcScreen==="Shield"))loadShield();
+  finally{
+    if(changing)shieldBusy=false;
+    if(seq===shieldSeq)setShieldStatus(data);
+    else if(changing&&state.view==="privacy"&&(pcScreen==="hub"||pcScreen==="Shield"))loadShield();
+    else if(changing&&state.view==="start")updateBasic("status");
+  }
 }
 el("shieldDetails").addEventListener("click",()=>shieldDetails(true));
 el("shieldDone").addEventListener("click",()=>shieldDetails(false));
 el("shieldSearch").addEventListener("input",showShieldDomains);
 el("shieldApply").addEventListener("click",()=>loadShield("save"));
-el("shieldDisable").addEventListener("click",()=>loadShield("disable"));
+el("shieldAlways").addEventListener("change",e=>loadShield(e.target.checked?"always":"linked"));
 el("shieldReload").addEventListener("click",()=>loadShield());
