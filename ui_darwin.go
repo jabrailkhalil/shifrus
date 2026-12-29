@@ -84,7 +84,7 @@ static void runNativeWebView(const char *urlCStr) {
 		[menubar addItem:appMenuItem];
 		[app setMainMenu:menubar];
 		NSMenu *appMenu = [[NSMenu alloc] init];
-		NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"Quit VPN Time Sync"
+		NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"Quit Shifrus"
 														  action:@selector(terminate:)
 												   keyEquivalent:@"q"];
 		[appMenu addItem:quitItem];
@@ -100,7 +100,7 @@ static void runNativeWebView(const char *urlCStr) {
 														 backing:NSBackingStoreBuffered
 														   defer:NO];
 		[window setReleasedWhenClosed:NO];
-		[window setTitle:@"VPN Time Sync"];
+		[window setTitle:@"Shifrus"];
 		[window setTitlebarAppearsTransparent:YES];
 		[window setBackgroundColor:[NSColor colorWithSRGBRed:13.0/255.0
 													   green:13.0/255.0

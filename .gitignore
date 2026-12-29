@@ -4,3 +4,16 @@ dist/
 *.dmg
 *.zip
 *.tar.gz
+*.pfx
+*.pem
+*.p12
+*.key
+.env
+.env.*
+/shifrus
+/profiles/
+/local-profiles/
+/ui-profile-*/
+/instance.json
+/browser-choice.json
+/ui.lock

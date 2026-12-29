@@ -1,0 +1,12 @@
+//go:build !windows
+
+package browser
+
+import "errors"
+
+const HasPicker = false
+
+func IconPNG(_ Browser) []byte { return nil }
+
+func Pick(_ uintptr, _ bool) (string, error) { return "", errors.New("picker unavailable") }
+func Manual(_ string) (Browser, error)       { return Browser{}, errors.New("manual browser unavailable") }

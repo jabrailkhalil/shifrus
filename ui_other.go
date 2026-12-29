@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"vpn-tz-sync/internal/browser"
+	"shifrus/internal/browser"
 )
 
 type instanceInfo struct {
@@ -62,7 +62,8 @@ func preflightUI() bool {
 		return false
 	}
 
-	client := &http.Client{Timeout: 500 * time.Millisecond}
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := &http.Client{Timeout: 500 * time.Millisecond, CheckRedirect: noRedirect}
 	req, err := http.NewRequest(http.MethodGet, inst.URL+"/api/state", nil)
 	if err != nil {
 		return false
@@ -79,7 +80,12 @@ func preflightUI() bool {
 		return false
 	}
 
-	reopenClient := &http.Client{Timeout: 2 * time.Second}
+	// The updater spawns its replacement before shutting down the old UI.
+	if st.UpdateStatus == "updating" || st.UpdateStatus == "restarting" {
+		return false
+	}
+
+	reopenClient := &http.Client{Timeout: 2 * time.Second, CheckRedirect: noRedirect}
 	reopenReq, err := http.NewRequest(http.MethodPost, inst.URL+"/api/open-ui", nil)
 	if err != nil {
 		return false
@@ -99,6 +105,8 @@ func runUI(ctx context.Context, cancel context.CancelFunc, state *appState, url,
 	defer os.Remove(instanceFilePath())
 
 	state.openUI(url)
+	stopTray := startTray(func() { state.openUI(url) })
+	defer stopTray()
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 

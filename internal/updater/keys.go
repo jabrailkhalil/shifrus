@@ -8,8 +8,9 @@ import (
 	"strings"
 )
 
-// PublicKeyBase64 is the Ed25519 public key used to verify release checksums.txt.sig.
-const PublicKeyBase64 = "k+ISAWOedqvx0xg7cJOzUKnP008KNY5QwSKRiu+1x+k="
+// The upstream trust anchor is specific to VPN Time Sync.
+// Provision an independent release key before enabling Shifrus updates.
+const PublicKeyBase64 = ""
 
 func PublicKey() (ed25519.PublicKey, error) {
 	return decodePublicKey(PublicKeyBase64)

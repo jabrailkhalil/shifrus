@@ -240,6 +240,9 @@ func readFrame(r *bufio.Reader) (fin bool, opcode byte, payload []byte, err erro
 	return fin, opcode, payload, nil
 }
 
+// Limit a synchronous command exchange without affecting CDP's event loop.
+func (c *WSConn) SetReadDeadline(deadline time.Time) error { return c.conn.SetReadDeadline(deadline) }
+
 func (c *WSConn) ReadText() ([]byte, error) {
 	var msgBuf []byte
 	inFrag := false

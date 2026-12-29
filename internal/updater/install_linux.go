@@ -25,7 +25,7 @@ func installVerifiedAsset(tarGzPath string, beforeReplace func()) error {
 	}
 
 	dir := filepath.Dir(exe)
-	stageFile, err := os.CreateTemp(dir, ".vpntime-new-*")
+	stageFile, err := os.CreateTemp(dir, ".shifrus-new-*")
 	if err != nil {
 		return fmt.Errorf("нет прав на запись в папку приложения: %w", err)
 	}
@@ -90,12 +90,12 @@ func extractBinaryFromTarGz(tarGzPath string, dst io.Writer) error {
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
-		if filepath.Base(hdr.Name) == "vpntime" {
+		if filepath.Base(hdr.Name) == "shifrus" {
 			if _, err := io.Copy(dst, io.LimitReader(tr, maxAssetBytes)); err != nil {
 				return fmt.Errorf("распаковка бинарника: %w", err)
 			}
 			return nil
 		}
 	}
-	return errors.New("в архиве обновления не найден файл vpntime")
+	return errors.New("в архиве обновления не найден файл shifrus")
 }

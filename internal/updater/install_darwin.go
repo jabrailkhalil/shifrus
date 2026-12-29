@@ -39,13 +39,13 @@ func installVerifiedAsset(zipPath string, beforeReplace func()) error {
 
 	destApp := appBundlePath(exe)
 	if destApp == "" {
-		return errors.New("автообновление доступно только для установленного VPN Time Sync.app")
+		return errors.New("автообновление доступно только для установленного Shifrus.app")
 	}
 
 	parentDir := filepath.Dir(destApp)
-	stageDir, err := os.MkdirTemp(parentDir, ".vpntime-stage-*")
+	stageDir, err := os.MkdirTemp(parentDir, ".shifrus-stage-*")
 	if err != nil {
-		return errors.New("нет прав на запись в папку приложения — перенесите VPN Time Sync.app в «Программы»")
+		return errors.New("нет прав на запись в папку приложения — перенесите Shifrus.app в «Программы»")
 	}
 	defer os.RemoveAll(stageDir)
 
@@ -54,8 +54,8 @@ func installVerifiedAsset(zipPath string, beforeReplace func()) error {
 		return fmt.Errorf("распаковка обновления: %v (%s)", err, strings.TrimSpace(string(out)))
 	}
 
-	newApp := filepath.Join(stageDir, "VPN Time Sync.app")
-	newExec := filepath.Join(newApp, "Contents", "MacOS", "vpn-tz-sync")
+	newApp := filepath.Join(stageDir, "Shifrus.app")
+	newExec := filepath.Join(newApp, "Contents", "MacOS", "shifrus")
 	if info, err := os.Stat(newExec); err != nil || info.IsDir() {
 		return errors.New("в архиве обновления не найден исполняемый файл приложения")
 	}
@@ -66,7 +66,7 @@ func installVerifiedAsset(zipPath string, beforeReplace func()) error {
 		beforeReplace()
 	}
 
-	backupApp := filepath.Join(parentDir, fmt.Sprintf(".VPN Time Sync.backup-%d.app", time.Now().UnixNano()))
+	backupApp := filepath.Join(parentDir, fmt.Sprintf(".Shifrus.backup-%d.app", time.Now().UnixNano()))
 	if err := os.Rename(destApp, backupApp); err != nil {
 		return fmt.Errorf("подготовка замены приложения: %w", err)
 	}

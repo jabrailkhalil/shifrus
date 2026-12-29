@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	DefaultRepo   = "Vladislavbro/vpntime"
+	DefaultRepo   = "jabrailkhalil/shifrus"
 	CheckInterval = 2 * time.Hour
 
 	maxChecksumsBytes = 1 << 20   // 1 MB
@@ -35,19 +35,9 @@ type Updater struct {
 	Client    *http.Client
 }
 
-func Default() (*Updater, error) {
-	pub, err := PublicKey()
-	if err != nil {
-		return nil, err
-	}
-	return &Updater{
-		BaseURL:   "https://github.com/" + DefaultRepo,
-		PublicKey: pub,
-		Client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
-	}, nil
-}
+// This derivative has no release channel or trusted signing key yet.
+// Never install a release for a different product.
+func Default() (*Updater, error) { return nil, nil }
 
 func (u *Updater) baseURL() string {
 	b := strings.TrimRight(u.BaseURL, "/")
@@ -126,7 +116,7 @@ func doRequest(ctx context.Context, client *http.Client, method, targetURL strin
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "vpn-tz-sync-updater")
+	req.Header.Set("User-Agent", "shifrus-updater")
 	return client.Do(req)
 }
 
@@ -153,14 +143,14 @@ func extractTagFromLocation(loc string) string {
 func AssetName(goos, goarch string) (string, error) {
 	switch goos {
 	case "darwin":
-		return "VPN-Time-Sync-macos-universal.zip", nil
+		return "Shifrus-macos-universal.zip", nil
 	case "windows":
 		if goarch == "amd64" {
-			return "vpntime-windows-amd64.exe", nil
+			return "shifrus-windows-amd64.exe", nil
 		}
 	case "linux":
 		if goarch == "amd64" || goarch == "arm64" {
-			return fmt.Sprintf("vpntime-linux-%s.tar.gz", goarch), nil
+			return fmt.Sprintf("shifrus-linux-%s.tar.gz", goarch), nil
 		}
 	}
 	return "", fmt.Errorf("автообновление не поддерживается для %s/%s", goos, goarch)
@@ -291,7 +281,7 @@ func (u *Updater) DownloadAndVerify(ctx context.Context, tag, destDir string) (s
 // the update for tag. beforeReplace is invoked only after verification and staging
 // succeed, right before swapping the binary and relaunching.
 func (u *Updater) Apply(ctx context.Context, tag string, beforeReplace func()) error {
-	tmpDir, err := os.MkdirTemp("", "vpntime-update-*")
+	tmpDir, err := os.MkdirTemp("", "shifrus-update-*")
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,8 @@ func Detect() []Browser {
 		name string
 		bin  string
 	}{
+		{"firefox", "Firefox", "firefox"},
+		{"firefox-esr", "Firefox", "firefox-esr"},
 		{"chrome", "Chrome", "google-chrome"},
 		{"yandex", "Yandex", "yandex-browser"},
 		{"chromium", "Chromium", "chromium"},

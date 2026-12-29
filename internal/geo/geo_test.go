@@ -49,29 +49,31 @@ func TestValidateTimezone(t *testing.T) {
 
 func TestSanitizeAndValidate(t *testing.T) {
 	info := Info{
-		IP:          " 1.1.1.1 ",
-		CountryCode: "nl",
-		Timezone:    "Europe/Amsterdam",
-		Lat:         52.37,
-		Lon:         4.89,
+		IP:             " 1.1.1.1 ",
+		CountryCode:    "nl",
+		Timezone:       "Europe/Amsterdam",
+		Lat:            52.37,
+		Lon:            4.89,
+		HasCoordinates: true,
 	}
 	if err := sanitizeAndValidate(&info); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if info.IP != "1.1.1.1" || info.CountryCode != "NL" || info.Locale != "nl-NL" {
+	if info.IP != "1.1.1.1" || info.CountryCode != "NL" || info.Locale != "nl-NL" || !info.HasCoordinates || info.Lat != 52.37 || info.Lon != 4.89 {
 		t.Fatalf("unexpected normalized info: %+v", info)
 	}
 
 	badCoords := Info{
-		IP:       "8.8.8.8",
-		Timezone: "UTC",
-		Lat:      200,
-		Lon:      500,
+		IP:             "8.8.8.8",
+		Timezone:       "UTC",
+		Lat:            200,
+		Lon:            500,
+		HasCoordinates: true,
 	}
 	if err := sanitizeAndValidate(&badCoords); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if badCoords.Lat != 0 || badCoords.Lon != 0 {
+	if badCoords.HasCoordinates || badCoords.Lat != 0 || badCoords.Lon != 0 {
 		t.Fatalf("expected out-of-range coords reset to 0, got (%v, %v)", badCoords.Lat, badCoords.Lon)
 	}
 

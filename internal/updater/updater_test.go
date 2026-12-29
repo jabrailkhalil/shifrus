@@ -37,13 +37,15 @@ func TestIsNewer(t *testing.T) {
 	}
 }
 
-func TestEmbeddedPublicKeyValid(t *testing.T) {
-	pub, err := PublicKey()
-	if err != nil {
-		t.Fatalf("embedded PublicKey() invalid: %v", err)
+func TestUnconfiguredBuildHasNoTrustAnchor(t *testing.T) {
+	if PublicKeyBase64 == "" {
+		if _, err := PublicKey(); err == nil {
+			t.Fatal("unconfigured signing key accepted")
+		}
+		return
 	}
-	if len(pub) != ed25519.PublicKeySize {
-		t.Fatalf("unexpected key size %d", len(pub))
+	if p, err := PublicKey(); err != nil || len(p) != ed25519.PublicKeySize {
+		t.Fatal("invalid signing key")
 	}
 }
 
@@ -79,7 +81,7 @@ func TestCheckLatestAndDownloadVerify(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/releases/latest":
-			w.Header().Set("Location", "https://github.com/Vladislavbro/vpntime/releases/tag/v1.2.0")
+			w.Header().Set("Location", "https://github.com/jabrailkhalil/shifrus/releases/tag/v1.2.0")
 			w.WriteHeader(http.StatusFound)
 		case "/releases/download/v1.2.0/checksums.txt":
 			_, _ = w.Write(checksums)

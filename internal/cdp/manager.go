@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"vpn-tz-sync/internal/geo"
+	"shifrus/internal/geo"
 )
 
 var allowedTargetTypes = map[string]bool{
@@ -27,27 +27,45 @@ var nestedAutoAttachTypes = map[string]bool{
 	"iframe": true,
 }
 
+type session struct {
+	targetID string
+	frame    bool
+}
+
 type Manager struct {
 	ws        *WSConn
 	userAgent string
 	nextID    atomic.Int64
 
+	applyMu   sync.Mutex // keep attach and refresh batches in order
 	mu        sync.RWMutex
 	connected bool
 	closed    bool
 	info      geo.Info
-	lastError string
-	sessions  map[string]string // sessionID -> targetID
+	revision  uint64
+	errors    map[setting]string
+	sessions  map[string]session
 	targets   map[string]string // targetID -> sessionID
-	pending   map[int64]pendingKind
+	pending   map[int64]pendingRequest
 	done      chan struct{}
 }
 
 type pendingKind int
 
+type setting struct {
+	session string
+	kind    pendingKind
+}
+
+type pendingRequest struct {
+	setting
+	revision uint64
+}
+
 const (
 	pendingGetTargets pendingKind = iota + 1
 	pendingSetTimezone
+	pendingSetLocation
 )
 
 type cdpError struct {
@@ -81,7 +99,8 @@ func isLoopbackWSURL(raw string) bool {
 func Connect(ctx context.Context, port int, origin string, initial geo.Info) (*Manager, error) {
 	endpoint := fmt.Sprintf("http://127.0.0.1:%d/json/version", port)
 	client := &http.Client{
-		Timeout: 2 * time.Second,
+		Timeout:       2 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
 		},
@@ -143,9 +162,10 @@ func Connect(ctx context.Context, port int, origin string, initial geo.Info) (*M
 		userAgent: ver.UserAgent,
 		connected: true,
 		info:      initial,
-		sessions:  make(map[string]string),
+		sessions:  make(map[string]session),
 		targets:   make(map[string]string),
-		pending:   make(map[int64]pendingKind),
+		pending:   make(map[int64]pendingRequest),
+		errors:    make(map[setting]string),
 		done:      make(chan struct{}),
 	}
 
@@ -176,24 +196,33 @@ func (m *Manager) ActiveSessions() int {
 func (m *Manager) LastError() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.lastError
+	if !m.connected && !m.closed {
+		return "Browser disconnected. Stop and start the session again."
+	}
+	for _, message := range m.errors {
+		return message
+	}
+	return ""
 }
 
 func (m *Manager) UpdateGeo(info geo.Info) {
+	m.applyMu.Lock()
+	defer m.applyMu.Unlock()
 	m.mu.Lock()
+	m.revision++
 	m.info = info
 	if m.closed || !m.connected {
 		m.mu.Unlock()
 		return
 	}
-	sids := make([]string, 0, len(m.sessions))
-	for sid := range m.sessions {
-		sids = append(sids, sid)
+	frames := make(map[string]bool, len(m.sessions))
+	for sid, target := range m.sessions {
+		frames[sid] = target.frame
 	}
 	m.mu.Unlock()
 
-	for _, sid := range sids {
-		m.applyToSession(sid, info)
+	for sid, frame := range frames {
+		m.applyToSession(sid, frame, info)
 	}
 }
 
@@ -232,7 +261,7 @@ func (m *Manager) send(sessionID, method string, params any, kind pendingKind) i
 	id := m.nextID.Add(1)
 	if kind != 0 {
 		m.mu.Lock()
-		m.pending[id] = kind
+		m.pending[id] = pendingRequest{setting{sessionID, kind}, m.revision}
 		m.mu.Unlock()
 	}
 
@@ -267,7 +296,20 @@ func (m *Manager) send(sessionID, method string, params any, kind pendingKind) i
 	return id
 }
 
-func (m *Manager) applyToSession(sessionID string, info geo.Info) {
+func locationParams(info geo.Info) map[string]any {
+	if !info.HasCoordinates {
+		// In CDP an empty override means POSITION_UNAVAILABLE. Clearing the
+		// override entirely would allow the device's real location through.
+		return map[string]any{}
+	}
+	return map[string]any{
+		"latitude":  info.Lat,
+		"longitude": info.Lon,
+		"accuracy":  100,
+	}
+}
+
+func (m *Manager) applyToSession(sessionID string, frame bool, info geo.Info) {
 	if sessionID == "" {
 		return
 	}
@@ -281,12 +323,9 @@ func (m *Manager) applyToSession(sessionID string, info geo.Info) {
 			"locale": info.Locale,
 		}, 0)
 	}
-	if info.Lat != 0 || info.Lon != 0 {
-		m.send(sessionID, "Emulation.setGeolocationOverride", map[string]any{
-			"latitude":  info.Lat,
-			"longitude": info.Lon,
-			"accuracy":  100,
-		}, 0)
+	// Worker targets do not expose the Geolocation API.
+	if frame {
+		m.send(sessionID, "Emulation.setGeolocationOverride", locationParams(info), pendingSetLocation)
 	}
 	if m.userAgent != "" && info.AcceptLanguage != "" {
 		m.send(sessionID, "Emulation.setUserAgentOverride", map[string]any{
@@ -327,29 +366,24 @@ func (m *Manager) readLoop() {
 
 func (m *Manager) handleResponse(msg cdpMessage) {
 	m.mu.Lock()
-	kind, ok := m.pending[msg.ID]
-	if ok {
-		delete(m.pending, msg.ID)
+	req, ok := m.pending[msg.ID]
+	delete(m.pending, msg.ID)
+	if ok && req.kind != pendingGetTargets && req.revision == m.revision {
+		if _, active := m.sessions[req.session]; active {
+			if msg.Error == nil {
+				delete(m.errors, req.setting)
+			} else {
+				name := "time zone"
+				if req.kind == pendingSetLocation {
+					name = "location"
+				}
+				m.errors[req.setting] = fmt.Sprintf("Browser %s: %s", name, msg.Error.Message)
+			}
+		}
 	}
 	m.mu.Unlock()
 
-	if msg.Error != nil {
-		if ok && kind == pendingSetTimezone {
-			m.mu.Lock()
-			m.lastError = fmt.Sprintf("CDP timezone: %s", msg.Error.Message)
-			m.mu.Unlock()
-		}
-		return
-	}
-
-	if ok && kind == pendingSetTimezone {
-		m.mu.Lock()
-		m.lastError = ""
-		m.mu.Unlock()
-		return
-	}
-
-	if !ok || kind != pendingGetTargets || len(msg.Result) == 0 {
+	if !ok || msg.Error != nil || req.kind != pendingGetTargets || len(msg.Result) == 0 {
 		return
 	}
 
@@ -395,22 +429,25 @@ func (m *Manager) handleEvent(msg cdpMessage) {
 		}
 
 		if allowedTargetTypes[p.TargetInfo.Type] {
+			m.applyMu.Lock()
+			defer m.applyMu.Unlock()
 			m.mu.Lock()
-			m.sessions[p.SessionID] = p.TargetInfo.TargetID
+			frame := nestedAutoAttachTypes[p.TargetInfo.Type]
+			m.sessions[p.SessionID] = session{p.TargetInfo.TargetID, frame}
 			if p.TargetInfo.TargetID != "" {
 				m.targets[p.TargetInfo.TargetID] = p.SessionID
 			}
 			info := m.info
 			m.mu.Unlock()
 
-			if nestedAutoAttachTypes[p.TargetInfo.Type] {
+			if frame {
 				m.send(p.SessionID, "Target.setAutoAttach", map[string]any{
 					"autoAttach":             true,
 					"waitForDebuggerOnStart": true,
 					"flatten":                true,
 				}, 0)
 			}
-			m.applyToSession(p.SessionID, info)
+			m.applyToSession(p.SessionID, frame, info)
 		}
 
 		if p.WaitingForDebugger {
@@ -425,8 +462,11 @@ func (m *Manager) handleEvent(msg cdpMessage) {
 			return
 		}
 		m.mu.Lock()
-		if tid, ok := m.sessions[p.SessionID]; ok {
+		if target, ok := m.sessions[p.SessionID]; ok {
+			tid := target.targetID
 			delete(m.sessions, p.SessionID)
+			delete(m.errors, setting{p.SessionID, pendingSetTimezone})
+			delete(m.errors, setting{p.SessionID, pendingSetLocation})
 			if tid != "" && m.targets[tid] == p.SessionID {
 				delete(m.targets, tid)
 			}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shifrus</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icon.png" alt="" width="22" height="22"><span id="host"></span><button type="button" id="reset" hidden></button></header>
+  <main>
+    <div id="views" role="group" hidden>
+      <button id="timeView" type="button" aria-controls="timePanel" aria-pressed="true"></button>
+      <button id="privacyView" type="button" aria-controls="protection" aria-pressed="false"></button>
+    </div>
+    <section id="timePanel">
+    <div id="clock">--:--:--</div>
+    <div id="detail"></div>
+    <form id="form">
+      <fieldset id="tools" disabled>
+        <div class="modes">
+          <label><input type="radio" name="mode" value="vpn" checked><span id="vpn"></span></label>
+          <label><input type="radio" name="mode" value="manual"><span id="manual"></span></label>
+        </div>
+        <input type="datetime-local" id="when" step="1" min="0001-01-01T00:00:00" max="9999-12-31T23:59:59" hidden>
+        <p id="note"></p>
+        <button type="submit" id="apply"></button>
+      </fieldset>
+    </form>
+    </section>
+    <section id="protection" hidden>
+      <div id="filters">
+        <div class="summary">
+          <div>
+            <span id="summaryLabel"></span>
+            <strong id="summaryValue" aria-live="polite"></strong>
+          </div>
+          <button type="button" id="updateStats"></button>
+        </div>
+        <div class="choice">
+          <label class="filter"><input type="checkbox" id="shield" aria-describedby="hint"><span id="shieldLabel"></span></label>
+          <p id="hint"></p>
+        </div>
+        <div class="choice">
+          <label class="filter"><input type="checkbox" id="alias" aria-describedby="aliasHint"><span id="aliasLabel"></span></label>
+          <p id="aliasHint"></p>
+        </div>
+        <div class="scope-row">
+          <p id="scope"></p>
+          <button type="button" id="pause" hidden></button>
+        </div>
+      </div>
+      <div id="sharing">
+        <button id="copyLink" type="button"></button>
+        <p id="copyHint" aria-live="polite"></p>
+        <input id="copyFallback" type="text" readonly hidden>
+      </div>
+    </section>
+    <p id="status" role="status" aria-live="polite" hidden></p>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

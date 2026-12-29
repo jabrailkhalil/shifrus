@@ -1,3 +1,3 @@
-module vpn-tz-sync
+module shifrus
 
 go 1.22

@@ -28,7 +28,7 @@ func installVerifiedAsset(newExePath string, beforeReplace func()) error {
 	}
 
 	dir := filepath.Dir(exe)
-	stageFile, err := os.CreateTemp(dir, ".vpntime-new-*.exe")
+	stageFile, err := os.CreateTemp(dir, ".shifrus-new-*.exe")
 	if err != nil {
 		return fmt.Errorf("нет прав на запись в папку приложения: %w", err)
 	}

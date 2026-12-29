@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"vpn-tz-sync/internal/updater"
+	"shifrus/internal/updater"
 )
 
 func main() {

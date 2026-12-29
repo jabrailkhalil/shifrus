@@ -11,9 +11,15 @@ import (
 )
 
 type Browser struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Path string `json:"-"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Path   string `json:"-"`
+	Family string `json:"family,omitempty"`
+	Custom bool   `json:"custom,omitempty"`
+}
+
+func (b Browser) Firefox() bool {
+	return b.ID == "firefox" || b.ID == "firefox-esr" || b.Family == "firefox"
 }
 
 // Process represents a launched browser instance regardless of whether it was
@@ -76,18 +82,47 @@ func startDirectProcess(b Browser, args []string, tz string) (*Process, error) {
 
 func DataDir() string {
 	if base, err := os.UserConfigDir(); err == nil && base != "" {
-		return filepath.Join(base, "vpn-tz-sync")
+		return filepath.Join(base, "shifrus")
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		return filepath.Join(home, ".vpn-tz-sync")
+		return filepath.Join(home, ".shifrus")
 	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("vpn-tz-sync-%d", os.Getuid()))
+	return filepath.Join(os.TempDir(), fmt.Sprintf("shifrus-%d", os.Getuid()))
+}
+
+// LaunchLocal starts an independent, ordinary profile. No remote control,
+// IP location service or changes to the user's existing browser profile.
+func LaunchLocal(b Browser) (*Process, error) {
+	return launchLocalIn(b, DataDir(), startBrowserProcess)
+}
+
+func launchLocalIn(b Browser, base string, start func(Browser, []string, string) (*Process, error)) (*Process, error) {
+	dir := filepath.Join(base, "local-profiles", b.ID)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	if b.Firefox() {
+		if err := prepareFirefox(dir); err != nil {
+			return nil, err
+		}
+		return start(b, []string{"-no-remote", "-profile", dir, "about:blank"}, "")
+	}
+	markFirstRunDone(dir)
+	return start(b, []string{"--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--disable-fre", "about:blank"}, "")
 }
 
 func LaunchVPN(b Browser, cdpPort int, allowedOrigin, tz, locale string) (*Process, error) {
 	profileDir := filepath.Join(DataDir(), "profiles", b.ID)
 	if err := os.MkdirAll(profileDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create profile dir: %w", err)
+	}
+	if b.Firefox() {
+		if err := prepareFirefox(profileDir); err != nil {
+			return nil, err
+		}
+		// Target a new instance and profile. Never attach to a user's open session.
+		args := []string{"-no-remote", "-profile", profileDir, "--remote-debugging-port", fmt.Sprint(cdpPort), "about:blank"}
+		return startBrowserProcess(b, args, "")
 	}
 	markFirstRunDone(profileDir)
 
@@ -102,9 +137,6 @@ func LaunchVPN(b Browser, cdpPort int, allowedOrigin, tz, locale string) (*Proce
 	if allowedOrigin != "" {
 		args = append(args, fmt.Sprintf("--remote-allow-origins=%s", allowedOrigin))
 	}
-	if runtime.GOOS == "darwin" {
-		args = append(args, "--use-mock-keychain")
-	}
 	if locale != "" {
 		args = append(args, fmt.Sprintf("--lang=%s", locale))
 	}
@@ -112,9 +144,24 @@ func LaunchVPN(b Browser, cdpPort int, allowedOrigin, tz, locale string) (*Proce
 	return startBrowserProcess(b, args, tz)
 }
 
-func LaunchUIWindow(browsers []Browser, url string) (*exec.Cmd, error) {
-	if len(browsers) > 0 {
-		uiProfile := filepath.Join(DataDir(), "ui-profile")
+// Auto-open the service window only with installed hosts. A custom EXE
+// always needs a separate user action. Keep the public list order stable.
+func panelHosts(browsers []Browser, preferred string) []Browser {
+	for i, b := range browsers {
+		if !b.Custom && !b.Firefox() && b.ID == preferred && i > 0 {
+			hosts := append([]Browser{b}, browsers[:i]...)
+			return append(hosts, browsers[i+1:]...)
+		}
+	}
+	return browsers
+}
+
+func LaunchUIWindow(browsers []Browser, preferred, url string) (*exec.Cmd, error) {
+	for _, host := range panelHosts(browsers, preferred) {
+		if host.Custom || host.Firefox() || !Available(host) {
+			continue
+		}
+		uiProfile := filepath.Join(DataDir(), "ui-profile-"+host.ID)
 		_ = os.MkdirAll(uiProfile, 0o700)
 		markFirstRunDone(uiProfile)
 		args := []string{
@@ -125,16 +172,31 @@ func LaunchUIWindow(browsers []Browser, url string) (*exec.Cmd, error) {
 			"--no-default-browser-check",
 			"--disable-fre",
 			"--disable-features=Translate",
+			"--disable-background-networking",
+			"--disable-sync",
+			"--no-pings",
 		}
-		if runtime.GOOS == "darwin" {
-			args = append(args, "--use-mock-keychain")
-		}
-		cmd := exec.Command(browsers[0].Path, args...)
+		cmd := exec.Command(host.Path, args...)
 		if err := cmd.Start(); err == nil {
 			return cmd, nil
 		}
 	}
 
+	// Firefox does not support Chromium's --app. Prefer a scoped panel
+	// to opening the loopback address in a user's regular browsing profile.
+	for _, host := range browsers {
+		if host.Custom || !host.Firefox() || !Available(host) {
+			continue
+		}
+		dir := filepath.Join(DataDir(), "ui-profile-firefox")
+		if os.MkdirAll(dir, 0700) != nil || prepareFirefox(dir) != nil {
+			continue
+		}
+		cmd := exec.Command(host.Path, "-no-remote", "-profile", dir, "-width", "430", "-height", "590", "-new-window", url)
+		if cmd.Start() == nil {
+			return cmd, nil
+		}
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -166,6 +228,31 @@ func markFirstRunDone(profileDir string) {
 	if !fileExists(p) {
 		_ = os.WriteFile(p, nil, 0o600)
 	}
+}
+
+// Check the selected file without ever searching PATH for a missing program.
+func Available(b Browser) bool {
+	if !filepath.IsAbs(b.Path) {
+		return false
+	}
+	stat, err := os.Stat(b.Path)
+	if err != nil || !stat.Mode().IsRegular() || (runtime.GOOS != "windows" && stat.Mode().Perm()&0111 == 0) {
+		return false
+	}
+	if b.Custom {
+		checked, err := Manual(b.Path)
+		return err == nil && checked.ID == b.ID
+	}
+	return true
+}
+
+func SameFile(a, b Browser) bool {
+	left, err := os.Stat(a.Path)
+	if err != nil {
+		return false
+	}
+	right, err := os.Stat(b.Path)
+	return err == nil && os.SameFile(left, right)
 }
 
 func fileExists(path string) bool {

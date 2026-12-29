@@ -5,33 +5,33 @@ cd "$(dirname "$0")"
 rm -rf dist
 mkdir -p dist
 
-VERSION="${VERSION:-1.1.3}"
+VERSION="${VERSION:-1.1.8}"
 LDFLAGS="-s -w -X main.appVersion=${VERSION}"
 
 echo "Building macOS arm64 (native WKWebView)..."
-CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/vpntime-macos-arm64 .
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-arm64 .
 
 echo "Building macOS amd64 (native WKWebView)..."
-if CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -ldflags="${LDFLAGS}" -o dist/vpntime-macos-amd64 . 2>/dev/null; then
+if CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 . 2>/dev/null; then
   HAS_UNIVERSAL=1
 else
   echo "Cross-arch CGO unavailable, falling back to CGO_ENABLED=0 for macOS amd64..."
-  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/vpntime-macos-amd64 .
+  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 .
   HAS_UNIVERSAL=0
 fi
 
 echo "Packaging macOS app bundle..."
-APP_DIR="dist/VPN Time Sync.app"
+APP_DIR="dist/Shifrus.app"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 if [ -f "assets/AppIcon.icns" ]; then
   cp assets/AppIcon.icns "${APP_DIR}/Contents/Resources/AppIcon.icns"
 fi
 if [ "$HAS_UNIVERSAL" -eq 1 ] && command -v lipo >/dev/null 2>&1; then
-  lipo -create dist/vpntime-macos-arm64 dist/vpntime-macos-amd64 -output "${APP_DIR}/Contents/MacOS/vpn-tz-sync"
+  lipo -create dist/shifrus-macos-arm64 dist/shifrus-macos-amd64 -output "${APP_DIR}/Contents/MacOS/shifrus"
 else
-  cp dist/vpntime-macos-arm64 "${APP_DIR}/Contents/MacOS/vpn-tz-sync"
+  cp dist/shifrus-macos-arm64 "${APP_DIR}/Contents/MacOS/shifrus"
 fi
-chmod +x "${APP_DIR}/Contents/MacOS/vpn-tz-sync"
+chmod +x "${APP_DIR}/Contents/MacOS/shifrus"
 
 cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -39,17 +39,17 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>VPN Time Sync</string>
+  <string>Shifrus</string>
   <key>CFBundleDisplayName</key>
-  <string>VPN Time Sync</string>
+  <string>Shifrus</string>
   <key>CFBundleIdentifier</key>
-  <string>local.vpntzsync.app</string>
+  <string>dev.clickn.shifrus</string>
   <key>CFBundleVersion</key>
   <string>${VERSION}</string>
   <key>CFBundleShortVersionString</key>
   <string>${VERSION}</string>
   <key>CFBundleExecutable</key>
-  <string>vpn-tz-sync</string>
+  <string>shifrus</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>
@@ -70,19 +70,19 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 EOF
 
 echo "Signing macOS app bundle..."
-codesign --force --deep --sign - --identifier local.vpntzsync.app "${APP_DIR}"
+codesign --force --deep --sign - --identifier dev.clickn.shifrus "${APP_DIR}"
 xattr -cr "${APP_DIR}" || true
 
 if command -v ditto >/dev/null 2>&1; then
-  ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" dist/VPN-Time-Sync-macos-universal.zip
+  ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" dist/Shifrus-macos-universal.zip
 fi
 
 echo "Building Windows amd64..."
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="${LDFLAGS} -H=windowsgui" -o dist/vpntime-windows-amd64.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="${LDFLAGS} -H=windowsgui" -o dist/shifrus-windows-amd64.exe .
 
 echo "Building Linux amd64 & arm64..."
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/vpntime-linux-amd64 .
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/vpntime-linux-arm64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-linux-arm64 .
 
 echo "Done. Built artifacts:"
 ls -lh dist

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Shifrus",
+  "description": "Adjust time, filter known trackers in the current tab and copy a link without campaign tags.",
+  "version": "1.1.8",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "storage", "alarms", "declarativeNetRequest"],
+  "optional_host_permissions": ["https://get.geojs.io/*", "https://ipwho.is/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "icons": { "128": "icon.png" },
+  "action": {
+    "default_title": "Shifrus",
+    "default_icon": "icon.png",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; connect-src 'self' https://get.geojs.io https://ipwho.is; object-src 'none'"
+  }
+}

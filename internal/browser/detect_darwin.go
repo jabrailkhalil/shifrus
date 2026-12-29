@@ -19,6 +19,7 @@ func Detect() []Browser {
 		name    string
 		relPath string
 	}{
+		{"firefox", "Firefox", "Firefox.app/Contents/MacOS/firefox"},
 		{"chrome", "Chrome", "Google Chrome.app/Contents/MacOS/Google Chrome"},
 		{"yandex", "Yandex", "Yandex.app/Contents/MacOS/Yandex"},
 		{"brave", "Brave", "Brave Browser.app/Contents/MacOS/Brave Browser"},

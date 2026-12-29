@@ -10,7 +10,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -18,25 +17,34 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
-	"vpn-tz-sync/internal/browser"
-	"vpn-tz-sync/internal/cdp"
-	"vpn-tz-sync/internal/geo"
-	"vpn-tz-sync/internal/updater"
-	"vpn-tz-sync/web"
+	"shifrus/internal/browser"
+	"shifrus/internal/cdp"
+	"shifrus/internal/geo"
+	"shifrus/internal/updater"
+	"shifrus/web"
 )
 
 var appVersion = "dev"
 
 const (
 	geoPollRunningInterval = 15 * time.Second
-	geoPollIdleInterval    = 60 * time.Second
 )
+
+type profileSession interface {
+	Connected() bool
+	ActiveSessions() int
+	LastError() string
+	UpdateGeo(geo.Info)
+	CloseBrowser()
+	Close()
+}
 
 type appState struct {
 	opMu     sync.Mutex
@@ -44,39 +52,55 @@ type appState struct {
 	geoMu    sync.Mutex
 	updateMu sync.Mutex
 
-	mu               sync.RWMutex
-	browsers         []browser.Browser
-	geo              geo.Info
-	hasGeo           bool
-	lastGeoAttempt   time.Time
-	runningBrowserID string
-	browserProc      *browser.Process
-	browserDone      chan struct{}
-	launchCancel     context.CancelFunc
-	cdpManager       *cdp.Manager
-	uiCmd            *exec.Cmd
-	uiClients        int
-	hadUI            bool
-	lastUIDisconnect time.Time
-	uiExitedAt       time.Time
-	lastError        string
-	upd              *updater.Updater
-	updateAvailable  string
-	updateStatus     string
-	updateError      string
+	mu                sync.RWMutex
+	browsers          []browser.Browser
+	choice            browserChoice
+	choiceFile        string
+	selectedBrowserID string
+	choiceTemporary   bool
+	canPick           bool
+	geo               geo.Info
+	hasGeo            bool
+	lastGeoAttempt    time.Time
+	lastGeoSuccess    time.Time
+	geoError          string
+	fetchGeo          func(context.Context) (geo.Info, error)
+	runningBrowserID  string
+	browserProc       *browser.Process
+	browserDone       chan struct{}
+	launchCancel      context.CancelFunc
+	cdpManager        profileSession
+	uiCmd             *exec.Cmd
+	uiClients         int
+	hadUI             bool
+	lastUIDisconnect  time.Time
+	uiOpenedAt        time.Time
+	uiExitedAt        time.Time
+	lastError         string
+	upd               *updater.Updater
+	updateAvailable   string
+	updateStatus      string
+	updateError       string
 }
 
 type stateResponse struct {
-	AppVersion       string            `json:"appVersion"`
-	Browsers         []browser.Browser `json:"browsers"`
-	Geo              *geo.Info         `json:"geo,omitempty"`
-	RunningBrowserID string            `json:"runningBrowserId"`
-	CDPConnected     bool              `json:"cdpConnected"`
-	ActiveSessions   int               `json:"activeSessions"`
-	LastError        string            `json:"lastError"`
-	UpdateAvailable  string            `json:"updateAvailable,omitempty"`
-	UpdateStatus     string            `json:"updateStatus,omitempty"`
-	UpdateError      string            `json:"updateError,omitempty"`
+	AppVersion        string            `json:"appVersion"`
+	Browsers          []browser.Browser `json:"browsers"`
+	SelectedBrowserID string            `json:"selectedBrowserId"`
+	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
+	CanPick           bool              `json:"canPick"`
+	HasManual         bool              `json:"hasManual"`
+	ChoiceTemporary   bool              `json:"choiceTemporary,omitempty"`
+	Geo               *geo.Info         `json:"geo,omitempty"`
+	RunningBrowserID  string            `json:"runningBrowserId"`
+	GeoUnavailable    bool              `json:"geoUnavailable,omitempty"`
+	LastGeoSuccess    *time.Time        `json:"lastGeoSuccess,omitempty"`
+	CDPConnected      bool              `json:"cdpConnected"`
+	ActiveSessions    int               `json:"activeSessions"`
+	LastError         string            `json:"lastError"`
+	UpdateAvailable   string            `json:"updateAvailable,omitempty"`
+	UpdateStatus      string            `json:"updateStatus,omitempty"`
+	UpdateError       string            `json:"updateError,omitempty"`
 }
 
 func (a *appState) snapshot() stateResponse {
@@ -84,16 +108,31 @@ func (a *appState) snapshot() stateResponse {
 	defer a.mu.RUnlock()
 
 	resp := stateResponse{
-		AppVersion:       appVersion,
-		Browsers:         a.browsers,
-		RunningBrowserID: a.runningBrowserID,
-		LastError:        a.lastError,
-		UpdateAvailable:  a.updateAvailable,
-		UpdateStatus:     a.updateStatus,
-		UpdateError:      a.updateError,
+		AppVersion:        appVersion,
+		Browsers:          a.browsers,
+		SelectedBrowserID: a.selectedBrowserID,
+		CanPick:           a.canPick,
+		HasPCPrivacy:      runtime.GOOS == "windows",
+		HasManual:         a.choice.ManualPath != "",
+		ChoiceTemporary:   a.choiceTemporary,
+		RunningBrowserID:  a.runningBrowserID,
+		LastError:         a.lastError,
+		UpdateAvailable:   a.updateAvailable,
+		UpdateStatus:      a.updateStatus,
+		UpdateError:       a.updateError,
+	}
+	if !a.lastGeoSuccess.IsZero() {
+		when := a.lastGeoSuccess
+		resp.LastGeoSuccess = &when
+	}
+	if a.geoError != "" {
+		resp.GeoUnavailable = true
+		resp.LastError = a.geoError
 	}
 	if a.hasGeo {
 		info := a.geo
+		info.IP, info.City = "", ""
+		info.Lat, info.Lon = 0, 0
 		resp.Geo = &info
 	}
 	if a.cdpManager != nil {
@@ -131,7 +170,7 @@ func (a *appState) shouldShutdown() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
-	if !a.hadUI || a.uiClients > 0 || a.runningBrowserID != "" {
+	if !a.hadUI || a.uiClients > 0 || a.runningBrowserID != "" || panelWindow(a.uiCmd) != 0 {
 		return false
 	}
 	if !a.lastUIDisconnect.IsZero() && time.Since(a.lastUIDisconnect) >= 3*time.Second {
@@ -149,14 +188,8 @@ func (a *appState) shouldPollGeo() bool {
 	last := a.lastGeoAttempt
 	a.mu.RUnlock()
 
-	if last.IsZero() {
-		return true
-	}
-	interval := geoPollIdleInterval
-	if running {
-		interval = geoPollRunningInterval
-	}
-	return time.Since(last) >= interval
+	// Do not contact a location service just for opening or focusing the panel.
+	return running && (last.IsZero() || time.Since(last) >= geoPollRunningInterval)
 }
 
 func (a *appState) openUI(url string) {
@@ -164,10 +197,16 @@ func (a *appState) openUI(url string) {
 	defer a.uiMu.Unlock()
 
 	a.mu.RLock()
-	browsers := a.browsers
+	browsers, preferred := a.browsers, a.selectedBrowserID
+	current := a.uiCmd
+	clients := a.uiClients
+	opening := !a.uiOpenedAt.IsZero() && a.lastUIDisconnect.IsZero() && time.Since(a.uiOpenedAt) < 4*time.Second
 	a.mu.RUnlock()
 
-	cmd, err := browser.LaunchUIWindow(browsers, url)
+	if restoreUI(current, clients, opening) {
+		return
+	}
+	cmd, err := browser.LaunchUIWindow(browsers, preferred, url)
 	if err != nil {
 		log.Printf("open UI window: %v", err)
 		return
@@ -177,9 +216,9 @@ func (a *appState) openUI(url string) {
 	}
 
 	a.mu.Lock()
-	if a.uiCmd == nil {
-		a.uiCmd = cmd
-	}
+	a.uiCmd = cmd
+	a.uiOpenedAt = time.Now()
+	a.lastUIDisconnect = time.Time{}
 	a.uiExitedAt = time.Time{}
 	a.mu.Unlock()
 
@@ -210,59 +249,107 @@ func (a *appState) closeUI() {
 	}
 }
 
-func (a *appState) refreshGeo(ctx context.Context, force bool) {
+// Serialise every provider request with delivery of its result to the browser.
+// The Start path must always get its own reading, even after a focus refresh.
+func (a *appState) refreshGeo(ctx context.Context, force bool) error {
 	a.geoMu.Lock()
 	defer a.geoMu.Unlock()
+	return a.fetchRegion(ctx, force)
+}
 
-	if !force {
-		a.mu.RLock()
-		recent := a.hasGeo && time.Since(a.geo.UpdatedAt) < 2*time.Second
-		a.mu.RUnlock()
-		if recent {
-			return
-		}
+// Polling and focus events are never permission to start a new IP session.
+// Another goroutine may have stopped the profile while we waited for geoMu.
+func (a *appState) refreshActive(ctx context.Context) {
+	a.geoMu.Lock()
+	defer a.geoMu.Unlock()
+	a.mu.RLock()
+	running := a.runningBrowserID != ""
+	a.mu.RUnlock()
+	if running {
+		_ = a.fetchRegion(ctx, false)
 	}
+}
 
+func (a *appState) clearPreview() {
+	a.geoMu.Lock()
+	defer a.geoMu.Unlock()
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.runningBrowserID != "" {
+		return
+	}
+	a.geo = geo.Info{}
+	a.hasGeo = false
+	a.geoError = ""
+	a.lastGeoSuccess = time.Time{}
+}
+
+func (a *appState) fetchRegion(ctx context.Context, force bool) error {
+	a.mu.Lock()
+	session := a.browserDone
+	preview := !force && a.runningBrowserID == ""
+	if !force && a.hasGeo && time.Since(a.geo.UpdatedAt) < 2*time.Second {
+		a.mu.Unlock()
+		return nil
+	}
 	a.lastGeoAttempt = time.Now()
 	a.mu.Unlock()
 
-	info, err := geo.Fetch(ctx)
-	if err != nil {
-		a.mu.Lock()
-		a.lastError = err.Error()
+	fetch := a.fetchGeo
+	if fetch == nil {
+		fetch = geo.Fetch
+	}
+	info, err := fetch(ctx)
+	a.mu.Lock()
+	if session != a.browserDone {
 		a.mu.Unlock()
-		return
+		return context.Canceled
+	}
+	mgr := a.cdpManager
+	if err != nil {
+		// Invalidate the cached location even if the previous reading was recent.
+		// Leave an existing browser open, but do not serve the old coordinates.
+		a.geoError = "location unavailable"
+		a.geo = geo.Info{}
+		a.hasGeo = false
+		a.mu.Unlock()
+		if mgr != nil {
+			mgr.UpdateGeo(geo.Info{})
+		}
+		return err
 	}
 
-	a.mu.Lock()
+	// Geo providers return identifying fields that the session does not use.
+	info.IP, info.City = "", ""
+	if preview {
+		// The panel needs only a time zone for a one-off check.
+		info.Lat, info.Lon = 0, 0
+	}
 	changed := !a.hasGeo ||
-		a.geo.IP != info.IP ||
 		a.geo.Timezone != info.Timezone ||
 		a.geo.Locale != info.Locale ||
+		a.geo.HasCoordinates != info.HasCoordinates ||
 		a.geo.Lat != info.Lat ||
 		a.geo.Lon != info.Lon
 	a.geo = info
 	a.hasGeo = true
-	a.lastError = ""
-	mgr := a.cdpManager
+	a.geoError = ""
+	a.lastGeoSuccess = info.UpdatedAt
 	a.mu.Unlock()
 
 	if changed && mgr != nil {
 		mgr.UpdateGeo(info)
 	}
+	return nil
 }
 
 func (a *appState) findBrowser(id string) (browser.Browser, bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	for _, b := range a.browsers {
-		if b.ID == id {
+		if id != "" && b.ID == id {
 			return b, true
 		}
-	}
-	if id == "" && len(a.browsers) > 0 {
-		return a.browsers[0], true
 	}
 	return browser.Browser{}, false
 }
@@ -361,27 +448,33 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 		return err
 	}
 
-	a.stopLocked()
-
+	// A duplicate Start must not close the first browser or discard its tabs.
 	a.mu.RLock()
-	hasGeo := a.hasGeo
+	running := a.runningBrowserID
+	a.mu.RUnlock()
+	if running != "" {
+		if running == b.ID {
+			return nil
+		}
+		err := errors.New("Stop the current browser before switching.")
+		a.setError(err.Error())
+		return err
+	}
+
+	if !browser.Available(b) {
+		a.rescanLocked()
+		err := errors.New("выбранный браузер больше недоступен")
+		a.setError(err.Error())
+		return err
+	}
+	if err := a.refreshGeo(ctx, true); err != nil {
+		return err
+	}
+	a.mu.RLock()
 	info := a.geo
 	a.mu.RUnlock()
-	if !hasGeo {
-		a.refreshGeo(ctx, true)
-		a.mu.RLock()
-		hasGeo = a.hasGeo
-		info = a.geo
-		a.mu.RUnlock()
-	}
-	if !hasGeo || info.Timezone == "" {
-		a.mu.Lock()
-		if a.lastError == "" {
-			a.lastError = "не удалось определить геолокацию VPN"
-		}
-		errMsg := a.lastError
-		a.mu.Unlock()
-		return errors.New(errMsg)
+	if info.Timezone == "" {
+		return errors.New("location unavailable")
 	}
 
 	cdpPort, err := findFreePort()
@@ -405,6 +498,14 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 		return err
 	}
 
+	// Starting the only detected browser is an explicit choice too.
+	a.mu.RLock()
+	choice, temporary := a.choice, a.choiceTemporary
+	a.mu.RUnlock()
+	if choice.ID != b.ID || temporary {
+		choice.ID = b.ID
+		temporary = choice.save(a.choiceFile) != nil
+	}
 	launchCtx, launchCancel := context.WithCancel(ctx)
 	doneCh := make(chan struct{})
 
@@ -413,6 +514,8 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 	a.browserDone = doneCh
 	a.launchCancel = launchCancel
 	a.runningBrowserID = b.ID
+	a.selectedBrowserID = b.ID
+	a.choice, a.choiceTemporary = choice, temporary
 	a.lastError = ""
 	a.mu.Unlock()
 
@@ -423,6 +526,14 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 
 		a.mu.Lock()
 		if a.browserProc == started {
+			// A browser can exit cleanly before its endpoint is ready (for
+			// instance when a portable build requires its own installer).
+			if a.cdpManager == nil && a.lastError == "" {
+				a.lastError = "browserClosedBeforeReady"
+			}
+			a.geo = geo.Info{}
+			a.hasGeo = false
+			a.geoError = ""
 			if a.cdpManager != nil {
 				a.cdpManager.Close()
 				a.cdpManager = nil
@@ -432,25 +543,36 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 			a.launchCancel = nil
 			if a.runningBrowserID == id {
 				a.runningBrowserID = ""
+				a.lastGeoSuccess = time.Time{}
 			}
 		}
 		a.mu.Unlock()
 	}(proc, b.ID, doneCh, launchCancel)
 
 	go func(lctx context.Context, port int, origin string, started *browser.Process, initial geo.Info) {
-		mgr, err := cdp.Connect(lctx, port, origin, initial)
+		var mgr profileSession
+		var err error
+		if b.Firefox() {
+			mgr, err = cdp.ConnectFirefox(lctx, port, initial)
+		} else {
+			mgr, err = cdp.Connect(lctx, port, origin, initial)
+		}
 		if err != nil {
 			if lctx.Err() != nil {
 				return
 			}
 			a.mu.Lock()
 			if a.browserProc == started {
-				a.lastError = fmt.Sprintf("CDP: %v", err)
+				a.lastError = fmt.Sprintf("%s: %v", b.Name, err)
 			}
 			a.mu.Unlock()
 			return
 		}
 
+		// A refresh can finish while the connection is opening. Publish the
+		// manager and catch up to that result before the next refresh.
+		a.geoMu.Lock()
+		defer a.geoMu.Unlock()
 		a.mu.Lock()
 		if a.browserProc != started {
 			a.mu.Unlock()
@@ -459,10 +581,9 @@ func (a *appState) launch(ctx context.Context, browserID string) error {
 		}
 		a.cdpManager = mgr
 		latest := a.geo
-		hasLatest := a.hasGeo
 		a.mu.Unlock()
 
-		if hasLatest {
+		if latest != initial {
 			mgr.UpdateGeo(latest)
 		}
 	}(launchCtx, cdpPort, allowedOrigin, proc, info)
@@ -487,6 +608,10 @@ func (a *appState) stopLocked() {
 	a.browserDone = nil
 	a.launchCancel = nil
 	a.runningBrowserID = ""
+	a.lastGeoSuccess = time.Time{}
+	a.geo = geo.Info{}
+	a.hasGeo = false
+	a.geoError = ""
 	a.mu.Unlock()
 
 	if cancelFn != nil {
@@ -557,7 +682,9 @@ func withSecurityMiddleware(next http.Handler, expectedHost, expectedOrigin, api
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), display-capture=(), payment=(), serial=(), accelerometer=(), gyroscope=(), browsing-topics=()")
+		w.Header().Set("Cache-Control", "no-store")
 
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			if origin := r.Header.Get("Origin"); origin != "" && origin != expectedOrigin {
@@ -585,10 +712,17 @@ func main() {
 	port := flag.Int("port", 0, "local HTTP port (0 for random free port)")
 	flag.Parse()
 
-	updater.CleanupOldBinary()
+	// Local builds do not run the upstream installer or its cleanup.
 
-	if !*noUI && preflightUI() {
-		return
+	if !*noUI {
+		release, err := claimUI()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if release == nil {
+			return
+		}
+		defer release()
 	}
 
 	apiToken, err := generateSecretHex(32)
@@ -604,12 +738,8 @@ func main() {
 		log.Printf("updater disabled: %v", err)
 	}
 
-	state := &appState{
-		browsers: browser.Detect(),
-		upd:      upd,
-	}
-
-	go state.refreshGeo(ctx, true)
+	state := &appState{upd: upd}
+	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
 
 	if upd != nil {
 		go func() {
@@ -636,7 +766,8 @@ func main() {
 	}
 
 	go func() {
-		ticker := time.NewTicker(5 * time.Second)
+		// A forced start can land between ticks. Limit polling to active profiles.
+		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for {
 			select {
@@ -644,7 +775,7 @@ func main() {
 				return
 			case <-ticker.C:
 				if state.shouldPollGeo() {
-					state.refreshGeo(ctx, false)
+					state.refreshActive(ctx)
 				}
 			}
 		}
@@ -665,6 +796,10 @@ func main() {
 	renderedIndex := bytes.ReplaceAll(rawIndex, []byte("__APP_TOKEN__"), []byte(apiToken))
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/local", state.serveLocal)
+	if runtime.GOOS == "windows" {
+		mux.HandleFunc("/api/privacy/", servePCPrivacy)
+	}
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -714,6 +849,21 @@ func main() {
 		}
 	})
 
+	mux.HandleFunc("/api/browsers", state.serveBrowserChoice)
+	mux.HandleFunc("/api/browser-icon", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		b, ok := state.findBrowser(r.URL.Query().Get("id"))
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		// JSON encoding handles the small PNG as base64. No paths leave the app.
+		writeJSON(w, http.StatusOK, browser.IconPNG(b))
+	})
+	mux.HandleFunc("/api/extension", exportExtension)
 	mux.HandleFunc("/api/open-ui", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -725,12 +875,20 @@ func main() {
 		writeJSON(w, http.StatusOK, state.snapshot())
 	})
 
+	mux.HandleFunc("/api/preview", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		_ = state.refreshGeo(r.Context(), false)
+		writeJSON(w, http.StatusOK, state.snapshot())
+	})
 	mux.HandleFunc("/api/refresh", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		state.refreshGeo(ctx, false)
+		state.refreshActive(ctx)
 		writeJSON(w, http.StatusOK, state.snapshot())
 	})
 
@@ -739,12 +897,8 @@ func main() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		var req struct {
-			BrowserID string `json:"browserId"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			state.setError("некорректный запрос запуска")
+		req, err := readBrowserRequest(w, r)
+		if err != nil || req.BrowserID == "" || req.Action != "" {
 			writeJSON(w, http.StatusBadRequest, state.snapshot())
 			return
 		}
@@ -794,7 +948,7 @@ func main() {
 		fileServer.ServeHTTP(w, r)
 	})
 
-	log.Printf("VPN Time Sync listening on %s", actualURL)
+	log.Printf("Shifrus listening on %s", actualURL)
 
 	srv := &http.Server{
 		Handler:           withSecurityMiddleware(mux, expectedHost, actualURL, apiToken),

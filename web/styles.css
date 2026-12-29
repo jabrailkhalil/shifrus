@@ -33,7 +33,7 @@ body {
   height: 100%;
   min-height: 100vh;
   margin: 0 auto;
-  padding: 20px 24px 28px;
+  padding: 17px 22px 18px;
   display: flex;
   flex-direction: column;
 }
@@ -41,8 +41,9 @@ body {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   min-height: 24px;
+  margin-bottom: 8px;
 }
 
 .update-pill {
@@ -96,7 +97,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 36px 0 42px;
+  padding: 14px 0 20px;
   text-align: center;
 }
 
@@ -123,54 +124,55 @@ body {
   gap: 14px;
 }
 
-.segments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.segment-btn {
-  flex: 1 1 auto;
-  min-width: 72px;
-  height: 32px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.segment-btn:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.segment-btn.selected {
-  background: var(--surface-elevated);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-.segment-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.segments-empty {
-  width: 100%;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-quiet);
-  padding: 7px 0;
-}
-
+button { font:inherit; }
+button svg { flex:none; }
+#browserTitle { color:#b7b7bf; font-size:13px; font-weight:550; }
+#picker { flex:none; }
+#choiceBtn, .sub-btn, .link-button { display:flex; align-items:center; gap:9px; color:var(--text); border:none; background:none; cursor:pointer; }
+#choiceBtn { width:100%; min-height:50px; border:1px solid var(--border-strong); border-radius:12px;
+  background:var(--surface); padding:10px 14px; text-align:start; font-size:15px; font-weight:550; }
+#choiceName { min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#choiceBtn:hover:enabled,.sub-btn:hover:enabled { background:var(--surface-elevated); border-color:#55555b; }
+#choiceBtn[aria-expanded="true"] { border-color:var(--accent); }
+#choiceBtn:disabled { cursor:default; }
+#choiceBtn:disabled #choiceArrow { display:none; }
+#choiceBtn.active .browser-icon { color:#8dd3ac; }
+.browser-icon, #choiceArrow { display:inline-flex; color:var(--accent); }
+#choiceArrow { color:#afafb7; }
+#choiceBtn[aria-expanded="true"] #choiceArrow { transform:rotate(180deg); }
+.link-button { align-self:center; font-size:13px; font-weight:500; color:#c6c6d0; padding:6px; justify-content:center; border-radius:8px; }
+#profileMode { padding:2px 0; gap:6px; }
+.link-button:hover:enabled { color:var(--accent); }
+.link-button:disabled,.sub-btn:disabled { cursor:default; opacity:.6; }
+#catalog { flex:1; display:flex; gap:10px; min-height:140px; flex-direction:column; padding-top:9px; }
+#browserList { flex:0 1 auto; background:var(--surface); border-radius:12px; border:1px solid var(--border);
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:4px; min-height:55px; scroll-padding:5px; }
+#browserList:focus-visible { outline:2px solid var(--border-strong); outline-offset:1px; }
+#browserList [role=option] { display:flex; align-items:center; gap:11px; padding:9px 10px;
+  min-height:43px; border-radius:8px; cursor:pointer; font-size:14px; }
+#browserList [role=option] > span:last-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.browser-icon { width:22px; height:22px; flex:none; align-items:center; justify-content:center; }
+.browser-icon img { width:100%; height:100%; }
+#browserList [role=option] { font-weight:500; }
+#browserList [role=option] .browser-icon { color:var(--text-muted); }
+#browserList [role=option] .browser-icon svg { width:20px; height:20px; }
+#catalogNote { font-size:12px; color:#aaaab1; line-height:1.45; margin:4px 8px; text-align:center; }
+#ctaLabel { white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#setupTitle, #browserTitle, #profileHelp, .hero-tz { overflow-wrap:anywhere; }
+#browserTitle { padding-inline-end:6px; }
+#browserList [role=option] span { scroll-margin-block:4px; }
+#browserList [aria-selected=true] { color:var(--accent); }
+#browserList [aria-selected=true]::after { content:""; width:10px; height:5px; border-left:1.75px solid; border-bottom:1.75px solid; transform:rotate(-45deg); margin:0 3px 4px; }
+#browserList [role=option]:hover, #browserList:focus-visible .highlight { background:#2b2b30; }
+#browserList[aria-disabled=true] { opacity:.65; pointer-events:none; }
+#emptyList { margin:auto 0; text-align:center; font-size:13px; color:#b5b5bc; line-height:1.4; }
+.catalog-actions { display:flex; gap:9px; margin-top:auto; }
+.sub-btn { flex:1; justify-content:center; border:1px solid var(--border-strong); min-height:39px; border-radius:10px; font-size:13px; padding:6px; }
+#forgetBrowser { font-size:12px; padding:3px; }
+@media (max-height:370px) { #catalogNote { display:none; } }
+#tabMode { min-height:30px; padding:4px; }
+#errorText { margin-top:9px; }
+#errorText.neutral { color:#c9c9d0; }
 .cta-btn {
   width: 100%;
   height: 44px;
@@ -222,12 +224,117 @@ body {
 
 .error-text {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
   color: var(--red);
   text-align: center;
   line-height: 1.35;
 }
 
-.hidden {
-  display: none;
+@media (max-height: 360px), (max-width: 325px) {
+  .app { padding: 10px 16px 14px; }
+  .hero { padding: 8px 0 12px; }
+  .hero-time { font-size: 38px; }
+  .hero-tz { margin-top: 6px; }
+  .controls { gap: 9px; }
+}
+
+.hidden, [hidden] { display:none !important; }
+#profileHelp { font-size:12px; line-height:1.45; color:#aaaab1; text-align:center; margin:0; }
+#tabSetup { flex:1; display:flex; flex-direction:column; padding-top:20px; gap:12px; }
+#tabSetup h1 { margin:0; font-size:17px; line-height:1.25; font-weight:600; }
+#tabSetup ol { padding-inline-start:20px; margin:0 0 auto; color:#c6c6cb; font-size:13px; line-height:1.45; }
+#tabSetup li { padding-inline-start:3px; overflow-wrap:anywhere; }
+#tabSetup li+li { margin-top:9px; }
+#tabSetup li::marker { color:var(--accent); font-weight:600; }
+#extensionDir { width:100%; min-width:0; color:var(--text); background:var(--surface); padding:8px;
+  border:1px solid var(--border-strong); border-radius:8px; font-size:13px; }
+#tabSetup .cta-btn { flex:none; }
+button:focus-visible, #extensionDir:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-height:430px), (max-width:330px) {
+  .app { padding:12px 16px 14px; }
+  #tabSetup { gap:9px; padding-top:14px; }
+  #tabSetup li+li { margin-top:6px; }
+  .controls { gap:9px; }
+  .hero { padding:8px 0 12px; }
+  .hero-time { font-size:40px; }
+  .hero-tz { margin-top:6px; }
+}
+@media (max-height:340px) {
+  #tabSetup ol { font-size:12px; line-height:1.35; }
+  #tabSetup h1 { font-size:15px; }
+  .app { padding:8px 12px; }
+  #tabSetup { gap:6px; padding-top:9px; }
+  #choiceBtn { min-height:42px; padding:8px 11px; }
+  #catalog { gap:6px; padding-top:6px; }
+  #browserList [role=option] { min-height:37px; padding:7px 10px; }
+  .hero { padding:6px 0; }
+  .hero-time { font-size:33px; }
+  .controls { gap:6px; }
+  .cta-btn { height:39px; }
+  .sub-btn { font-size:12px; gap:4px; }
+  .topbar { margin-bottom:5px; }
+  #errorText { margin-top:4px; }
+  #tabMode { min-height:25px; }
+  #tabSetup .cta-btn { height:36px; }
+  #extensionDir { padding:6px; }
+}
+
+#pcButton { padding:2px 0; gap:5px; }
+#pcButton svg {color:var(--accent)}
+#regionChoice {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;margin-top:10px;
+  background:var(--surface);border:1px solid var(--border);border-radius:11px;}
+#regionChoice button {border:none;color:#b9b9c1;font-size:13px;border-radius:8px;
+  padding:6px;cursor:pointer;background:transparent;overflow-wrap:anywhere;line-height:1.35;}
+#regionChoice button:hover:enabled {color:var(--text)}
+#regionChoice button[aria-pressed=true] {background:#303035;color:var(--text);font-weight:550}
+#regionChoice button:disabled {cursor:default}
+#privacyPage {display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;overflow:auto;scrollbar-width:thin;padding:3px;}
+#privacyPage h1,#privacyPage h2 {margin:0;font-size:16px;line-height:1.3;font-weight:600;}
+#privacyPage h2 {margin-top:7px;}
+#privacyPage p {font-size:12px;color:#bcbcc5;line-height:1.45;margin:0;}
+#pcActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+#pcActions button {min-height:31px;padding:5px;background:var(--surface);overflow-wrap:anywhere;}
+#pcActions button:hover {background:var(--surface-elevated)}
+#pcActions button:last-child {grid-column:span 2}
+#checkTCP {flex:none;min-height:34px;color:var(--accent);}
+#appConnections {margin:0;padding:0 10px;overflow:auto;min-height:84px;scrollbar-width:thin;background:var(--surface);
+  border:1px solid var(--border); border-radius:11px;}
+#appConnections:focus-visible {outline:1px solid var(--accent)}
+#appConnections li {padding:6px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;}
+#appConnections bdi {overflow-wrap:anywhere;}
+#appConnections li+li {border-top:1px solid var(--border);}
+#appConnections li span {color:var(--accent);font-variant-numeric:tabular-nums;}
+#privacyPage:has(#appConnections:not([hidden])) #pcHelp {display:none;}
+@media (max-height:440px) {
+  #regionChoice {margin-top:7px}
+  .hero {padding:8px 0}
+  .hero-time {font-size:39px}
+  .hero-tz {margin-top:4px}
+  #privacyPage {gap:6px}
+}
+@media (max-height:360px) {
+  #privacyPage {gap:4px;}
+  #pcActions button {min-height:26px;padding:3px}
+  #regionChoice button {font-size:12px;padding:4px}
+  #regionChoice {margin-top:5px}
+  .hero {padding:5px 0;}
+  .hero-time {font-size:32px}
+  .hero-tz {margin-top:3px;font-size:12px}
+  #profileHelp {line-height:1.3}
+  #preview {padding:3px;font-size:12px}
+  #tabMode {font-size:12px}
+  #appConnections {min-height:68px}
+  #privacyPage h2 {margin-top:2px}
+}
+
+#pcTools {margin-top:0;gap:6px;flex:none;}
+#pcTools button {min-height:33px;flex:1 1 0;padding:5px 8px;}
+#privacyPage:has(#appConnections:not([hidden])) :is(#pcTitle,#pcActions) {display:none;}
+#privacyPage:has(#appConnections:not([hidden])) #connectionTitle {margin:0 0 3px;}
+#appConnections {max-height:100%;padding-block:3px;scroll-padding-block:3px;}
+#appConnections li {padding:8px 0;}
+@media (forced-colors:active) {
+  #regionChoice button[aria-pressed=true] {outline:1px solid Highlight;}
+  #browserList [aria-selected=true] {text-decoration:underline;}
 }

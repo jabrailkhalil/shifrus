@@ -1,0 +1,12 @@
+AdAway default blocklist
+Kicelo, Dominik Schuermann and AdAway contributors
+https://github.com/AdAway/adaway.github.io/blob/40757f166b5d1534e67400b5b93f5c822ae84319/hosts.txt
+https://github.com/AdAway/adaway.github.io/commits/master/hosts.txt
+
+Source data licensed under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+
+Changes by Shifrus for domains.js
+Parsed hostnames, excluded local and invalid entries, sorted, and removed redundant
+subdomains. The extension limits matching to third-party subrequests from a selected
+tab. AdAway does not sponsor or endorse this adaptation.
