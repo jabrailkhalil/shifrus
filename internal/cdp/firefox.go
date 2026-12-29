@@ -46,6 +46,8 @@ func ConnectFirefox(ctx context.Context, port int, initial geo.Info) (*Firefox, 
 		return nil, fmt.Errorf("Firefox did not open a local session")
 	}
 	f := &Firefox{ws: ws, connected: true}
+	cancelHandshake := context.AfterFunc(ctx, f.Close)
+	defer cancelHandshake()
 	if err := f.call("session.new", map[string]any{"capabilities": map[string]any{"alwaysMatch": map[string]any{}}}); err != nil {
 		f.Close()
 		return nil, err
@@ -69,7 +71,12 @@ func (f *Firefox) call(method string, params map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if err = f.ws.SetReadDeadline(time.Now().Add(4 * time.Second)); err != nil {
+	timeout := 4 * time.Second
+	if method == "session.new" {
+		// A cold profile can accept the socket before its first window is ready.
+		timeout = 16 * time.Second
+	}
+	if err = f.ws.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return err
 	}
 	if err = f.ws.WriteText(body); err != nil {

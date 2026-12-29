@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"shifrus/internal/geo"
+	"shifrus/internal/routes"
+)
+
+// A site is retained in memory only for a running, site-checked session.
+// It is never part of state snapshots, provider requests or a log message.
+type regionPolicy struct {
+	Zone        string `json:"zone,omitempty"`
+	Site        string `json:"site,omitempty"`
+	Expected    string `json:"expected,omitempty"`
+	ServiceOnly bool   `json:"serviceOnly,omitempty"`
+	browser     string
+}
+
+type regionRequest struct {
+	BrowserID string `json:"browserId"`
+	regionPolicy
+}
+
+func (p regionPolicy) valid(action string) bool {
+	if p.Zone != "" {
+		return action == "launch" && p.Site == "" && !p.ServiceOnly && p.Expected == "" &&
+			(p.Zone == "UTC" || strings.Contains(p.Zone, "/")) && p.Zone == strings.TrimSpace(p.Zone) && geo.ValidateTimezone(p.Zone) == nil
+	}
+	if p.Site != "" {
+		if !routes.ValidDomain(p.Site) || p.ServiceOnly {
+			return false
+		}
+		if action != "routes" {
+			return p.Expected == "direct" || p.Expected == "proxy"
+		}
+	}
+	return p.Expected == "" && (action != "routes" || !p.ServiceOnly)
+}
+
+var checkingConfig sync.Mutex
+
+func (p regionPolicy) check(candidates ...string) routes.Report {
+	checkingConfig.Lock()
+	defer checkingConfig.Unlock()
+	me, _ := os.Executable()
+	if len(candidates) == 0 {
+		return routes.Check(p.Site, p.browser, me, geo.Providers())
+	}
+	return routes.CheckBrowsers(p.Site, candidates, me, geo.Providers())
+}
+func (p regionPolicy) warning(report routes.Report) string {
+	if report.Status == "blocked" {
+		return "blocked"
+	}
+	if p.Site != "" {
+		if report.Status != "match" {
+			return report.Status
+		}
+		if report.Target != p.Expected {
+			return "changed"
+		}
+	} else if report.Status != "service" && !p.ServiceOnly {
+		return report.Status
+	}
+	return ""
+}
+
+func (a *appState) lookupRegion(ctx context.Context, p regionPolicy) (geo.Info, string, error) {
+	if p.Zone != "" {
+		if !p.valid("launch") {
+			return geo.Info{}, "", errors.New("invalid zone")
+		}
+		return geo.Info{Timezone: p.Zone, UpdatedAt: time.Now().UTC()}, "", nil
+	}
+	if a.fetchGeo != nil {
+		info, err := a.fetchGeo(ctx)
+		return info, "", err
+	}
+	report := p.check()
+	if reason := p.warning(report); reason != "" {
+		return geo.Info{}, reason, errors.New("route unavailable")
+	}
+	tried := false
+	info, err := geo.FetchAllowed(ctx, func(name string) bool {
+		if tried {
+			report = p.check()
+		}
+		if p.warning(report) != "" || !report.Allowed(name) {
+			return false
+		}
+		tried = true
+		return true
+	})
+	return info, p.warning(report), err
+}
+
+func (a *appState) regionHandler(ctx context.Context, action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		var q regionRequest
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		d.DisallowUnknownFields()
+		err := d.Decode(&q)
+		q.Site = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(q.Site), "."))
+		if (err != nil && !(err == io.EOF && action == "preview")) || d.Decode(new(any)) != io.EOF || !q.valid(action) {
+			writeJSON(w, 400, a.snapshot())
+			return
+		}
+		if q.BrowserID != "" {
+			b, found := a.findBrowser(q.BrowserID)
+			if !found {
+				writeJSON(w, 400, a.snapshot())
+				return
+			}
+			q.browser = b.Path
+		}
+		switch action {
+		case "routes":
+			var candidates []string
+			if q.browser == "" && q.Site != "" {
+				a.mu.RLock()
+				for _, candidate := range a.browsers {
+					candidates = append(candidates, candidate.Path)
+				}
+				a.mu.RUnlock()
+			}
+			report := q.check(candidates...)
+			writeJSON(w, 200, struct {
+				routes.Report
+				TrackerCount int `json:"trackerCount"`
+			}{report, trackerCount()})
+			return
+		case "preview":
+			a.opMu.Lock()
+			defer a.opMu.Unlock()
+			if a.snapshot().RunningBrowserID != "" {
+				writeJSON(w, 409, a.snapshot())
+				return
+			}
+			a.geoMu.Lock()
+			_ = a.fetchRegion(r.Context(), false, q.regionPolicy)
+			a.geoMu.Unlock()
+		case "launch":
+			if q.BrowserID == "" || a.launchRegion(ctx, q.BrowserID, q.regionPolicy) != nil {
+				writeJSON(w, 400, a.snapshot())
+				return
+			}
+		}
+		writeJSON(w, 200, a.snapshot())
+	}
+}

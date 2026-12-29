@@ -189,7 +189,17 @@ func sanitizeAndValidate(info *Info) error {
 	return nil
 }
 
+func Providers() []string {
+	return []string{"get.geojs.io", "ipwho.is", "ipinfo.io", "ipapi.co"}
+}
+
 func Fetch(ctx context.Context) (Info, error) {
+	return FetchAllowed(ctx, nil)
+}
+
+// Check each fallback too. A failed VPN-routed provider must not cause
+// a request to one routed directly (or vice versa).
+func FetchAllowed(ctx context.Context, allow func(string) bool) (Info, error) {
 	providers := []func(context.Context) (Info, error){
 		fetchGeoJS,
 		fetchIPWhoIs,
@@ -198,7 +208,11 @@ func Fetch(ctx context.Context) (Info, error) {
 	}
 
 	var errs []string
-	for _, fn := range providers {
+	names := Providers()
+	for i, fn := range providers {
+		if allow != nil && !allow(names[i]) {
+			continue
+		}
 		if ctx.Err() != nil {
 			return Info{}, ctx.Err()
 		}

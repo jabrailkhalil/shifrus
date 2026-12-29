@@ -1,0 +1,262 @@
+const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
+import {cleanLink} from './clean-link.js';
+import {origins} from './region.js';
+
+const byId = id => document.getElementById(id);
+const ru = api.i18n.getUILanguage().startsWith('ru');
+const t = (en, russian) => ru ? russian : en;
+document.documentElement.lang = ru ? 'ru' : 'en';
+const messages = {
+  offline: t('Could not check the time zone. Showing the normal page time.', 'Не удалось определить пояс. Страница показывает обычное время.'),
+  invalid: t('Enter a valid local date and time.', 'Укажите существующую дату и время.'),
+  permission: t('Allow the two time zone services or use manual mode.', 'Разрешите доступ к двум сервисам часовых поясов или выберите ручной режим.'),
+  page: t('Open a regular website and click the extension in that tab.', 'Откройте обычный сайт и нажмите на значок расширения в этой вкладке.')
+};
+const form = byId('form'), tools = byId('tools'), when = byId('when');
+const reset = byId('reset'), apply = byId('apply');
+byId('vpn').textContent = t('By IP','По IP');
+byId('zoneLabel').textContent = t('Time zone','Часовой пояс');
+const zoneChoice=byId('zone');
+const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+for(const name of new Set([ownZone,'UTC',...(Intl.supportedValuesOf?.('timeZone')||[])])){
+  if(name&&(name==='UTC'||name.includes('/')))zoneChoice.add(new Option(name.replaceAll('_',' '),name));
+}
+byId('manual').textContent = t('Date and time','Дата и время');
+when.setAttribute('aria-label',byId('manual').textContent);
+reset.textContent = t('Reset clock','Сбросить время');
+const shield = byId('shield'), alias = byId('alias'), refresh = byId('updateStats');
+const privacyView = byId('privacyView'), timeView = byId('timeView');
+const copy = byId('copyLink'), copyHint = byId('copyHint'), fallback = byId('copyFallback');
+let current = {external:false, aliases:false};
+let id, origin, state, timer, networkAllowed = false;
+let privacyOpen = false, loading = false;
+byId('views').setAttribute('aria-label',t('Sections','Разделы'));
+timeView.textContent = t('Time','Время');
+privacyView.textContent = t('Privacy','Защита');
+byId('shieldLabel').textContent = t('Third-party trackers','Сторонние трекеры');
+byId('hint').textContent = t('Filter requests to ad and analytics domains on the AdAway list.', 'Блокировать запросы к рекламным и аналитическим доменам из списка AdAway.');
+byId('aliasLabel').textContent = t('Tracking subdomains','Трекеры на поддоменах');
+byId('summaryLabel').textContent = t('Blocks since the last change','Срабатывания после настройки');
+const scopeHelp = t('Only on this site in this tab. Reload the page to filter requests from the start.', 'Только на этом сайте в этой вкладке. Перезагрузите страницу для проверки с начала загрузки.');
+refresh.textContent = t('Refresh','Обновить');
+fallback.setAttribute('aria-label',t('Link to copy','Ссылка для копирования'));
+
+function drawProtection() {
+  shield.checked = current.external;
+  alias.checked = current.aliases;
+  const enabled = current.external || current.aliases;
+  privacyView.classList.toggle('enabled', enabled);
+  privacyView.setAttribute('aria-label',enabled ? t('Privacy, active','Защита включена') : privacyView.textContent);
+  const known = current.known;
+  const pause = byId('pause');
+  byId('scope').textContent = current.paused ? t('Filters are paused in this tab. Reload the page to retry.', 'На этой вкладке фильтры выключены. Обновите страницу и попробуйте снова.') : scopeHelp;
+  pause.hidden = !enabled && !current.paused;
+  pause.disabled = loading;
+  pause.textContent = current.paused ? t('Resume','Вернуть') : t('Pause','Пауза');
+  pause.title = current.paused ? t('Restore filters for this tab','Вернуть фильтры на этой вкладке') :
+    t('Pause both filters here if the site stops working','Приостановить оба фильтра на этой вкладке, если сайт работает неправильно');
+  shield.disabled = loading || !!current.paused;
+  alias.disabled = loading || !!current.paused || (!known && !current.aliases);
+  refresh.disabled = loading;
+  byId('aliasHint').textContent = known > 0
+    ? t('AdGuard matches for this site · ', 'Адресов сайта в списке AdGuard · ') + known
+    : known === 0 ? t('No entries for this site in the local list.', 'Для этого сайта в списке нет адресов.')
+    : loading ? t('Checking the local list…','Сверяем с локальным списком…')
+    : t('List unavailable. Try refreshing.', 'Список недоступен. Нажмите «Обновить».');
+  byId('summaryValue').textContent = loading ? '…' : current.paused ? t('Paused','На паузе') : !enabled ? t('Off','Выключено')
+    : current.blocked == null ? t('Unavailable','Нет данных') : current.blocked.toLocaleString(ru?'ru':'en');
+}
+
+async function privacy(action) {
+  if (loading) return;
+  const message = {id,origin,action,external:shield.checked,aliases:alias.checked};
+  loading = true;
+  drawProtection();
+  try {
+    const response = await api.runtime.sendMessage(message);
+    if (typeof response?.state?.external !== 'boolean') throw Error('filter');
+    current = response.state;
+    if (privacyOpen) notice('');
+  } catch {
+    notice(t('Could not read or change protection here. Reopen this menu.', 'Не удалось проверить или изменить защиту. Откройте меню заново.'));
+  } finally { loading = false; drawProtection(); }
+}
+
+function viewLink(result) {
+  copy.disabled = !result;
+  fallback.hidden = true;
+  fallback.value = '';
+  copy.textContent = result?.removed
+    ? t('Copy clean link','Скопировать без меток')
+    : t('Copy link','Скопировать ссылку');
+  copyHint.textContent = !result
+    ? t('This link may contain access credentials or a signature.', 'Ссылка может содержать ключ доступа или подпись.')
+    : result.removed
+    ? t('Tags to remove · ', 'Рекламных меток в ссылке · ') + result.removed
+    : t('No known campaign tags found.', 'Знакомых рекламных меток нет.');
+}
+async function liveLink() {
+  const tab = await api.tabs.get(id);
+  if (!tab.active || !tab.url || new URL(tab.url).origin !== origin) return null;
+  return cleanLink(tab.url);
+}
+copy.addEventListener('click',async () => {
+  const result = await liveLink().catch(()=>null);
+  viewLink(result);
+  if (!result) return;
+  try {
+    await navigator.clipboard.writeText(result.text);
+    copyHint.textContent = result.removed
+      ? t('Copied without tracking tags', 'Ссылка скопирована без меток')
+      : t('Copied','Скопировано');
+  } catch {
+    fallback.value = result.text;
+    fallback.hidden = false;
+    fallback.focus();
+    fallback.select();
+    copyHint.textContent = t('Copy the selected link with ', 'Скопируйте выделенную ссылку через ') + (navigator.platform.startsWith('Mac') ? '⌘C' : 'Ctrl+C');
+  }
+});
+fallback.addEventListener('click',()=>fallback.select());
+byId('pause').addEventListener('click',()=>privacy(current.paused?'resume':'pause'));
+shield.addEventListener('change',()=>privacy('filter'));
+alias.addEventListener('change',()=>privacy('filter'));
+refresh.addEventListener('click',()=>privacy('stats'));
+function selectView(on) {
+  privacyOpen = on;
+  byId('timePanel').hidden = on;
+  byId('protection').hidden = !on;
+  reset.hidden = on || !state;
+  timeView.setAttribute('aria-pressed',String(!on));
+  privacyView.setAttribute('aria-pressed',String(on));
+  notice(!on && state?.offline ? messages.offline : '');
+  if (on) {
+    privacy('stats');
+    copy.disabled = true;
+    liveLink().then(viewLink,()=>viewLink(null));
+  }
+}
+byId('views').addEventListener('keydown', event => {
+  if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const next = event.key === 'Home' ? false : event.key === 'End' ? true : !privacyOpen;
+  selectView(next);
+  (next ? privacyView : timeView).focus();
+});
+timeView.addEventListener('click',()=>selectView(false));
+privacyView.addEventListener('click',()=>selectView(true));
+function notice(message) {
+  byId('status').textContent = message || '';
+  byId('status').hidden = !message;
+}
+function tick() {
+  const now = new Date(Date.now() + (state?.offset || 0));
+  const options = {timeZone: state?.zone || undefined, hourCycle:'h23'};
+  const locale = ru ? 'ru-RU' : 'en-GB';
+  byId('clock').textContent = now.toLocaleTimeString(locale,options);
+  const zone = state?.zone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  byId('detail').textContent = now.toLocaleDateString(locale,{...options,day:'numeric', month:'short',year:'numeric'}) + ' · ' + zone;
+}
+function localInput(date) {
+  return new Date(+date - date.getTimezoneOffset()*60000).toISOString().slice(0,19);
+}
+function displayMode() {
+  const manual = form.elements.mode.value === 'manual';
+  const fixed = form.elements.mode.value === 'zone';
+  zoneChoice.disabled=zoneChoice.hidden=!fixed;
+  when.hidden = !manual;
+  when.required = manual;
+  when.disabled = !manual;
+  byId('note').textContent = manual
+    ? t('Only the date and time on this page change. The clock keeps running.', 'Меняет дату и время на странице. Часы продолжат идти. Часовой пояс останется системным.')
+    : t('Check the browser’s public IP every minute. Language and location stay unchanged.', 'Проверяем пояс по внешнему IP браузера раз в минуту. Язык и координаты не меняются.');
+  if (!manual && !networkAllowed) {
+    byId('note').textContent = t('Allow GeoJS and ipwho.is to check the time zone by IP every minute. A TZ badge confirms activation.', 'Разрешите GeoJS и ipwho.is проверять пояс по IP раз в минуту. Когда пояс применится, на значке появится TZ.');
+  }
+  if(fixed) byId('note').textContent=t('Use the selected time zone here without an IP lookup.','Установить пояс для этой вкладки без обращения к сервисам IP.');
+  else if(!manual) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
+  apply.textContent = manual||fixed ? t('Apply to this tab','Применить к вкладке') :
+    networkAllowed ? t('Check and apply','Определить и применить') : t('Allow and apply','Разрешить и применить');
+}
+function render() {
+  reset.hidden = privacyOpen || !state;
+  when.value = localInput(new Date(Date.now() + (state?.offset || 0)));
+  displayMode();
+  tick();
+  clearInterval(timer);
+  timer = setInterval(tick, 1000);
+  notice(state?.offline ? messages.offline : '');
+}
+async function request(action, whenValue) {
+  const response = await api.runtime.sendMessage({id, origin, action, when:whenValue,zone:action==='zone'?zoneChoice.value:undefined});
+  if (!response || response.error) throw new Error(response?.error || 'page');
+  state = response.state;
+}
+async function run(action) {
+  if (tools.disabled) return;
+  const manual = action === 'manual';
+  let whenValue;
+  if (manual) {
+    whenValue = new Date(when.value).getTime();
+    if (!Number.isFinite(whenValue) || localInput(new Date(whenValue)) !== (when.value.length === 16 ? when.value + ':00' : when.value)) {
+      notice(messages.invalid);
+      return;
+    }
+  }
+  tools.disabled = reset.disabled = true;
+  notice('');
+  apply.textContent = t('Applying…','Применяем…');
+  try {
+    // Firefox requires the gesture in the extension document itself.
+    if (action === 'vpn' && api.runtime.getBrowserInfo && !networkAllowed) {
+      if (!await api.permissions.request({origins}).catch(()=>false)) throw Error('permission');
+    }
+    await request(action,whenValue);
+    if (action === 'vpn') networkAllowed = true;
+    render();
+  } catch (e) {
+    displayMode();
+    notice(e.message === 'offline' && state?.mode === 'manual'
+      ? t('Time zone unavailable. Manual time is unchanged.', 'Пояс недоступен. Ручная настройка осталась в силе.')
+      : messages[e.message] || messages.page);
+  } finally { tools.disabled = reset.disabled = false; }
+}
+form.addEventListener('change', e => {
+  if (e.target.name === 'mode') { notice(''); displayMode(); }
+});
+form.addEventListener('submit', e => { e.preventDefault(); run(form.elements.mode.value); });
+reset.addEventListener('click', () => run('reset'));
+
+// Reflect a background region change without overwriting an unfinished date.
+api.storage.onChanged.addListener((changes, area) => {
+  const change = changes['clock:' + id];
+  if (!change || area !== 'session' || tools.disabled) return;
+  state = change.newValue || null;
+  reset.hidden = privacyOpen || !state;
+  tick();
+  if (!privacyOpen) notice(state?.offline ? messages.offline : '');
+});
+
+try {
+  const [tab] = await api.tabs.query({active:true, currentWindow:true});
+  const url = new URL(tab.url);
+  if (!['https:','http:'].includes(url.protocol)) throw new Error('page');
+  id = tab.id;
+  origin = url.origin;
+  byId('host').textContent = url.host;
+  byId('host').title = url.host;
+  networkAllowed = await api.permissions.contains({origins});
+  await request('read');
+  if (state) form.elements.mode.value = state.mode;
+  if(state?.mode==='zone')zoneChoice.value=state.zone;
+  tools.disabled = false;
+  render();
+  if (url.hostname.includes(':')) byId('filters').hidden = true;
+  else await privacy('privacy');
+  byId('views').hidden = false;
+} catch {
+  byId('host').textContent = 'Shifrus';
+  form.hidden = true;
+  notice(messages.page);
+  tick();
+}
