@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Shifrus",
-  "description": "Adjust time, filter known trackers in the current tab and copy a link without campaign tags.",
-  "version": "1.4.7",
+  "description": "Block third-party ads with optional local lists, filter trackers in a tab, clean links and adjust page time.",
+  "version": "1.4.10",
   "permissions": [
     "activeTab",
     "scripting",
@@ -16,6 +16,14 @@
     "https://get.geojs.io/*",
     "https://ipwho.is/*"
   ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {"id":"easy","enabled":false,"path":"ads-easy.json"},
+      {"id":"ru","enabled":false,"path":"ads-ru.json"},
+      {"id":"privacy","enabled":false,"path":"ads-privacy.json"},
+      {"id":"away","enabled":false,"path":"ads-away.json"}
+    ]
+  },
   "background": {
     "scripts": [
       "worker.js"

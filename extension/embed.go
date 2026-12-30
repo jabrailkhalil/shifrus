@@ -4,5 +4,5 @@ package extension
 
 import "embed"
 
-//go:embed firefox/manifest.json src/*.js src/manifest.json src/popup.css src/popup.html src/icon.png src/*.txt src/aliases.dat
+//go:embed firefox/manifest.json src/*.js src/manifest.json src/ads-*.json src/popup.css src/popup.html src/icon.png src/*.txt src/aliases.dat
 var Files embed.FS

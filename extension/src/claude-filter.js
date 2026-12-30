@@ -5,7 +5,7 @@ import {domains} from './domains.js';
 export const claudeRuleID = 1_000_001;
 const origin = 'claude.ai';
 const rule = {
-  id:claudeRuleID, priority:1, action:{type:'block'},
+  id:claudeRuleID, priority:4, action:{type:'block'},
   condition:{
     initiatorDomains:[origin], domainType:'thirdParty', requestDomains:domains,
     resourceTypes:['script','image','ping','xmlhttprequest'],
@@ -17,37 +17,71 @@ const rule = {
   }
 };
 
-// Only the Firefox native bridge calls this, serially. DNR runs in the
-// browser, including on already open tabs. No need to observe navigations.
+// DNR may reorder lists. Do not retain a second copy of the tracker list or
+// accept an incomplete, narrowed or unrelated rule just because its ID fits.
+function sameList(actual, expected) {
+  if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+  if (expected.every((value,i)=>value === actual[i])) return true;
+  const values = new Set(actual);
+  return values.size === expected.length && expected.every(value=>values.has(value));
+}
+
+export function matchesRule(entry, expected) {
+  const c = entry?.condition;
+  if (!c || entry.id !== expected.id || entry.action?.type !== expected.action.type ||
+      (entry.priority ?? 1) !== expected.priority ||
+      Object.keys(c).some(key=>!Object.hasOwn(expected.condition,key) && c[key] != null)) return false;
+  return Object.entries(expected.condition).every(([key,value])=>
+    Array.isArray(value) ? sameList(c[key],value) : c[key] === value);
+}
+
+export async function readSessionRules(dnr, ruleIds) {
+  // Only request the relevant IDs. Older bindings may accept no arguments
+  // or ignore the filter. Never return another component's rules.
+  if (!ruleIds.length) return [];
+  let request;
+  try { request = dnr.getSessionRules({ruleIds}); }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    request = dnr.getSessionRules();
+  }
+  return (await request).filter(entry=>ruleIds.includes(entry.id));
+}
+
+const currentRule = async dnr => (await readSessionRules(dnr,[claudeRuleID]))[0];
+
+// Only the Firefox native bridge calls this, serially. Each heartbeat must
+// check the actual session rule. A previous write is never proof of protection.
 export function claudeFilter(api) {
-  let applied;
+  let verifyOnly = false;
   return async function set(enabled) {
     const dnr = api.declarativeNetRequest;
-    if (!dnr && !enabled && !applied) return 'off';
-    const desired = enabled ? 'on' : 'off';
-    if (applied === enabled) return desired;
+    if (!dnr && !enabled && !verifyOnly) return 'off';
     try {
-      // Session rules outlive a worker restart. Never remove an unrelated
-      // rule, even if a future component accidentally reuses this ID.
-      const old = (await dnr.getSessionRules()).find(entry=>entry.id === claudeRuleID);
-      if (old) {
-        const c = old.condition;
-        if (old.action.type !== 'block' || c.tabIds || c.domainType !== 'thirdParty' ||
-            c.initiatorDomains?.length !== 1 || c.initiatorDomains[0] !== origin) {
-          return enabled ? 'blocked' : 'off';
+      let old = await currentRule(dnr);
+      if (enabled) {
+        if (!old) {
+          // Respect removal in the browser until the switch is cycled.
+          if (verifyOnly) return 'blocked';
+          await dnr.updateSessionRules({removeRuleIds:[],addRules:[rule]});
+          verifyOnly = true;
+          old = await currentRule(dnr);
         }
+        if (!matchesRule(old,rule)) return 'blocked';
+        verifyOnly = true;
+        return 'on';
       }
-      if (enabled || old) {
-        await dnr.updateSessionRules({
-          removeRuleIds:old ? [claudeRuleID] : [], addRules:enabled ? [rule] : []
-        });
+      // Session rules survive worker restarts. Never delete an unrelated
+      // replacement, or acknowledge cleanup while our rule is still present.
+      if (old && matchesRule(old,rule)) {
+        await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
+        if (await currentRule(dnr)) return 'restore';
+      } else if (old && verifyOnly) {
+        return 'restore';
       }
-      // Updates are atomic. Do not copy thousands of entries across the
-      // extension boundary for every desktop heartbeat.
-      applied = enabled;
-      return desired;
+      verifyOnly = false;
+      return 'off';
     } catch {
-      applied = undefined;
       return enabled ? 'blocked' : 'restore';
     }
   };

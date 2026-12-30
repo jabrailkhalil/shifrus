@@ -12,6 +12,57 @@ import (
 	"testing"
 )
 
+func TestExtensionBundledIdentity(t *testing.T) {
+	raw, err := tabExtension.ReadFile("firefox/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, e := checkBundledManifest(raw, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	js, err := tabExtension.ReadFile("src/firefox-bridge.js")
+	if err != nil || !bytes.Contains(js, []byte(firefoxHostName)) {
+		t.Fatal("host name mismatch")
+	}
+	chromium, err := tabExtension.ReadFile("src/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, e := checkBundledManifest(chromium, false); e != nil || v != version {
+		t.Fatal("mismatched exports", e)
+	}
+	for _, key := range []string{firefoxExtension, "nativeMessaging", "privacy", version} {
+		altered := bytes.Replace(raw, []byte(key), []byte("invalid"), 1)
+		if _, e := checkBundledManifest(altered, true); e == nil {
+			t.Fatal("invalid Firefox manifest", key)
+		}
+	}
+	if _, e := checkBundledManifest(chromium, true); e == nil {
+		t.Fatal("wrong manifest for Firefox")
+	}
+	if _, e := checkBundledManifest(raw, false); e == nil {
+		t.Fatal("native host in Chromium payload")
+	}
+}
+
+func TestExtensionRejectSymlinkAndRelativeRoot(t *testing.T) {
+	if _, e := prepareFor("relative", "firefox-zip"); e == nil {
+		t.Fatal("relative export")
+	}
+	root := t.TempDir()
+	link := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip(err)
+	}
+	if _, e := prepareFor(link, "firefox-zip"); e == nil {
+		t.Fatal("linked export")
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+}
+
 func TestFirefoxFolderHasOneReadyToLoadZip(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Тест профиля")
 	folder, err := prepareFor(root, "firefox-zip")
@@ -78,7 +129,7 @@ func TestExtensionExport(t *testing.T) {
 	if again, e := prepareExtension(root); e != nil || again != path {
 		t.Fatalf("repeat %v", e)
 	}
-	for _, name := range []string{"worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"} {
+	for _, name := range []string{"adblock.js", "ad-counts.js", "site-scope.js", "ads-easy.json", "ads-ru.json", "ads-privacy.json", "ads-away.json", "NOTICE-Ads.txt", "worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"} {
 		if info, e := os.Stat(filepath.Join(path, name)); e != nil || info.Size() < 24 {
 			t.Fatalf("missing %s", name)
 		}
@@ -122,6 +173,52 @@ func TestExtensionExportRequiresTokenAndPost(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != test.status {
 			t.Fatalf("%s got %d", test.method, w.Code)
+		}
+	}
+}
+
+func TestExtensionRejectsUnexpectedExportRequests(t *testing.T) {
+	const origin = "http://127.0.0.1:49189"
+	for _, tc := range []struct {
+		origin string
+		query  string
+		size   int64
+	}{
+		{"", "format=chromium", 0},
+		{"https://example.test", "format=firefox", 0},
+		{origin, "format=firefox-zip", 7},
+		{origin, "format=foo", 0},
+		{origin, "format=chromium&format=firefox", 0},
+		{origin, "format=firefox&path=other", 0},
+	} {
+		r := httptest.NewRequest(http.MethodPost, origin+"/api/extension?"+tc.query, nil)
+		r.Header.Set("Origin", tc.origin)
+		r.ContentLength = tc.size
+		w := httptest.NewRecorder()
+		exportExtension(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("unexpected status for %+v: %d", tc, w.Code)
+		}
+	}
+}
+
+func TestFirefoxRevealAllowsFinderMetadataOnlyForZip(t *testing.T) {
+	dir := t.TempDir()
+	for _, format := range []string{"firefox-zip", "firefox"} {
+		folder, err := prepareFor(dir, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		metadata := filepath.Join(folder, ".DS_Store")
+		if err := os.WriteFile(metadata, []byte("metadata"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err = prepareFor(dir, format)
+		if (err == nil) != (format == "firefox-zip") {
+			t.Fatal(format, err)
+		}
+		if content, e := os.ReadFile(metadata); e != nil || string(content) != "metadata" {
+			t.Fatal(e)
 		}
 	}
 }

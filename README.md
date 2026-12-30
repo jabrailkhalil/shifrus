@@ -52,6 +52,10 @@ You can also use the **extension on its own**. Set a time zone for one tab, filt
 | Follow the desktop switch for Firefox tracking and cookie controls | — | — | ✓ |
 | Compare supported split-routing rules for the current Firefox tab | — | — | ✓ |
 
+## Browser extension 1.4.10
+
+Choose any of four local ad filters, pause filtering for a site and check the active rules. The filters start off. [Chrome Web Store](https://chromewebstore.google.com/detail/shifrus/bllofjgnkodcglcldieibopcniglngma) and Firefox review updates independently. [Download the browser archives](https://github.com/jabrailkhalil/shifrus/releases/tag/extensions-v1.4.10) or see [how releases work](docs/STORES.md#tagged-store-releases).
+
 ## Connect Firefox
 
 Use your current profile to stay signed in. The helper connects only after you choose **Connect Firefox** in Shifrus.
@@ -60,7 +64,7 @@ Use your current profile to stay signed in. The helper connects only after you c
 2. In Firefox, select **Load Temporary Add-on**. In the file picker, paste the path into **File name** and press **Enter**.
 3. Select **Shifrus.zip** in that folder. Keep the ZIP intact. Return to the app to check the connection.
 
-If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/latest) directly in the file picker.
+If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [browser release](https://github.com/jabrailkhalil/shifrus/releases/tag/extensions-v1.4.10) directly in the file picker.
 
 **After a browser restart** Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). Select the ZIP again to reconnect. Permanent installation requires a [Mozilla-signed package](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/). If only Shifrus was restarted, clicking its extension icon can re-establish the connection.
 

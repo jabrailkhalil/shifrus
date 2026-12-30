@@ -1,24 +1,46 @@
 # Shifrus browser extension privacy policy
 
-Version 1.4.7 · Mozilla Firefox and Chromium browsers
+Mozilla Firefox and Chromium browsers
+
+This policy covers versions **1.4.7** and **1.4.10**. Store review and rollout can differ by browser. Check the installed version in your extension settings.
 
 Shifrus helps you control tracking on the tab you choose. It does not have a Shifrus account, a developer analytics service or an advertising SDK. We do not sell data, use it for advertising or send browsing history to the developers.
 
 ## In the browser
 
-When you open Shifrus on a website, the extension uses the active tab permission to show the host, clean the current link on request, and apply your clock and tracker preferences. The full link is processed locally. The cleaned link goes to the clipboard only when you ask. Session data can include a tab identifier, origin, time zone or time adjustment, selected filters and a block count. The extension removes the tab settings when you reset them, leave the site or close the tab. Browser storage for the session expires with the session. Authorizations and the names of settings controlled by the Firefox integration can persist so that the extension can release its own changes. Shifrus does not read or export your cookie values or passwords.
+When you open Shifrus on a website, the extension uses the active tab permission to display the host and apply your clock and filter choices. It processes the full link locally and copies the cleaned link to the clipboard only when you ask. The lists of tracker domains, tracking subdomains and campaign parameters are bundled with the extension.
 
-The lists that identify known tracker hosts, aliases and campaign parameters are bundled. Turning on a tab filter creates temporary browser rules. Some pages, frames and background workers may still use the original time. The extension does not route traffic or change your public IP.
+The browser session can hold a tab ID, the page origin (scheme, host and port), a time zone or time adjustment, filter choices and temporary rule IDs. The extension can ask the browser for a count of matching requests. Resetting the clock and turning off the filters are separate controls. Leaving the site or closing the tab clears that tab’s clock and tracker settings during normal operation. Session storage expires with the browser session. Browser permissions and the names of Firefox settings managed by Shifrus can persist so the extension can release its own changes. Shifrus does not read or export cookie values or passwords.
+
+Manual date and time and fixed time zones work locally. Some pages, frames and background workers may still see the browser’s original time. The extension does not route traffic or change your public IP.
 
 ## Optional network time
 
-Selecting **By IP** and granting permission allows requests to [GeoJS](https://www.geojs.io/) and [ipwho.is](https://ipwhois.io/) for the time zone associated with your connection. The provider receives your public IP and ordinary network metadata. Requests omit cookies, referrer and site information. The extension uses the returned time zone. Checks can run at activation, after page reloads and about once per minute while enabled. Use a fixed time zone to avoid these requests. Reset the clock, close the tab or revoke permissions to stop.
+**By IP** defaults to **Check once and set zone** in a new tab. A single check requests access to [GeoJS](https://www.geojs.io/) only. With optional Firefox route checking, both GeoJS and [ipwho.is](https://ipwhois.io/) permissions are requested so the local route check can select one eligible provider. Only one lookup is attempted. On success the tab uses a fixed local time zone, even after a page reload or a change of VPN. The browser may retain the optional permissions. A provider receiving a request sees your public IP and ordinary network metadata. Requests omit cookies, the referrer and the site name.
 
-## Optional Shifrus for Windows integration
+Select **Check again every minute** and apply to follow changes. This permits fallback to the second eligible service. Automatic checks can run at activation, after page reloads and about once per minute while enabled. Closing the popup leaves this mode active. Use **Reset clock**, apply a manual setting, close the tab or revoke the permissions to stop it. A provider may already have received the request.
 
-Firefox can connect to a registered local Shifrus helper. The desktop shield can request tracker protection, a cookie preference and a third-party tracker rule for the Claude website. The extension reports whether each change took effect. Turn off the shield to restore these settings.
+Choose **Turn off IP checks in all tabs** to stop automatic checks, cancel pending lookups and ask the browser to withdraw the optional provider permissions. This also requests removal of the optional Firefox data permissions for location and route comparison. Check the browser’s extension settings if removal fails. Manual clocks and content filters stay active. This control only affects the extension in the current browser profile. Stop a separate desktop profile from the desktop app.
 
-If you enable route comparison and grant the optional browsing activity permission, a network time check sends the **hostname only** to the local Windows helper, along with a random request ID. The helper compares local routing rules without contacting the site. It does not log or persist the hostname. Only a result, a provider mask and a process-local route identifier are returned. This does not confirm the real exit IP. You can turn comparison off or use manual time. The desktop application has its own [privacy documentation](PRIVACY.md).
+## Optional Firefox desktop integration
+
+Firefox can connect to a registered local Shifrus helper. The desktop shield can request tracker protection, a cookie preference and a third-party tracker rule for the Claude website. The extension reports whether each change took effect. These operations do not require a page address. Turn off the shield to release its changes. Check Firefox settings if restoration fails.
+
+The 1.4.7 submission supports optional route comparison with Shifrus for Windows. If you apply **By IP** with route comparison enabled and grant the optional browsing activity permission, the extension sends the selected tab’s **hostname only** and a random request ID to the local helper. It omits the path, query and page content. The helper checks local routing information without contacting the site, logging the hostname or saving it to disk. It returns a result, the allowed providers and a temporary route identifier. A matching rule cannot establish the actual public IP seen by the site. See the [desktop privacy documentation](PRIVACY.md).
+
+## Changes in 1.4.10
+
+**Optional ad blocking.** This browser-wide mode is off by default. Once enabled, the browser checks eligible third-party requests using bundled derivatives of EasyList and RU AdList. EasyPrivacy and AdAway are extra choices that require explicit selection on both new and upgraded installations. The extension stores the switch and list identifiers locally. A pause requested by the user stores a domain in a browser session rule, including its subdomains in scope. It applies across tabs until removal, disabling ad blocking or browser restart. The extension does not send site names or ad request logs to list providers or the developer. Updates arrive with the extension. The desktop shield and per-tab tracker controls are independent.
+
+**Clock verification.** The extension compares the top document’s calendar date, weekday, time and UTC offset with the selected zone after applying it and when opening the popup. It uses a single instant and discards the sample locally. On a failed check during application, it clears the success badge and attempts to restore the page clock. In IP mode the browser session records the time of the last successful lookup. Reloading the site can refresh data older than a minute. Page code can affect the measurements. The check does not cover workers, embedded documents or functions cached before activation.
+
+**Permissions and cancellation.** The extension checks permissions before a lookup and again before applying the result. Revoking access to either time service or the Firefox location permission (`locationInfo`) stops network time checks. Revoking the Firefox browsing activity permission (`browsingActivity`) stops checks only in tabs using route comparison. Resetting the clock, applying a manual setting, leaving the site or closing the tab cancels its pending lookup. Late replies are discarded. A shared refresh can finish for another eligible tab.
+
+**Firefox on Windows and macOS.** Route comparison is off by default for a new tab. If you enable it and apply **By IP**, the extension sends the hostname to the local helper before and after the provider lookup. On Mac, the helper checks for signs of a proxy or tunnel. If none are detected and the checks succeed, the result covers the time service alone. It cannot confirm that the site takes the same route. If a route is unclear, blocked or changes, the extension skips the lookup or discards the result. You can apply **By IP** without route comparison to keep the hostname out of the helper, or select **Time zone** to avoid provider requests.
+
+**Filter status.** The extension checks temporary browser rules against the saved choices for that tab and site. If they differ, use **Restore** or **Turn off both filters**. If the rules or local list cannot be read, refreshing the status leaves them unchanged. An unavailable block count does not mean zero matches. Pausing keeps the origin and filter choices for resuming. The count starts over when the rules are reinstalled. Firefox checks the separate Claude rule before reporting it active.
+
+**Ending a desktop session.** When the Firefox extension receives a normal quit message from the app, it stops network time, attempts to clear its temporary tab settings and stops automatic reconnection for the browser session. It can retry a failed local cleanup. After restarting the app, use **Connect** in standalone mode or **Retry** if an error appears. A dropped connection or switching the shield off leaves independent tab choices in place.
 
 ## Control and contact
 

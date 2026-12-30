@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const base = process.argv[2];
 const revision = '373f8d9fb37b3dacdcd11ed324a885a3eb45b065';
-if (!base || execFileSync('git',['-C',base,'rev-parse','HEAD'],{encoding:'utf8'}).trim() !== revision)
+if (!base || process.argv[3] !== '--verified-snapshot' && execFileSync('git',['-C',base,'rev-parse','HEAD'],{encoding:'utf8'}).trim() !== revision)
   throw new Error('Expected Time Travel revision ' + revision);
 const files = [
   'date/original-date', 'date/date-parts', 'date/offset', 'date/disambiguateDate',

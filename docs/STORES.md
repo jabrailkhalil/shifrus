@@ -23,7 +23,7 @@ The Firefox add-on can also connect to the optional Shifrus Windows app. It can 
 
 ## Review notes
 
-The single purpose is managing privacy signals and tracking in the current tab. The extension runs locally without a login. Chrome does not request native messaging or general browsing access. There are no remote scripts.
+The extension manages browser privacy through tracking filters, link cleanup and page time settings. Version 1.4.10 also offers profile-wide third-party ad filtering. The four bundled lists start disabled. In **Ads**, enable one list, reload a page, then turn the list off. These controls work without a desktop helper. The extension runs locally without a login. Chrome does not request native messaging or general browsing access. There are no remote scripts.
 
 | Permission | Use |
 | --- | --- |
@@ -31,7 +31,7 @@ The single purpose is managing privacy signals and tracking in the current tab. 
 | scripting | Apply and verify a local page clock after a user action |
 | storage | Keep session rules, clock choices and rollback markers |
 | alarms | Refresh selected network clocks and reconnect a paired Firefox helper |
-| declarativeNetRequest | Block known tracker hosts with scoped session rules |
+| declarativeNetRequest | Manage scoped tracker rules and optional built-in third-party blocklists |
 | Optional HTTPS origins | Only GeoJS and ipwho.is, for the explicit IP mode |
 | Firefox privacy | Reversible Firefox tracking and cookie preferences with the Windows shield |
 | Firefox nativeMessaging | Communicate with the user-registered local Shifrus helper |
@@ -41,8 +41,34 @@ The single purpose is managing privacy signals and tracking in the current tab. 
 2. Select a time zone, apply and reset. The page clock changes. The computer clock stays unchanged. Deny optional IP access and confirm manual time still works.
 3. For the optional Windows path use the matching GitHub Windows build. In Shifrus click **Connect Firefox** to register the local helper. With the add-on already installed, click its toolbar icon. Verify both shield states, then disconnect under Settings. An unregistered helper leaves the extension usable on its own.
 
-## Build and distribution
+## Tagged store releases
 
-Run `node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs` with Node 24, then `pwsh -File extension/tools/package.ps1 -Destination ./dist` in a clean checkout. Use an empty output directory. Packages contain the reviewed files in `extension/src` with the Firefox manifest substituted for Mozilla. See [source attributions and reproduction steps](THIRD_PARTY.md) for generated clock and rule data. Include the exact tagged sources and generation inputs when requested by reviewers.
+Use Node.js 24.24.0, Python 3 and PowerShell 7 on Windows. Run these commands in a clean checkout with an empty output directory.
 
-Use the [Mozilla developer hub](https://addons.mozilla.org/en-US/developers/) to submit the Firefox package and the [Chrome Web Store dashboard](https://chrome.google.com/webstore/devconsole) to submit the Chrome package. Provide the public policy URL, disclose IP time services and the optional Firefox local helper. Retain the Firefox ID `shifrus@clickn.dev`. Distribute permanent Firefox installs only through Mozilla or a Mozilla-signed XPI.
+```powershell
+node --test (Get-ChildItem extension/tools/*.test.mjs).FullName
+python -B -m unittest discover -s extension/release
+pwsh -File extension/tools/package.ps1 -Destination ./dist
+python -B extension/release/review_source.py ./dist
+python -B extension/release/submit.py verify ./dist extensions-v1.4.10
+```
+
+[Browser checks and store review](../.github/workflows/extensions.yml) runs Firefox, Edge and Chrome in disposable profiles. It builds clean ZIPs and reproduces all Firefox files from pinned sources. The reviewer ZIP includes an offline build and SHA-256 checks for each file. Only the Firefox submission includes this source attachment. See [source attributions](THIRD_PARTY.md).
+
+1. Update both extension manifests and push the reviewed commit to main. Check the branch run before tagging.
+2. Use a new stable tag matching both manifests. For an extension-only release use `extensions-vX.Y.Z`. A shared desktop and extension release can use `vX.Y.Z`. Push a single tag from a maintainer checkout. The tag must point to a commit on main containing this workflow. Pushing a tag with the default Actions token does not start another workflow.
+3. Check both jobs in [Actions](https://github.com/jabrailkhalil/shifrus/actions/workflows/extensions.yml). A successful submission can still be awaiting store review. The workflows never cancel reviews. For a transient error, retry the failed job or use **Run workflow** with the same tag. An existing version in review or published is skipped. Check the dashboard before retrying an interrupted upload.
+4. For an extension-only GitHub release leave **Set as the latest release** unchecked. The Windows updater uses the latest desktop release. Users who installed unpacked or temporary ZIPs need to update manually.
+
+## Publisher setup
+
+Restrict tag creation, updates and deletion to repository admins for `extensions-v*.*.*` and `v*.*.*`. Limit each GitHub environment to those tag patterns. Keep branch runs, tests and packaging free of store credentials. Review the workflow, build scripts and contents of the tagged commit before publishing.
+
+| Environment | Required configuration |
+| --- | --- |
+| shifrus-firefox | Set secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` from [Mozilla API credentials](https://addons.mozilla.org/en-US/developers/addon/api/key/). Keep the existing listed ID `shifrus@clickn.dev`. |
+| shifrus-chrome | Enable the [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api). Link a dedicated service account in the publisher dashboard. Set environment variables `CWS_SERVICE_ACCOUNT` to its email and `CWS_PROVIDER` to the full Google Workload Identity provider resource. |
+
+For Google, use [GitHub OIDC federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account). Limit the provider to this repository's numeric ID and owner ID, the shifrus-chrome environment, the release workflow and the protected tag refs. Grant only that principal the Workload Identity User role on the service account. No project-wide roles or JSON key files are needed. The Chrome job requests only the chromewebstore OAuth scope.
+
+[Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) · [Chrome dashboard](https://chrome.google.com/webstore/devconsole) · [Extension privacy policy](EXTENSION-PRIVACY.md)

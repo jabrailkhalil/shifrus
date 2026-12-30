@@ -17,9 +17,7 @@ import (
 // Only the explicit register action can publish a native host. Firefox
 // itself verifies the extension ID against allowed_extensions.
 const (
-	firefoxHostName  = "dev.clickn.shifrus"
-	firefoxExtension = "shifrus@clickn.dev"
-	firefoxRegPath   = `Software\Mozilla\NativeMessagingHosts\` + firefoxHostName
+	firefoxRegPath = `Software\Mozilla\NativeMessagingHosts\` + firefoxHostName
 )
 
 type firefoxManifest struct {

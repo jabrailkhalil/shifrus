@@ -1,0 +1,18 @@
+{
+  "inputs/cname.txt": "327011aaa009e42f87332297589c5cbdfbe9b30bd4beeca7722a921af4b67c6d",
+  "inputs/package/LICENSE": "c64182d48160db948b6aa97a984f1a32974ce4d2053900361264cd33853796cb",
+  "inputs/package/dist/index.cjs.min.js": "1efea9de050ceed477df76bcdf2c4ce7b574e985b923f0664e1650e107e76aaa",
+  "inputs/package/package.json": "b3737a7c13d3a59254f672da7fb96d0493e3bb4baf8afa712b1b849e850f2950",
+  "inputs/rules.js": "3414086f43f08935be22e4e18f48c1382b7d84342b1cb666510254ea4d62cb6d",
+  "inputs/time-travel/LICENSE": "ed2e98ab565644917713e1bf898dc79a3893ad990eb81dfab5265c6bd77b3600",
+  "inputs/time-travel/src/content-scripts/fake-date/FakeDate.ts": "1ef46fe3f857fd1bec1e23fef303244d19f042d96b516d9ba34d69558c5bf694",
+  "inputs/time-travel/src/content-scripts/fake-date/FakeIntlDateTimeFormat.ts": "a7e6af3b627f74c338ca6a85007cb7eea00e20ea19287aa6c9858ae322e6b2da",
+  "inputs/time-travel/src/content-scripts/fake-date/FakeTemporal.ts": "06a7a1300c03f8e17fd2846149701bacd3e0f618cb1c9d75b398678853f60db6",
+  "inputs/time-travel/src/content-scripts/fake-date/getTimezoneName.ts": "a8b8829cb8d232f41ac99f1d303851310a71f701e144f67c94bc1090bd0407b2",
+  "inputs/time-travel/src/content-scripts/fake-date/own-properties.ts": "8435ff352cbd4de8fd98f8736c868f5d851559d9a15fedf41ae0b8f8b1859355",
+  "inputs/time-travel/src/date/date-parts.ts": "1e4b95c38fc811d027be65057af3c69dad45a32e3f218a81dbec3f26da171e6c",
+  "inputs/time-travel/src/date/disambiguateDate.ts": "e158a14f51c64c5a6b53364289aceae7d73b843b34a79d716dec50514884add6",
+  "inputs/time-travel/src/date/offset.ts": "fc2ef1dd47d8bc949cc37a8c7bd33e31ba3b7df94ad77a1309cf29fe052106d9",
+  "inputs/time-travel/src/date/original-date.ts": "71016f7c58a7486402b8f14bbd3ac14dcf6b91ffaabb3799b003ce0f52db4263",
+  "inputs/time-travel/src/date/parseWithTimezone.ts": "3a8bb311c8828976815a2de9e8e76a0240d64ef1f4718f25379c11789cb981ac"
+}

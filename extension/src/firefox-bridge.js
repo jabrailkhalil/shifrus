@@ -109,6 +109,13 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     const [reset, rule] = await Promise.all([release(), setClaude(false)]);
     await publish(reset ? 'offline' : 'restore', rule);
   }
+  async function recover() {
+    await offline();
+    // A standalone add-on does not need a five-minute polling loop.
+    const restoring = state === 'restore' || claude === 'restore';
+    if ((quitting || !paired) && !restoring) return api.alarms.clear(retry);
+    await api.alarms.create(retry, {delayInMinutes: restoring ? 1 : 5});
+  }
   function lost(peer) {
     if (port !== peer) return;
     port = null;
@@ -116,15 +123,7 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     clearTimeout(timeout);
     requested = undefined;
     try { peer?.disconnect(); } catch {}
-    serial(async () => {
-      await offline();
-      // A standalone add-on does not need a five-minute polling loop.
-      if ((quitting || !paired) && state !== 'restore' && claude !== 'restore') {
-        await api.alarms.clear(retry);
-        return;
-      }
-      await api.alarms.create(retry, {delayInMinutes: state === 'restore' || claude === 'restore' ? 1 : 5});
-    });
+    serial(recover);
   }
   function watch(peer, delay) {
     clearTimeout(timeout);
@@ -175,20 +174,25 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
       }
       const nextClaude = await rule;
       if (peer !== port) return;
-      if (state !== next || claude !== nextClaude) await publish(next,nextClaude);
+      // The final ACK still says "off". Show Connect even if the native
+      // process takes time to close its port after that ACK.
+      const visible = quit && next === 'off' ? 'offline' : next;
+      if (state !== visible || claude !== nextClaude) await publish(visible,nextClaude);
       const ack = {state:next === 'restore' ? 'blocked' : next};
       if (hasClaude) ack.claude = nextClaude === 'restore' ? 'blocked' : nextClaude;
       try { peer.postMessage(ack); }
       catch { lost(peer); }
     });
   }
-  async function connect(force) {
+  async function connect(trigger = 'startup') {
     if (port) return;
-    if (!force && (await api.storage.session.get(quitKey))[quitKey]) {
-      await offline();
-      return;
+    if (trigger !== 'manual' && (quitting || (await api.storage.session.get(quitKey))[quitKey])) {
+      // A failed rollback still needs its alarm after Quit. Retry the local
+      // settings only, including after a background worker restart.
+      quitting = true;
+      return recover();
     }
-    if (!force && await api.alarms.get(retry)) {
+    if (trigger === 'startup' && await api.alarms.get(retry)) {
       await offline();
       return;
     }
@@ -206,29 +210,29 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     } catch { lost(port); }
   }
   api.alarms.onAlarm.addListener(event => {
-    if (event.name === retry) serial(()=>connect(true));
+    if (event.name === retry) serial(()=>connect('retry'));
   });
-  api.runtime.onStartup.addListener(()=>serial(()=>connect(false)));
-  api.runtime.onInstalled.addListener(()=>serial(()=>connect(false)));
+  api.runtime.onStartup.addListener(()=>serial(()=>connect()));
+  api.runtime.onInstalled.addListener(()=>serial(()=>connect()));
   api.runtime.onMessage.addListener((request,sender) => {
     if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html') ||
         !['desktopStatus','desktopReconnect'].includes(request?.action)) return;
     return serial(async () => {
-      // The panel may have restarted while Firefox was waiting to retry.
-      if (request.action !== 'desktopReconnect' && port) return;
+      // Reading the popup must not wake a stopped host or skip retry delays.
+      if (request.action !== 'desktopReconnect') return;
       if (port) {
         // Retry using a fresh message from the host, never a popup-provided
         // or cached value that may have changed in the meantime.
-        if (![state,claude].some(value=>value === 'blocked' || value === 'restore')) return;
+        if (!quitting && ![state,claude].some(value=>value === 'blocked' || value === 'restore')) return;
         const old = port;
         port = null;
         cancelChecks();
         clearTimeout(timeout);
         try { old.disconnect(); } catch {}
       }
-      await connect(true);
+      await connect('manual');
     }).then(()=>({desktop:state, claude}));
   });
-  serial(()=>connect(false));
+  serial(()=>connect());
   return checkRoute;
 }

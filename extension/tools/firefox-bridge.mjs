@@ -84,7 +84,7 @@ function fixture(behavior = 'allow_all', control = available) {
 test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.7');
+  assert.equal(firefox.version,'1.4.10');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);
@@ -158,6 +158,9 @@ test('Firefox replies with state only, rechecks heartbeats and restores on disco
   assert.equal(alarms.size,1);
   const [[name,timer]] = alarms;
   assert.ok(timer.delayInMinutes >= 1);
+  assert.deepEqual(await api.runtime.onMessage.send({action:'desktopStatus'},sender),
+    {desktop:'offline',claude:'off'});
+  assert.equal(alarms.get(name),timer);
   api.alarms.onAlarm.send({name:'network-clock'});
   api.runtime.onStartup.send();
   await tick();
@@ -198,13 +201,88 @@ test('Desktop Quit restores Firefox, ends tab sessions, and does not keep waking
   api.runtime.onStartup.send();
   await tick();
   assert.equal(peers.length,1);
-  await api.runtime.onMessage.send({action:'desktopStatus'},sender);
+  assert.deepEqual(await api.runtime.onMessage.send({action:'desktopStatus'},sender),
+    {desktop:'offline',claude:'off'});
+  assert.equal(peers.length,1);
+  assert.equal(session.desktopQuit,true);
+  await api.runtime.onMessage.send({action:'desktopReconnect'},sender);
   assert.equal(peers.length,2);
   assert.equal(session.desktopQuit,undefined);
   peers[1].onMessage.send({enabled:true,claude:false,quit:true});
   await tick();
   assert.equal(resets,1);
   assert.equal(peers[1].closed,true);
+});
+
+test('After Quit the popup shows Connect and only clicking it replaces the old port',async t=>{
+  const {api,peers,session}=fixture();
+  startFirefoxBridge(api);
+  await tick();
+  const [peer]=peers;
+  peer.onMessage.send({enabled:false,claude:false,quit:true});
+  await tick();
+  // The host can still be closing its port while the popup is opened.
+  const nodes=new Map();
+  const getElementById=id=>{
+    if(!nodes.has(id)) nodes.set(id,{hidden:true,dataset:{},classList:{toggle(){}},add(){},setAttribute(){},addEventListener(){}});
+    return nodes.get(id);
+  };
+  api.runtime.getBrowserInfo=()=>({});
+  api.runtime.sendMessage=request=>api.runtime.onMessage.send(request,sender);
+  api.storage.onChanged=event();
+  api.i18n={getUILanguage:()=>'en'};
+  api.tabs={query:async()=>[{url:'about:blank'}]};
+  globalThis.browser=api;
+  globalThis.document={documentElement:{},getElementById};
+  globalThis.Option=class {};
+  t.after(()=>{delete globalThis.browser;delete globalThis.document;delete globalThis.Option;});
+  await import('../src/popup.js');
+  await tick();
+  const button=getElementById('desktopRetry');
+  assert.equal(getElementById('desktopShield').hidden,false);
+  assert.equal(button.hidden,false);
+  assert.equal(button.textContent,'Connect');
+  assert.equal(session.desktopQuit,true);
+  assert.equal(peers.length,1);
+  await button.onclick();
+  assert.equal(peer.closed,true);
+  assert.equal(peers.length,2);
+  assert.equal(session.desktopQuit,undefined);
+  peers[1].onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.deepEqual(peers[1].replies.at(-1),{state:'on',claude:'on'});
+  peers[1].onDisconnect.send();
+  await tick();
+});
+
+test('After Quit failed restoration retries locally across worker restarts',async()=>{
+  const {api,peers,cookies,local,session,alarms}=fixture();
+  startFirefoxBridge(api);
+  await tick();
+  peers[0].onMessage.send({enabled:true,claude:true});
+  await tick();
+  const clear=cookies.clear;
+  cookies.clear=async()=>{throw Error('temporarily unavailable')};
+  peers[0].onMessage.send({enabled:false,claude:false,quit:true});
+  await tick();
+  peers[0].onDisconnect.send();
+  await tick();
+  assert.equal(session.desktopShield,'restore');
+  const [[name,timer]]=alarms;
+  assert.equal(timer.delayInMinutes,1);
+  startFirefoxBridge(api);
+  await tick();
+  assert.equal(peers.length,1);
+  assert.equal(session.desktopQuit,true);
+  cookies.clear=clear;
+  api.alarms.onAlarm.send({name});
+  await tick();
+  assert.equal(peers.length,1);
+  assert.equal(session.desktopQuit,true);
+  assert.equal(session.desktopShield,'offline');
+  assert.equal(cookies.level,available);
+  assert.deepEqual(local,{});
+  assert.equal(alarms.size,0);
 });
 
 test('Firefox rolls back partial failure and only allows the extension popup to reconnect',async()=>{

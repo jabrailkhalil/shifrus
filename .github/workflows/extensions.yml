@@ -1,0 +1,158 @@
+name: Shifrus browser checks and store review
+on:
+  push:
+    branches: [main, macos]
+    tags: ['extensions-v*.*.*', 'v*.*.*']
+    paths: ['extension/**', '.gitattributes', '.github/workflows/extensions.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: firefox
+            os: ubuntu-latest
+          - browser: edge
+            os: windows-2025
+          - browser: chrome
+            os: windows-2025
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch Chrome for Testing and matching driver
+        if: matrix.browser == 'chrome'
+        id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+        with:
+          install-chromedriver: true
+      - name: Verify native filtering and local state in a disposable browser
+        env:
+          TEST_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          TEST_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
+        run: python -B extension/tools/browser_smoke.py ${{ matrix.browser }}
+
+
+  packages:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a stable tag at a commit from main
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE) { throw 'Release commits must be on main' }
+          python -B -c "import sys; sys.path.insert(0,'extension/release'); import submit, os; print(submit.version_for(os.environ['GITHUB_REF_NAME']))"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.24.0'
+      - name: Exercise extension and store logic without credentials
+        shell: pwsh
+        run: |
+          node --test (Get-ChildItem extension/tools/*.test.mjs).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s extension/release
+      - name: Build, reproduce and hash the exact submission archives
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP 'browser-packages'
+          & ./extension/tools/package.ps1 -Destination $dest
+          $version = (Get-Content ./extension/src/manifest.json -Raw | ConvertFrom-Json).version
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "extensions-v$version" }
+          python -B extension/release/review_source.py $dest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B extension/release/submit.py verify $dest $tag
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $checksums = foreach ($file in Get-ChildItem $dest -Filter *.zip | Sort-Object Name) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            "$($hash.ToLowerInvariant())  $($file.Name)"
+          }
+          [IO.File]::WriteAllText((Join-Path $dest 'SHA256SUMS.txt'), ($checksums -join "`n") + "`n", [Text.Encoding]::ASCII)
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Shifrus-extensions-${{ steps.package.outputs.version }}
+          path: ${{ runner.temp }}/browser-packages/
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+
+  firefox-review:
+    needs: [browser, packages]
+    if: github.repository == 'jabrailkhalil/shifrus' && github.ref_type == 'tag' && !github.event.deleted
+    environment: shifrus-firefox
+    concurrency:
+      group: shifrus-firefox-review
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Shifrus-extensions-${{ needs.packages.outputs.version }}
+          path: packages
+      - name: Verify the tested archives
+        working-directory: packages
+        run: sha256sum --strict -c SHA256SUMS.txt
+      - name: Submit Firefox for review
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: python3 -I extension/release/submit.py Firefox packages "$GITHUB_REF_NAME"
+
+  chrome-review:
+    needs: [browser, packages]
+    if: github.repository == 'jabrailkhalil/shifrus' && github.ref_type == 'tag' && !github.event.deleted
+    environment: shifrus-chrome
+    concurrency:
+      group: shifrus-chrome-review
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Shifrus-extensions-${{ needs.packages.outputs.version }}
+          path: packages
+      - name: Verify the tested archives
+        working-directory: packages
+        run: sha256sum --strict -c SHA256SUMS.txt
+      - name: Request a short-lived Chrome Web Store token
+        id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          workload_identity_provider: ${{ vars.CWS_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          export_environment_variables: false
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Submit Chrome for review
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: python3 -I extension/release/submit.py Chrome packages "$GITHUB_REF_NAME"

@@ -19,6 +19,7 @@
     <div id="views" role="group" hidden>
       <button id="timeView" type="button" aria-controls="timePanel" aria-pressed="true"></button>
       <button id="privacyView" type="button" aria-controls="protection" aria-pressed="false"></button>
+      <button id="adsView" type="button" aria-controls="adsPanel" aria-pressed="false"></button>
     </div>
     <section id="timePanel">
     <div id="clock">--:--:--</div>
@@ -33,7 +34,8 @@
         </div>
         <select id="zone" aria-labelledby="zoneLabel" hidden></select>
         <input type="datetime-local" id="when" step="1" min="0001-01-01T00:00:00" max="9999-12-31T23:59:59" hidden>
-        <label id="routeChoice" class="filter" hidden><input type="checkbox" id="routeCheck" checked><span id="routeText"></span></label>
+        <label id="repeatChoice" class="filter" hidden><input type="checkbox" id="repeatIP"><span id="repeatText"></span></label>
+        <label id="routeChoice" class="filter" hidden><input type="checkbox" id="routeCheck"><span id="routeText"></span></label>
         <p id="note"></p>
         <button type="submit" id="apply"></button>
       </fieldset>
@@ -57,9 +59,10 @@
           <p id="aliasHint"></p>
         </div>
         <div class="scope-row">
-          <p id="scope"></p>
+          <p id="scope" aria-live="polite"></p>
           <button type="button" id="pause" hidden></button>
         </div>
+        <button type="button" id="clearFilters" hidden></button>
       </div>
       <div id="sharing">
         <button id="copyLink" type="button"></button>
@@ -67,6 +70,34 @@
         <input id="copyFallback" type="text" readonly hidden>
       </div>
     </section>
+    <section id="adsPanel" aria-labelledby="adsView" hidden>
+      <div id="adCard">
+        <label class="adSwitch">
+          <svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M11 2 2 5.5V12q0 6 9 10 9-4 9-10V5.5Z"/><path d="M6.5 12h9"/>
+          </svg>
+          <span id="adTitle"></span>
+          <input type="checkbox" id="adEnabled" role="switch" aria-describedby="adStatus" disabled>
+        </label>
+        <p id="adStatus" aria-live="polite"></p>
+        <button id="adSite" type="button" hidden></button>
+      </div>
+      <div class="adRow">
+        <strong id="adSources"></strong>
+        <button type="button" id="adRetry" hidden></button>
+      </div>
+      <div class="adLists">
+        <label><input id="adEasy" type="checkbox" disabled><span>EasyList<small id="easyNote"></small></span><span id="easySize"></span></label>
+        <label><input id="adRu" type="checkbox" disabled><span>RU AdList<small id="ruNote"></small></span><span id="ruSize"></span></label>
+        <label><input id="adPrivacy" type="checkbox" disabled><span>EasyPrivacy<small id="privacyNote"></small></span><span id="privacySize"></span></label>
+        <label><input id="adAway" type="checkbox" disabled><span>AdAway<small id="awayNote"></small></span><span id="awaySize"></span></label>
+      </div>
+      <p id="adHelp"></p>
+      <button type="button" id="adClear" hidden></button>
+      <p id="adError" role="alert" hidden></p>
+    </section>
+    <button id="stopNetwork" type="button" hidden aria-describedby="stopHint"></button>
+    <p id="stopHint" hidden></p>
     <p id="status" role="status" aria-live="polite" hidden></p>
   </main>
   <script type="module" src="popup.js"></script>
