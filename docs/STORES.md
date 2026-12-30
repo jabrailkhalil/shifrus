@@ -13,13 +13,13 @@ The packaged popup is shown with a sample page. The desktop connection in Firefo
 
 ## Store listing
 
-**Shifrus** · Privacy controls for the active tab
+**Shifrus** В· Privacy controls for the active tab
 
 Reduce tracking on a site you choose. Block known third-party trackers, check for tracking subdomains and copy links without common campaign parameters. Set a time zone for this page or use network time with your permission. Reset changes from the popup. No account is needed.
 
 The Firefox add-on can also connect to the optional Shifrus Windows app. It can follow the desktop privacy switch, limit cross-site cookies and compare available routing rules before a time lookup. Your regular Firefox profile stays open. Websites still see the connection reaching them.
 
-[Privacy policy](https://github.com/jabrailkhalil/shifrus/blob/main/docs/EXTENSION-PRIVACY.md) · [Support](https://github.com/jabrailkhalil/shifrus/issues)
+[Privacy policy](https://github.com/jabrailkhalil/shifrus/blob/main/docs/EXTENSION-PRIVACY.md) В· [Support](https://github.com/jabrailkhalil/shifrus/issues)
 
 ## Review notes
 
@@ -56,7 +56,7 @@ python -B extension/release/submit.py verify ./dist extensions-v1.4.10
 [Browser checks and store review](../.github/workflows/extensions.yml) runs Firefox, Edge and Chrome in disposable profiles. It builds clean ZIPs and reproduces all Firefox files from pinned sources. The reviewer ZIP includes an offline build and SHA-256 checks for each file. Only the Firefox submission includes this source attachment. See [source attributions](THIRD_PARTY.md).
 
 1. Update both extension manifests and push the reviewed commit to main. Check the branch run before tagging.
-2. Use a new stable tag matching both manifests. For an extension-only release use `extensions-vX.Y.Z`. A shared desktop and extension release can use `vX.Y.Z`. Push a single tag from a maintainer checkout. The tag must point to a commit on main containing this workflow. Pushing a tag with the default Actions token does not start another workflow.
+2. Use a new stable tag matching both manifests. For an extension-only release use `extensions-vX.Y.Z`. A shared desktop and extension release can use `vX.Y.Z`. Push a single tag as the repository owner. The Google identity provider checks the triggering account as well as the repository, workflow, tag and environment. The tag must point to a commit on main containing this workflow. Pushing a tag with the default Actions token does not start another workflow.
 3. Check both jobs in [Actions](https://github.com/jabrailkhalil/shifrus/actions/workflows/extensions.yml). A successful submission can still be awaiting store review. The workflows never cancel reviews. For a transient error, retry the failed job or use **Run workflow** with the same tag. An existing version in review or published is skipped. Check the dashboard before retrying an interrupted upload.
 4. For an extension-only GitHub release leave **Set as the latest release** unchecked. The Windows updater uses the latest desktop release. Users who installed unpacked or temporary ZIPs need to update manually.
 
@@ -71,4 +71,4 @@ Restrict tag creation, updates and deletion to repository admins for `extensions
 
 For Google, use [GitHub OIDC federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account). Limit the provider to this repository's numeric ID and owner ID, the shifrus-chrome environment, the release workflow and the protected tag refs. Grant only that principal the Workload Identity User role on the service account. No project-wide roles or JSON key files are needed. The Chrome job requests only the chromewebstore OAuth scope.
 
-[Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) · [Chrome dashboard](https://chrome.google.com/webstore/devconsole) · [Extension privacy policy](EXTENSION-PRIVACY.md)
+[Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) В· [Chrome dashboard](https://chrome.google.com/webstore/devconsole) В· [Extension privacy policy](EXTENSION-PRIVACY.md)
