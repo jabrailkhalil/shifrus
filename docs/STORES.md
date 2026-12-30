@@ -13,13 +13,13 @@ The packaged popup is shown with a sample page. The desktop connection in Firefo
 
 ## Store listing
 
-**Shifrus** В· Privacy controls for the active tab
+**Shifrus** · Browser privacy controls
 
-Reduce tracking on a site you choose. Block known third-party trackers, check for tracking subdomains and copy links without common campaign parameters. Set a time zone for this page or use network time with your permission. Reset changes from the popup. No account is needed.
+Choose from four bundled lists to filter third-party ads and trackers across sites, or pause ad filtering on one site. All four lists start disabled. Block known third-party trackers, check for tracking subdomains and copy links without common campaign parameters. Set a time zone for this page or use network time with your permission. Reset changes from the popup. No account is needed.
 
 The Firefox add-on can also connect to the optional Shifrus Windows app. It can follow the desktop privacy switch, limit cross-site cookies and compare available routing rules before a time lookup. Your regular Firefox profile stays open. Websites still see the connection reaching them.
 
-[Privacy policy](https://github.com/jabrailkhalil/shifrus/blob/main/docs/EXTENSION-PRIVACY.md) В· [Support](https://github.com/jabrailkhalil/shifrus/issues)
+[Privacy policy](https://github.com/jabrailkhalil/shifrus/blob/main/docs/EXTENSION-PRIVACY.md) · [Support](https://github.com/jabrailkhalil/shifrus/issues)
 
 ## Review notes
 
@@ -29,7 +29,7 @@ The extension manages browser privacy through tracking filters, link cleanup and
 | --- | --- |
 | activeTab | Read the user-selected tab origin and clean its current URL on demand |
 | scripting | Apply and verify a local page clock after a user action |
-| storage | Keep session rules, clock choices and rollback markers |
+| storage | Keep temporary tab rules, clock choices and rollback markers, plus local list preferences across restarts |
 | alarms | Refresh selected network clocks and reconnect a paired Firefox helper |
 | declarativeNetRequest | Manage scoped tracker rules and optional built-in third-party blocklists |
 | Optional HTTPS origins | Only GeoJS and ipwho.is, for the explicit IP mode |
@@ -71,4 +71,4 @@ Restrict tag creation, updates and deletion to repository admins for `extensions
 
 For Google, use [GitHub OIDC federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account). Limit the provider to this repository's numeric ID and owner ID, the shifrus-chrome environment, the release workflow and the protected tag refs. Grant only that principal the Workload Identity User role on the service account. No project-wide roles or JSON key files are needed. The Chrome job requests only the chromewebstore OAuth scope.
 
-[Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) В· [Chrome dashboard](https://chrome.google.com/webstore/devconsole) В· [Extension privacy policy](EXTENSION-PRIVACY.md)
+[Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) · [Chrome dashboard](https://chrome.google.com/webstore/devconsole) · [Extension privacy policy](EXTENSION-PRIVACY.md)
