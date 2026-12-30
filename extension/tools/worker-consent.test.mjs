@@ -36,7 +36,7 @@ async function exercise(firefox) {
   const origin = 'https://www.microsoft.com';
   const tab = {id:7,active:true,url:origin+'/private-path?q=search-secret#fragment-secret'};
   const external = [], assets = [], writes = [], requests = [], peers = [], replies = [];
-  const session = {}, local = {}, rules = new Map(), alarms = new Map();
+  const session = {}, local = {}, rules = new Map(), alarms = new Map(), enabled = new Set();
   const documents = new Map();
   let badDate = false, rejectClock = false;
   // Previously granted provider access alone must never activate a lookup.
@@ -88,6 +88,11 @@ async function exercise(firefox) {
       async create(key,value){alarms.set(key,value);}, async clear(key){return alarms.delete(key);}
     },
     declarativeNetRequest:{
+      async getEnabledRulesets(){return [...enabled];},
+      async updateEnabledRulesets({enableRulesetIds,disableRulesetIds}){
+        for(const n of disableRulesetIds) enabled.delete(n);
+        for(const n of enableRulesetIds) enabled.add(n);
+      },
       async getSessionRules(){return [...rules.values()];},
       async updateSessionRules({removeRuleIds,addRules}){
         for(const id of removeRuleIds) rules.delete(id);
@@ -142,6 +147,19 @@ async function exercise(firefox) {
     assert.deepEqual(replies,[{state:'off',claude:'on'}]);
   }
   await alarm();
+  assert.deepEqual([...enabled],[]);
+  assert.equal((await command('adsRead')).state.enabled,false);
+  assert.equal((await command('adsSet',{enabled:true,sources:['ru']})).state.enabled,true);
+  const bad={...sender,url:base+'untrusted.html'};
+  assert.ok(!api.runtime.onMessage.send({action:'adsSet',enabled:false,sources:['ru']},bad,()=>{}).includes(true));
+  assert.equal((await command('adsSite',{pause:true,origin:'https://stale.example'})).error,'ads');
+  assert.equal((await command('adsSite',{pause:true})).state.paused,'www.microsoft.com');
+  assert.deepEqual([...enabled],['ru']);
+  assert.ok(!JSON.stringify(local).includes('www.microsoft.com'));
+  assert.equal((await command('adsSet',{enabled:false,sources:['ru']})).state.enabled,false);
+  assert.equal(rules.size,Number(firefox),'leave the independent desktop rule alone');
+  assert.deepEqual(local.adLists,{enabled:false,sources:['ru']});
+  delete local.adLists;
   for (const action of ['read','privacy','stats','manual','zone','filter','pause','resume']) {
     const reply = await command(action,{when:Date.now(),zone:'UTC',external:true,aliases:true});
     assert.equal(reply.error,undefined,action);

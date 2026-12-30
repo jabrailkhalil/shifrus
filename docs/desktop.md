@@ -2,7 +2,7 @@
 
 [English quick start](../README.md) · [Инструкция на русском](../README.ru.md) · [Build and test](#build-from-source) · [Проверка сборки](#проверка-сборки)
 
-This guide covers the `macos` branch at [a3e3153158f087ad17f36f62b35d4825e1ac112e](https://github.com/jabrailkhalil/shifrus/commit/a3e3153158f087ad17f36f62b35d4825e1ac112e). The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.8 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
+This guide covers the current macos test branch. The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.9 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
 
 ## Download and verify
 
@@ -109,7 +109,7 @@ Compress-Archive -LiteralPath .\dist\Shifrus.exe -DestinationPath .\dist\Shifrus
 Run the JavaScript checks from the same directory on either platform.
 
 ```sh
-node --test desktop/domain_search.test.mjs desktop/firefox_status.test.mjs desktop/panel_session.test.mjs desktop/region_mode.test.mjs desktop/safari.test.mjs extension/tools/popup.test.mjs extension/tools/extension.test.mjs extension/tools/privacy.test.mjs extension/tools/filter-status.test.mjs extension/tools/worker-consent.test.mjs
+node --test desktop/*.test.mjs extension/tools/*.test.mjs
 ```
 
 ## Verify the native panel

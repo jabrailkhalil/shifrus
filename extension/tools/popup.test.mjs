@@ -46,7 +46,9 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
   const id = 7, origin = 'https://www.microsoft.com';
   const tab = {id,active:true,url:origin+'/private-path?opaque-query#fragment'};
   const session = {desktopShield:desktop}, rules = new Map(), writes = [];
-  const control = {failRead:false,failMessage:false,allow:false};
+  const control = {failRead:false,failMessage:false,allow:false,ads:{
+    enabled:false,sources:['easy','ru'],site:true,paused:'',pauses:0
+  }};
   const base = (firefox?'moz':'chrome')+'-extension://test/';
   const asset = base+'aliases.dat';
   t.mock.method(globalThis,'fetch',async url=>{
@@ -63,6 +65,19 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
       getURL:name=>base+name,
       async sendMessage(message) {
         messages.push(structuredClone(message));
+        if (message.action.startsWith('ads')) {
+          if (control.failMessage) throw Error('unavailable');
+          const ads=control.ads;
+          if (message.action==='adsSet') {
+            ads.enabled=message.enabled;
+            ads.sources=message.sources;
+          }
+          if (message.action==='adsSite' || message.action==='adsClear') {
+            ads.paused=message.pause?'www.microsoft.com':'';
+            ads.pauses=Number(!!ads.paused);
+          }
+          return {state:structuredClone(ads)};
+        }
         if (message.action === 'desktopStatus') return {desktop,claude:'off'};
         if (message.action === 'read') return {state:session['clock:7'] ?? null};
         if (message.action === 'zone') {
@@ -135,6 +150,43 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
   };
   return {get,click,mode,messages,grants,control,writes,rules,session};
 }
+
+test('ad controls choose sources, pause independently and never report stale success',async t=>{
+  const {get,control,messages,click,grants}=await openPopup(t,{firefox:true});
+  const set=async(id,value)=>{
+    get(id).checked=value;
+    await get(id).dispatch('change');
+  };
+  await click('adsView');
+  assert.equal(get('timePanel').hidden,true);
+  assert.equal(get('protection').hidden,true);
+  assert.equal(get('adsPanel').hidden,false);
+  assert.equal(get('adEnabled').checked,false);
+  assert.equal(get('adSite').hidden,true);
+  await set('adEasy',false);
+  assert.deepEqual(control.ads.sources,['ru']);
+  await set('adRu',false);
+  assert.equal(get('adRu').checked,true);
+  assert.equal(get('adError').hidden,false);
+  await set('adEnabled',true);
+  assert.equal(get('adsView').classList.contains('enabled'),true);
+  await click('adSite');
+  assert.equal(get('adsView').classList.contains('enabled'),false);
+  assert.match(get('adStatus').textContent,/www\.microsoft\.com/);
+  await click('adClear');
+  assert.equal(get('adClear').hidden,true);
+  control.failMessage=true;
+  await set('adEnabled',false);
+  assert.equal(get('adsView').classList.contains('enabled'),false);
+  assert.equal(get('adEnabled').disabled,true);
+  control.failMessage=false;
+  await click('adRetry');
+  assert.equal(get('adEnabled').checked,true);
+  await click('timeView');
+  assert.equal(get('adsPanel').hidden,true);
+  assert.deepEqual(grants,[]);
+  assert.ok(!messages.some(m=>['vpn','filter','pause','reset'].includes(m.action)));
+});
 
 test('popup drops the previous calendar and badge after a failed clock change',async t=>{
   const {get,control,messages}=await openPopup(t);

@@ -226,15 +226,18 @@ function drawAds() {
   master.checked=!!ads?.enabled;
   master.disabled=!ready;
   adsView.classList.toggle('enabled',!!active);
+  adsView.setAttribute('aria-label',active ? t('Ad blocking on','Блокировка рекламы включена') : adsView.textContent);
   byId('adCard').dataset.state=active?'active':'idle';
   byId('adStatus').textContent=changingAds ? t('Checking browser rules…','Проверяем правила браузера…')
     : !ads || ads.mismatch ? t('Settings could not be confirmed.','Не удалось подтвердить настройки.')
     : !ads.enabled ? t('Turn on for all sites in this browser.','Включить на всех сайтах этого браузера.')
     : ads.paused ? t('Paused until browser restart for ','До перезапуска браузера на паузе для ')+ads.paused+t(' and subdomains.',' и поддоменов.')
-    : t('On for all sites except paused domains.','Включена на всех сайтах с учётом пауз.');
+    : ads.pauses ? t('On except for paused domains.','Включена, кроме доменов на паузе.')
+    : t('On for all sites in this browser.','Включена на всех сайтах этого браузера.');
   site.hidden=!ads?.site || !ads.enabled;
   site.disabled=clearPauses.disabled=!ready;
-  site.textContent=ads?.paused?t('Resume here','Возобновить здесь'):t('Pause on this site','Пауза для этого сайта');
+  site.textContent=ads?.paused?t('Resume blocking','Возобновить блокировку'):t('Pause on this site','Пауза для этого сайта');
+  site.title=t('This domain and its subdomains until browser restart','Для домена и поддоменов до перезапуска браузера');
   for (const [name,input] of Object.entries(lists)) {
     input.checked=!!ads?.sources.includes(name);
     input.disabled=!ready;
@@ -458,6 +461,7 @@ try {
   if (url.hostname.includes(':')) byId('filters').hidden = true;
   else await privacy('privacy');
   byId('views').hidden = false;
+  if (api.declarativeNetRequest?.getEnabledRulesets) updateAds();
 } catch {
   byId('host').textContent = 'Shifrus';
   // Global settings remain accessible on internal pages without page access.

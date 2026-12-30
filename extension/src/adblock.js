@@ -54,12 +54,18 @@ export function createAdBlock(api) {
         !same(selected(list),list)) throw Error('selection');
     const next={enabled,sources:selected(list)};
     const before=await live();
-    // Persist an explicit opt-out first so a later extension update cannot
-    // resurrect an old selection. Do not silently restore a disabled list.
+    // Persist an explicit opt-out first. If that write fails, remove the
+    // previous opt-in so an extension update won't re-enable stale settings.
     if (!enabled) {
-      try { await api.storage.local.set({[key]:next}); }
-      finally { await activate([]); }
-      if ((await pauses()).length) await setPauses([]);
+      try {
+        await api.storage.local.set({[key]:next});
+      } catch (error) {
+        await api.storage.local.remove(key);
+        throw error;
+      } finally {
+        await activate([]);
+        if ((await pauses()).length) await setPauses([]);
+      }
       return;
     }
     try {

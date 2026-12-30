@@ -2,7 +2,7 @@
 
 Mozilla Firefox and Chromium browsers
 
-**Version 1.4.7** was submitted for store review. **Version 1.4.8** is a test version in the `macos` branch. Changes in this branch have not changed the store submissions or listings. Check the version in your browser’s extension settings. The section on 1.4.8 below describes the test build only.
+**Version 1.4.7** was submitted for store review. **Version 1.4.9** is a test version in the `macos` branch. Changes in this branch have not changed the store submissions or listings. Check the version in your browser’s extension settings. The section on 1.4.9 below describes the test build only.
 
 Shifrus helps you control tracking on the tab you choose. It does not have a Shifrus account, a developer analytics service or an advertising SDK. We do not sell data, use it for advertising or send browsing history to the developers.
 
@@ -10,7 +10,7 @@ Shifrus helps you control tracking on the tab you choose. It does not have a Shi
 
 When you open Shifrus on a website, the extension uses the active tab permission to display the host and apply your clock and filter choices. It processes the full link locally and copies the cleaned link to the clipboard only when you ask. The lists of tracker domains, tracking subdomains and campaign parameters are bundled with the extension.
 
-The browser session can hold a tab ID, the page origin (scheme, host and port), a time zone or time adjustment, filter choices and temporary rule IDs. The extension can ask the browser for a count of matching requests. Resetting the clock and turning off the filters are separate controls. Leaving the site or closing the tab clears its settings during normal operation. Session storage expires with the browser session. Browser permissions and the names of Firefox settings managed by Shifrus can persist so the extension can release its own changes. Shifrus does not read or export cookie values or passwords.
+The browser session can hold a tab ID, the page origin (scheme, host and port), a time zone or time adjustment, filter choices and temporary rule IDs. The extension can ask the browser for a count of matching requests. Resetting the clock and turning off the filters are separate controls. Leaving the site or closing the tab clears that tab’s clock and tracker settings during normal operation. Session storage expires with the browser session. Browser permissions and the names of Firefox settings managed by Shifrus can persist so the extension can release its own changes. Shifrus does not read or export cookie values or passwords.
 
 Manual date and time and fixed time zones work locally. Some pages, frames and background workers may still see the browser’s original time. The extension does not route traffic or change your public IP.
 
@@ -24,7 +24,9 @@ Firefox can connect to a registered local Shifrus helper. The desktop shield can
 
 The 1.4.7 submission supports optional route comparison with Shifrus for Windows. If you apply **By IP** with route comparison enabled and grant the optional browsing activity permission, the extension sends the selected tab’s **hostname only** and a random request ID to the local helper. It omits the path, query and page content. The helper checks local routing information without contacting the site, logging the hostname or saving it to disk. It returns a result, the allowed providers and a temporary route identifier. A matching rule cannot establish the actual public IP seen by the site. See the [desktop privacy documentation](PRIVACY.md).
 
-## Test build 1.4.8 in the macos branch
+## Test build 1.4.9 in the macos branch
+
+**Optional ad blocking.** This browser-wide mode is off by default. Once enabled, the browser checks eligible third-party requests using bundled derivatives of EasyList and RU AdList. The extension stores the switch and list identifiers locally. A pause requested by the user stores a domain in a browser session rule, including its subdomains in scope. It applies across tabs until removal, disabling ad blocking or browser restart. The extension does not send site names or ad request logs to list providers or the developer. Updates arrive with the extension. The desktop shield and per-tab tracker controls are independent.
 
 **Clock verification.** The extension compares the top document’s calendar date, weekday, time and UTC offset with the selected zone after applying it and when opening the popup. It uses a single instant and discards the sample locally. On a failed check during application, it clears the success badge and attempts to restore the page clock. In IP mode the browser session records the time of the last successful lookup. Reloading the site can refresh data older than a minute. Page code can affect the measurements. The check does not cover workers, embedded documents or functions cached before activation.
 

@@ -69,7 +69,7 @@ Finder and Dock may need a new login. Existing iCloud documents and existing `.D
 
 ## Connect Firefox
 
-This branch bundles **test extensions 1.4.8** for Firefox and Chromium. The packages submitted for store review remain at 1.4.7. Permissions are unchanged. Reload a test copy manually to use the new rule checks. See [extension privacy](docs/EXTENSION-PRIVACY.md). The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
+This branch bundles **test extensions 1.4.9** for Firefox and Chromium. The packages submitted for store review remain at 1.4.7. Permissions are unchanged. Reload a test copy manually to use the new rule checks. See [extension privacy](docs/EXTENSION-PRIVACY.md). The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
 
 1. Choose **Connect Firefox**. For an existing add-on, choose **Connect installed add-on** and click its icon in Firefox.
 2. Otherwise choose **Prepare temporary ZIP**, then **Open Firefox and copy folder path**. You can also use **Show ZIP in Finder** or **Show ZIP in Explorer**.
@@ -78,15 +78,19 @@ This branch bundles **test extensions 1.4.8** for Firefox and Chromium. The pack
 
 ### Chrome and Edge
 
-Extract the Chrome extension package from the [release assets](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.4.8). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
+For this test build, extract the 1.4.9 Chrome package or use the extension/src folder in this branch. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
 
 The extension can independently filter a tab, clean links and change the time shown to a page. **Settings → Tools → Browser → Separate window** offers a separate profile with its own cookie choices. The current Firefox profile keeps its sign-ins. The optional site rule for claude.ai applies to the website only.
+
+### Ad blocking
+
+Open **AdBlock → Block ads** to turn on third-party network filtering across sites. The bundled EasyList and RU AdList selections work independently. Pause on a site to troubleshoot and reload it. Pauses cover that domain and subdomains until browser restart. The two tab tracker filters remain independent. [Coverage, sources and checks](docs/ADBLOCK.md).
 
 ### Time zones and split tunneling
 
 Choose a city or UTC to set a page clock without an IP lookup. **By IP** sends a request to a region provider with your permission. A split tunnel can send the website and the lookup through different exits. When the route is unclear, choose the exit city manually. Workers and some frames may retain the browser's original time.
 
-In 1.4.8 the extension checks the top document’s date, weekday, time and UTC offset. Changing zones can change the local date while preserving the same instant. Check the popup for the current tab’s status.
+Since 1.4.8 the extension checks the top document’s date, weekday, time and UTC offset. Changing zones can change the local date while preserving the same instant. Check the popup for the current tab’s status.
 
 Windows can evaluate supported local FlClash, Clash Verge and v2rayN rules. macOS checks for proxy and tunnel indicators. Neither check establishes the public IP seen by the website. Shifrus leaves VPN settings and the system clock alone.
 
