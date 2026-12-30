@@ -17,8 +17,13 @@ static BOOL exercise(WKContentRuleList *list, int port) {
         NSDate *end = [NSDate dateWithTimeIntervalSinceNow:15];
         do {
             [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-        } while (web.loading && end.timeIntervalSinceNow > 0);
-        if (web.loading || ![web.title isEqual:phase]) { NSLog(@"WebKit load failed for %@",phase); return NO; }
+        // The navigation, title and loading notifications cross a process
+        // boundary and can arrive in different turns of the run loop.
+        } while ((web.loading || ![web.title isEqual:phase]) && end.timeIntervalSinceNow > 0);
+        if (web.loading || ![web.title isEqual:phase]) {
+            NSLog(@"WebKit load failed: expected %@, title %@, loading %d",phase,web.title,web.loading);
+            return NO;
+        }
     }
     return YES;
 }

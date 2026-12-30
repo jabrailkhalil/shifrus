@@ -11,8 +11,6 @@ from package import convert
 
 
 class Fixture(BaseHTTPRequestHandler):
-    seen = set()
-
     def handle(self):
         try:
             super().handle()
@@ -34,11 +32,12 @@ class Fixture(BaseHTTPRequestHandler):
         if phase not in ("before", "on", "same", "after"):
             self.send_error(404)
             return
-        self.seen.add((kind, phase))
+        self.server.seen.add((kind, phase))
         if kind == "page":
             body = (f'<script src="/control/{phase}"></script>'
                     f'<script src="http://127.0.0.1:{self.server.server_port}/ad/{phase}"></script>'
-                    f'<script>if (window.ok) document.title = "{phase}";</script>').encode()
+                    f'<script>document.title = window.ok !== true ? "missing-control" : '
+                    f'(window.ad === true) !== {json.dumps(phase != "on")} ? "unexpected-ad" : "{phase}";</script>').encode()
         else:
             body = b"window.ok=true;" if kind == "control" else b"window.ad=true;"
         self.send_response(200)
@@ -59,15 +58,19 @@ def main(executable, path):
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         fixture = Path(tmp) / "network.json"
         fixture.write_text(json.dumps(rules, separators=(",", ":")), encoding="utf-8")
+        server.seen = set()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run([executable, str(fixture), str(server.server_port)], check=True, timeout=200)
+        except subprocess.SubprocessError:
+            print("WebKit fixture requests:", sorted(server.seen), file=sys.stderr)
+            raise
         finally:
             server.shutdown()
     expected = {(kind, phase) for kind in ("page", "control", "ad")
                 for phase in ("before", "on", "same", "after") if (kind, phase) != ("ad", "on")}
-    if expected != Fixture.seen:
-        raise RuntimeError(f"WebKit unexpected request differences: {expected ^ Fixture.seen}")
+    if expected != server.seen:
+        raise RuntimeError(f"WebKit unexpected request differences: {expected ^ server.seen}")
     print("WebKit network passed: 4/4 control, third party allowed/blocked/allowed, same site allowed")
 
 

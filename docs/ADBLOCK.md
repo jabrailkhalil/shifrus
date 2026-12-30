@@ -43,7 +43,7 @@
 ```sh
 node extension/tools/build-ads.mjs --github
 node --test extension/tools/*.test.mjs desktop/*.test.mjs
-git diff --exit-code -- extension/src/ads-easy.json extension/src/ads-ru.json extension/src/ad-counts.js
+git diff --exit-code -- extension/src/ads-easy.json extension/src/ads-ru.json extension/src/ads-privacy.json extension/src/ads-away.json extension/src/ad-counts.js
 ```
 
 Для автономной сборки вместо флага укажите каталог с исходными файлами. В [генераторе](../extension/tools/build-ads.mjs) перечислены имена 16 файлов, репозитории, закреплённые коммиты и идентификаторы Git. При обновлении сначала проверяются изменения, исключения и [лицензии](../extension/src/NOTICE-Ads.txt). Снимки поступают к пользователям вместе с обновлением расширения.

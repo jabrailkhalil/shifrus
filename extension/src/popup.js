@@ -271,8 +271,8 @@ byId('privacyNote').textContent=t('Trackers and analytics','Трекеры и а
 byId('awayNote').textContent=t('Ad networks and metrics','Рекламные сети и метрики');
 for (const name of Object.keys(lists)) byId(name+'Size').textContent=counts[name].toLocaleString(ru?'ru':'en');
 retry.textContent=t('Refresh','Обновить');
-byId('adHelp').textContent=t('Local lists for third-party requests. Reload the page after changes. Tab protection works separately.',
-  'Локальные списки для сторонних запросов. После изменений обновите страницу. Защита вкладки работает отдельно.');
+byId('adHelp').textContent=t('Reload after changes. Lists run locally, independently of tab protection.',
+  'Обновите страницу. Списки работают локально и отдельно от защиты вкладки.');
 function drawAds() {
   const ready=!!ads && !changingAds;
   const active=ready && ads.enabled && !ads.mismatch && !ads.paused;
