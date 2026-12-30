@@ -20,6 +20,56 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS_TITLE = "Shifrus DNR PASS on/on/blocked/off/on/off"
 FAIL_TITLE = "Shifrus DNR FAIL "
+POPUP_PASS = "Shifrus AdBlock popup PASS"
+
+# A second, clean installation with the production manifest, filter data,
+# messaging and popup. Only the test launch hook and assertions are added.
+POPUP = r"""
+const api = globalThis.browser ?? globalThis.chrome;
+const el = id=>document.getElementById(id);
+let phase = 'popup-boot';
+async function waitFor(test) {
+  for (let i=0;i<100;i++) {
+    if (await test()) return;
+    await new Promise(resolve=>setTimeout(resolve,70));
+  }
+  throw Error();
+}
+async function expectLists(expected) {
+  await waitFor(async()=> !el('adEnabled').disabled && el('adError').hidden &&
+    (await api.declarativeNetRequest.getEnabledRulesets()).sort().join()===expected);
+}
+try {
+  await waitFor(()=>!el('views').hidden && !el('adEnabled').disabled);
+  if (el('adsPanel').hidden) el('adsView').click();
+  await waitFor(()=>!el('adEnabled').disabled);
+  if (sessionStorage.getItem('test-reopened')) {
+    phase = 'popup-reopened';
+    await expectLists('easy');
+    if (!el('adEnabled').checked || el('adRu').checked || !el('adEasy').checked) throw Error();
+    phase = 'popup-disable';
+    el('adEnabled').click();
+    await expectLists('');
+    if (el('adEnabled').checked) throw Error();
+    document.title = 'Shifrus AdBlock popup PASS';
+  } else {
+    phase = 'popup-initial';
+    await expectLists('');
+    if (el('adEnabled').checked || !el('adSite').hidden) throw Error();
+    phase = 'popup-global';
+    el('adEnabled').click();
+    await expectLists('easy,ru');
+    phase = 'popup-source';
+    el('adRu').click();
+    await expectLists('easy');
+    sessionStorage.setItem('test-reopened','1');
+    location.reload();
+    await new Promise(()=>{});
+  }
+} catch {
+  document.title = 'Shifrus DNR FAIL ' + phase;
+}
+"""
 
 SCENARIO = r"""
 import {claudeFilter, claudeRuleID} from './claude-filter.js';
@@ -199,12 +249,20 @@ try {
 """
 
 
-def build_extension(directory, firefox=True):
+def build_extension(directory, firefox=True, popup=False):
     """Create an unpacked test copy. Both browsers use the same local page."""
     directory = Path(directory)
     shutil.copytree(ROOT / "src", directory)
     if firefox:
         shutil.copyfile(ROOT / "firefox/manifest.json", directory / "manifest.json")
+    if popup:
+        with (directory / "worker.js").open("a",encoding="utf-8") as worker:
+            worker.write("\napi.runtime.onInstalled.addListener(()=>"
+                         "api.tabs.create({url:api.runtime.getURL('popup.html')}));\n")
+        with (directory / "popup.html").open("a",encoding="utf-8") as html:
+            html.write('<script type="module" src="smoke.js"></script>')
+        (directory / "smoke.js").write_text(POPUP,encoding="utf-8")
+        return directory
     # Only the disposable fixture may simulate requests. Never ship this
     # permission. No advertising or measurement endpoint is contacted.
     mf = directory / "manifest.json"
@@ -260,7 +318,7 @@ class Result(BaseHTTPRequestHandler):
         self.end_headers()
 
 
-def run(temp, browser):
+def run(temp, browser, popup=False):
     # WebDriver does not need access to privileged extension pages. The
     # fixture navigates to a one-time loopback address with its test result.
     with ThreadingHTTPServer(("127.0.0.1", 0), Result) as server:
@@ -268,21 +326,22 @@ def run(temp, browser):
         server.result = ""
         server.hits = []
         server.timeout = 1
-        exercise(temp, browser, server)
+        exercise(temp, browser, server, popup)
 
 
-def exercise(temp, browser, server):
+def exercise(temp, browser, server, popup):
     firefox = browser == "firefox"
-    unpacked = build_extension(temp / "extension", firefox=firefox)
+    unpacked = build_extension(temp / "extension", firefox=firefox, popup=popup)
     endpoint = f"http://127.0.0.1:{server.server_port}{server.prefix}"
     # Extend one block rule in this copy only. Neither production snapshot
     # contains IP literals or a localhost entry.
-    rules_file = unpacked / "ads-easy.json"
-    rules = json.loads(rules_file.read_text(encoding="utf-8"))
-    rules[0]["condition"]["requestDomains"].append("127.0.0.1")
-    rules_file.write_text(json.dumps(rules),encoding="utf-8")
-    target = f"http://localhost:{server.server_port}{server.prefix}page/"
-    (unpacked / "smoke.js").write_text(f"const fixtureURL={json.dumps(target)};\n"+SCENARIO,encoding="utf-8")
+    if not popup:
+        rules_file = unpacked / "ads-easy.json"
+        rules = json.loads(rules_file.read_text(encoding="utf-8"))
+        rules[0]["condition"]["requestDomains"].append("127.0.0.1")
+        rules_file.write_text(json.dumps(rules),encoding="utf-8")
+        target = f"http://localhost:{server.server_port}{server.prefix}page/"
+        (unpacked / "smoke.js").write_text(f"const fixtureURL={json.dumps(target)};\n"+SCENARIO,encoding="utf-8")
     with (unpacked / "smoke.js").open("a", encoding="utf-8") as script:
         script.write(f"\nlocation.replace({json.dumps(endpoint)} + encodeURIComponent(document.title));\n")
     if firefox:
@@ -337,7 +396,7 @@ def exercise(temp, browser, server):
         else:
             raise RuntimeError("WebDriver did not start")
         prefs = {
-            "extensions.dnr.feedback": True,
+            "extensions.dnr.feedback": not popup,
             "network.proxy.type": 1,
             "network.proxy.socks": host, "network.proxy.socks_port": 9,
             "network.proxy.socks_remote_dns": True, "network.proxy.no_proxies_on": host+",localhost",
@@ -369,6 +428,9 @@ def exercise(temp, browser, server):
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
             server.handle_request()
+            if popup and server.result == POPUP_PASS:
+                print(POPUP_PASS, "with unchanged manifest and worker routing")
+                return
             if server.result == PASS_TITLE:
                 want = ['control/before','control/enabled','control/after','ad/before','ad/after']
                 if sorted(server.hits) != sorted(want):
@@ -399,4 +461,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as folder:
         if len(sys.argv) != 2 or sys.argv[1] not in ("firefox", "edge"):
             sys.exit("Specify firefox or edge")
-        run(Path(folder), sys.argv[1])
+        for scenario in ("rules","popup"):
+            directory = Path(folder) / scenario
+            directory.mkdir()
+            run(directory, sys.argv[1], popup=scenario=="popup")
