@@ -164,10 +164,9 @@ func (a *appState) snapshot() stateResponse {
 		resp.LastError = a.geoError
 	}
 	if a.hasGeo {
-		info := a.geo
-		info.IP, info.City = "", ""
-		info.Lat, info.Lon = 0, 0
-		resp.Geo = &info
+		// Allowlist only what the panel displays. Adding fields to a
+		// provider response must not expose them to the local UI.
+		resp.Geo = &geo.Info{Timezone: a.geo.Timezone, HasCoordinates: a.geo.HasCoordinates}
 	}
 	if a.cdpManager != nil {
 		resp.CDPConnected = a.cdpManager.Connected()

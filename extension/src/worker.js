@@ -1,7 +1,7 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
-import {origins, networkZone, checkedZone, clockAccess, readPageZone, matchesPageZone} from './region.js';
+import {origins, networkZone, checkedZone, clockAccess, clockGrants, hasClockGrants, readPageZone, matchesPageZone} from './region.js';
 import {startFirefoxBridge} from './firefox-bridge.js';
 import {createAdBlock} from './adblock.js';
 
@@ -9,6 +9,8 @@ const adBlock=createAdBlock(api);
 api.runtime.onInstalled.addListener(event=>{
   if (event?.reason==='update') return adBlock({action:'adsRestore'}).catch(()=>{});
 });
+// A browser may have stopped between persisting an opt-out and applying it.
+api.runtime.onStartup.addListener(()=>adBlock({action:'adsRestore'}).catch(()=>{}));
 
 const key = id => 'clock:' + id;
 const get = async id => (await api.storage.session.get(key(id)))[key(id)];
@@ -21,6 +23,7 @@ const lookups = new Map();
 // current request for each tab until it either starts a lookup or expires.
 const clockRequests = new Map();
 let closing = false;
+let withdrawing;
 const checkRoute = api.runtime.getBrowserInfo ? startFirefoxBridge(api, closeTabSessions) : null;
 
 // Only touch this extension's own tab sessions in a paired Firefox. No tab
@@ -105,7 +108,7 @@ function networkStates(store) {
 
 async function schedule() {
   const active = networkStates(await api.storage.session.get(null));
-  if (closing || !active.length) {
+  if (closing || withdrawing || !active.length) {
     await api.alarms.clear(alarm);
   } else if (!await api.alarms.get(alarm)) {
     await api.alarms.create(alarm, {periodInMinutes: 1});
@@ -113,6 +116,7 @@ async function schedule() {
 }
 
 async function sync(id, origin, previous, lookup = networkZone, fromPopup = false, verify = previous?.verify === true) {
+  if (withdrawing) throw Error('permission');
   const controller = new AbortController(), {signal} = controller;
   lookups.set(id,{controller,origin,verify});
   const requireAccess = async () => {
@@ -197,6 +201,11 @@ async function command(message) {
 
 api.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html')) return;
+  if (message?.action==='stopNetworkClock') {
+    withdrawing ??= stopNetworkClock().finally(()=>{withdrawing=undefined;});
+    withdrawing.then(()=>respond({stopped:true}),()=>respond({error:'permission'}));
+    return true;
+  }
   if (['adsRead','adsSet','adsSite','adsClear'].includes(message?.action)) {
     adBlock(message,async()=>{
       if (!Number.isInteger(message.id) || !message.origin) return null;
@@ -206,6 +215,10 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (!Number.isInteger(message?.id)) return;
+  if (message.action==='vpn' && withdrawing) {
+    respond({error:'permission'});
+    return true;
+  }
   if (['reset','manual','zone','vpn'].includes(message.action)) {
     clockRequests.delete(message.id);
     lookups.get(message.id)?.controller.abort();
@@ -269,12 +282,31 @@ api.tabs.onRemoved.addListener(id => {
   }).catch(() => {});
 });
 
-// Revoking access to a provider also stops network time immediately.
-api.permissions.onRemoved.addListener(async removed => {
+// Cancel in-flight and queued work before awaiting the permissions API.
+// Locally configured clocks, filters and the desktop connection are independent.
+async function stopNetworkClock() {
+  clockRequests.clear();
+  for (const {controller} of lookups.values()) controller.abort();
+  const reset = clearNetworkClocks({origins});
+  const revoke = async()=>{
+    const granted=await clockGrants(api);
+    // Failure in one category must not prevent removing the other category.
+    await Promise.allSettled(Object.entries(granted).filter(([,values])=>values.length)
+      .map(async ([name,values])=>api.permissions.remove({[name]:values})));
+    if (hasClockGrants(await clockGrants(api)) ||
+        await api.permissions.contains({origins})) throw Error('permission');
+  };
+  const results=await Promise.allSettled([reset,revoke(),api.alarms.clear(alarm)]);
+  if(results.some(result=>result.status==='rejected') ||
+      networkStates(await api.storage.session.get(null)).length) throw Error('permission');
+}
+
+// The browser may also revoke access through its own settings.
+async function clearNetworkClocks(removed) {
   if (!removed.origins?.length && !removed.data_collection?.length) return;
   const revoked = verify => removed.origins?.some(o=>origins.includes(o) || o==='<all_urls>') ||
     removed.data_collection?.some(p=>p==='locationInfo' || (p==='browsingActivity' && verify));
-  const ids = new Set();
+  const ids = new Set(pending.keys());
   for (const [id,request] of clockRequests) {
     if (revoked(request.verify)) clockRequests.delete(id);
   }
@@ -287,17 +319,20 @@ api.permissions.onRemoved.addListener(async removed => {
   for (const [name] of networkStates(await api.storage.session.get(null))) {
     ids.add(Number(name.split(':')[1]));
   }
-  await Promise.allSettled([...ids].map(id => enqueue(id, async () => {
+  const cleaned=await Promise.allSettled([...ids].map(id => enqueue(id, async () => {
     const current = await get(id);
     if (current?.mode !== 'vpn' || (!revoked(current.verify) &&
         await api.permissions.contains(clockAccess(!!checkRoute,current.verify)))) return;
-    await write(id, current, null).catch(() => {});
-    await save(id, null);
+    try {
+      if (await currentOrigin(id).catch(()=>null)===current.origin) await write(id,current,null);
+    } finally { await save(id,null); }
   })));
-});
+  if(cleaned.some(result=>result.status==='rejected'))throw Error('cleanup');
+}
+api.permissions.onRemoved.addListener(removed=>clearNetworkClocks(removed).catch(()=>{}));
 
 api.alarms.onAlarm.addListener(async event => {
-  if (closing || event.name !== alarm) return;
+  if (closing || withdrawing || event.name !== alarm) return;
   const tabs = networkStates(await api.storage.session.get(null));
   if (!tabs.length) return schedule();
   // Only share an in-flight lookup for the same route and allowed sources.

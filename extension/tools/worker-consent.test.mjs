@@ -315,6 +315,54 @@ async function exercise(firefox) {
   assert.equal(session['clock:8'],undefined);
   assert.equal(alarms.has('network-clock'),false);
   assert.equal(external.length,before+2);
+  // The global stop is available even on an internal page. Only the extension
+  // popup may request it. Manual clocks and ad blocking stay independent.
+  const grants={origins:['https://get.geojs.io/*','https://ipwho.is/*','https://unrelated.test/*']};
+  if(firefox)grants.data_collection=['locationInfo','browsingActivity'];
+  api.permissions.getAll=async()=>structuredClone(grants);
+  let deny=false;
+  api.permissions.remove=async change=>{
+    if(deny)return false;
+    for (const [k,v] of Object.entries(change)){
+      grants[k]=grants[k].filter(value=>!v.includes(value));
+    }
+    if(change.origins)allowed=false;
+    return true;
+  };
+  assert.ok(!api.runtime.onMessage.send({action:'stopNetworkClock'},bad,()=>{}).includes(true));
+  allowed=true;
+  await command('zone',{zone:'Europe/Paris'});
+  await command('vpn',{id:8});
+  await command('adsSet',{enabled:true,sources:['privacy']});
+  const finish=delayNextLookup();
+  const refreshing=alarm();
+  await tick();
+  const checking=external.at(-1).options.signal;
+  assert.equal(checking.aborted,false);
+  const stop=command('stopNetworkClock',{id:undefined,origin:undefined});
+  assert.equal(checking.aborted,true);
+  finish(Response.json({timezone:'UTC'}));
+  assert.deepEqual(await stop,{stopped:true});
+  await refreshing;
+  assert.equal(session['clock:8'],undefined);
+  assert.equal(session['clock:7'].zone,'Europe/Paris');
+  assert.equal(vm.runInContext('Date===native',documents.get(8)),true);
+  assert.deepEqual([...enabled],['privacy']);
+  assert.deepEqual(grants.origins,['https://unrelated.test/*']);
+  if(firefox)assert.deepEqual(grants.data_collection,[]);
+  assert.equal(alarms.has('network-clock'),false);
+  await command('reset');
+  await command('adsSet',{enabled:false,sources:['privacy']});
+  delete local.adLists;
+  // Do not claim a partial removal as successful.
+  deny=true;
+  grants.origins.push('https://ipwho.is/*');
+  assert.deepEqual(await command('stopNetworkClock'),{error:'permission'});
+  deny=false;
+  assert.deepEqual(await command('stopNetworkClock'),{stopped:true});
+  assert.deepEqual(grants.origins,['https://unrelated.test/*']);
+  await alarm();
+  assert.equal(external.length,before+4);
   if(firefox) {
     peers[0].onMessage.send({enabled:false,claude:false,quit:true});
     await tick();
@@ -328,5 +376,5 @@ async function exercise(firefox) {
   assert.equal(rules.size,0);
   assert.deepEqual(local,{});
   assert.doesNotMatch(JSON.stringify(writes),/private-path|search-secret|fragment-secret|192\.0\.2\.123/);
-  assert.equal(external.length,before+2);
+  assert.equal(external.length,before+4);
 }

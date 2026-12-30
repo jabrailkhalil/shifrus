@@ -11,9 +11,10 @@ import (
 )
 
 func TestNoIPOrCityInPanel(t *testing.T) {
-	s := appState{hasGeo: true, geo: geo.Info{IP: "192.0.2.2", City: "private", Timezone: "UTC"}}
+	s := appState{hasGeo: true, geo: geo.Info{IP: "192.0.2.2", City: "private", Timezone: "UTC",
+		Country: "private", CountryCode: "ZZ", Provider: "private", Locale: "en-US", Lat: 29, HasCoordinates: true}}
 	reply := s.snapshot().Geo
-	if reply.IP != "" || reply.City != "" || reply.Timezone != "UTC" || s.geo.IP == "" {
+	if *reply != (geo.Info{Timezone: "UTC", HasCoordinates: true}) || s.geo.IP == "" {
 		t.Fatal("panel disclosure")
 	}
 }

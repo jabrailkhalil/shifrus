@@ -12,6 +12,18 @@ export function clockAccess(firefox,verify=false) {
   return {origins,data_collection:verify?['locationInfo','browsingActivity']:['locationInfo']};
 }
 
+// Inspect just the optional grants used by time lookup. A partial grant must
+// still be removable even when the browser can no longer run a full lookup.
+export async function clockGrants(api) {
+  const {origins:given=[],data_collection:data=[]}=await api.permissions.getAll();
+  const result={origins:origins.filter(site=>given.includes(site))};
+  if(api.runtime.getBrowserInfo) {
+    result.data_collection=clockAccess(true,true).data_collection.filter(type=>data.includes(type));
+  }
+  return result;
+}
+export const hasClockGrants=grants=>!!(grants.origins.length || grants.data_collection?.length);
+
 // Serialized by scripting.executeScript. Only inspect the active top document
 // on which the user already applied a clock. Never read the URL or page text.
 export function readPageZone(expectedOrigin) {

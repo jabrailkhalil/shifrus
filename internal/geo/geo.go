@@ -13,19 +13,21 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata"
+	"unicode/utf8"
 )
 
-const maxGeoResponseBytes = 1 << 20 // 1 MiB
+const maxGeoResponseBytes = 32 << 10 // Same decoded payload cap as the extension.
 
 var httpClient = &http.Client{
 	Timeout: 5 * time.Second,
 	// A geolocation service must not redirect a user's request to a third party.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DisableKeepAlives:     true,
-		TLSHandshakeTimeout:   5 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Second,
+		Proxy:                  http.ProxyFromEnvironment,
+		DisableKeepAlives:      true,
+		TLSHandshakeTimeout:    5 * time.Second,
+		ResponseHeaderTimeout:  5 * time.Second,
+		MaxResponseHeaderBytes: 32 << 10,
 	},
 }
 
@@ -222,13 +224,16 @@ func FetchAllowed(ctx context.Context, allow func(string) bool) (Info, error) {
 		info, err := fn(pctx)
 		cancel()
 		if err != nil {
-			errs = append(errs, err.Error())
+			errs = append(errs, names[i]+": unavailable")
 			continue
 		}
 		if err := sanitizeAndValidate(&info); err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", info.Provider, err))
+			errs = append(errs, names[i]+": invalid region")
 			continue
 		}
+		// The provider can return an IP for validation. No caller needs
+		// that identifier, arbitrary place labels or a raw country string.
+		info.IP, info.City, info.Country, info.CountryCode = "", "", "", ""
 		return info, nil
 	}
 	if len(errs) == 0 {
@@ -250,15 +255,21 @@ func doJSON(ctx context.Context, rawURL string, dst any) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
-		resp.Body.Close()
-	}()
+	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, maxGeoResponseBytes)).Decode(dst)
+	if resp.ContentLength > maxGeoResponseBytes {
+		return errors.New("region response too large")
+	}
+	// A decoder over a limited reader could accept a valid prefix while
+	// ignoring excess bytes, a second document or invalid UTF-8.
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxGeoResponseBytes+1))
+	if err != nil || len(raw) > maxGeoResponseBytes || !utf8.Valid(raw) || json.Unmarshal(raw, dst) != nil {
+		return errors.New("invalid region response")
+	}
+	return nil
 }
 
 // Missing coordinates must never be treated as a real point on the equator.
@@ -282,9 +293,7 @@ func parseCoords(latStr, lonStr string) (float64, float64, bool) {
 func fetchGeoJS(ctx context.Context) (Info, error) {
 	var r struct {
 		IP          string `json:"ip"`
-		Country     string `json:"country"`
 		CountryCode string `json:"country_code"`
-		City        string `json:"city"`
 		Latitude    string `json:"latitude"`
 		Longitude   string `json:"longitude"`
 		Timezone    string `json:"timezone"`
@@ -298,9 +307,7 @@ func fetchGeoJS(ctx context.Context) (Info, error) {
 	lat, lon, present := parseCoords(r.Latitude, r.Longitude)
 	return Info{
 		IP:             r.IP,
-		Country:        r.Country,
 		CountryCode:    r.CountryCode,
-		City:           r.City,
 		Timezone:       r.Timezone,
 		Lat:            lat,
 		Lon:            lon,
@@ -312,11 +319,8 @@ func fetchGeoJS(ctx context.Context) (Info, error) {
 func fetchIPWhoIs(ctx context.Context) (Info, error) {
 	var r struct {
 		Success     bool     `json:"success"`
-		Message     string   `json:"message"`
 		IP          string   `json:"ip"`
-		Country     string   `json:"country"`
 		CountryCode string   `json:"country_code"`
-		City        string   `json:"city"`
 		Latitude    *float64 `json:"latitude"`
 		Longitude   *float64 `json:"longitude"`
 		Timezone    struct {
@@ -327,7 +331,7 @@ func fetchIPWhoIs(ctx context.Context) (Info, error) {
 		return Info{}, fmt.Errorf("ipwho.is: %w", err)
 	}
 	if !r.Success {
-		return Info{}, fmt.Errorf("ipwho.is: %s", r.Message)
+		return Info{}, errors.New("ipwho.is: location unavailable")
 	}
 	if r.Timezone.ID == "" {
 		return Info{}, errors.New("ipwho.is: empty timezone")
@@ -335,9 +339,7 @@ func fetchIPWhoIs(ctx context.Context) (Info, error) {
 	lat, lon, present := numericCoords(r.Latitude, r.Longitude)
 	return Info{
 		IP:             r.IP,
-		Country:        r.Country,
 		CountryCode:    r.CountryCode,
-		City:           r.City,
 		Timezone:       r.Timezone.ID,
 		Lat:            lat,
 		Lon:            lon,
@@ -349,7 +351,6 @@ func fetchIPWhoIs(ctx context.Context) (Info, error) {
 func fetchIPInfo(ctx context.Context) (Info, error) {
 	var r struct {
 		IP       string `json:"ip"`
-		City     string `json:"city"`
 		Country  string `json:"country"`
 		Loc      string `json:"loc"`
 		Timezone string `json:"timezone"`
@@ -367,9 +368,7 @@ func fetchIPInfo(ctx context.Context) (Info, error) {
 	}
 	return Info{
 		IP:             r.IP,
-		Country:        r.Country,
 		CountryCode:    r.Country,
-		City:           r.City,
 		Timezone:       r.Timezone,
 		Lat:            lat,
 		Lon:            lon,
@@ -381,20 +380,17 @@ func fetchIPInfo(ctx context.Context) (Info, error) {
 func fetchIPAPICo(ctx context.Context) (Info, error) {
 	var r struct {
 		IP          string   `json:"ip"`
-		CountryName string   `json:"country_name"`
 		CountryCode string   `json:"country_code"`
-		City        string   `json:"city"`
 		Latitude    *float64 `json:"latitude"`
 		Longitude   *float64 `json:"longitude"`
 		Timezone    string   `json:"timezone"`
 		Error       bool     `json:"error"`
-		Reason      string   `json:"reason"`
 	}
 	if err := doJSON(ctx, "https://ipapi.co/json/", &r); err != nil {
 		return Info{}, fmt.Errorf("ipapi.co: %w", err)
 	}
 	if r.Error {
-		return Info{}, fmt.Errorf("ipapi.co: %s", r.Reason)
+		return Info{}, errors.New("ipapi.co: location unavailable")
 	}
 	if r.Timezone == "" {
 		return Info{}, errors.New("ipapi.co: empty timezone")
@@ -402,9 +398,7 @@ func fetchIPAPICo(ctx context.Context) (Info, error) {
 	lat, lon, present := numericCoords(r.Latitude, r.Longitude)
 	return Info{
 		IP:             r.IP,
-		Country:        r.CountryName,
 		CountryCode:    r.CountryCode,
-		City:           r.City,
 		Timezone:       r.Timezone,
 		Lat:            lat,
 		Lon:            lon,

@@ -1,7 +1,7 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {cleanLink} from './clean-link.js';
 import {counts} from './ad-counts.js';
-import {clockAccess, readPageZone, matchesPageZone} from './region.js';
+import {clockAccess, clockGrants, hasClockGrants, readPageZone, matchesPageZone} from './region.js';
 
 const byId = id => document.getElementById(id);
 const ru = api.i18n.getUILanguage().startsWith('ru');
@@ -102,6 +102,52 @@ const privacyView = byId('privacyView'), timeView = byId('timeView');
 const copy = byId('copyLink'), copyHint = byId('copyHint'), fallback = byId('copyFallback');
 let current = {external:false, aliases:false};
 let id, origin, state, timer, networkAllowed = false;
+let partialAccess=false, withdrawing=false;
+const stopNetwork=byId('stopNetwork'), stopHint=byId('stopHint');
+stopNetwork.textContent=t('Turn off IP checks in all tabs','Отключить проверку IP во всех вкладках');
+stopHint.textContent=t('Removes time service permissions. Manual clocks and filters stay on.',
+  'Отзовёт разрешения для определения пояса. Ручное время и фильтры сохранятся.');
+function showNetworkControls(){
+  const relevant=networkAllowed||partialAccess||state?.mode==='vpn'||withdrawing;
+  stopNetwork.hidden=stopHint.hidden=!relevant||(privacyOpen&&!timeView.hidden);
+  stopNetwork.disabled=withdrawing;
+}
+async function checkNetworkAccess(){
+  try {networkAllowed=await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo));}
+  catch {networkAllowed=false;}
+  try {partialAccess=hasClockGrants(await clockGrants(api));}
+  catch {partialAccess=networkAllowed;}
+  showNetworkControls();
+}
+stopNetwork.addEventListener('click',async()=>{
+  if(withdrawing||stopNetwork.hidden)return;
+  withdrawing=true;
+  showNetworkControls();
+  const wasDisabled=tools.disabled;
+  tools.disabled=reset.disabled=true;
+  notice('');
+  try {
+    // Permission withdrawal is profile-wide. It needs no tab identifier or URL.
+    const reply=await api.runtime.sendMessage({action:'stopNetworkClock'});
+    await checkNetworkAccess();
+    if(state?.mode==='vpn'){
+      try {await request('read');} catch {state=null;}
+      routeCheck.checked=false;
+    }
+    if(id!=null)render();
+    if(!reply?.stopped||networkAllowed||partialAccess||state?.mode==='vpn')throw Error('permission');
+    notice(t('IP checks off. Reload pages if their clocks still differ.',
+      'Проверка IP выключена. Если время не вернулось, обновите страницы.'));
+  } catch {
+    partialAccess=true;
+    notice(t('Could not confirm removal. Check extension permissions and reload affected tabs.',
+      'Не удалось подтвердить отключение. Проверьте разрешения расширения и обновите вкладки.'));
+  } finally {
+    withdrawing=false;
+    tools.disabled=reset.disabled=wasDisabled;
+    showNetworkControls();
+  }
+});
 let privacyOpen = false, loading = false;
 byId('views').setAttribute('aria-label',t('Sections','Разделы'));
 timeView.textContent = t('Time','Время');
@@ -166,6 +212,7 @@ async function privacy(action) {
   } finally { loading = false; drawProtection(); }
 }
 
+let shareGeneration=0;
 function viewLink(result) {
   copy.disabled = !result;
   fallback.hidden = true;
@@ -185,15 +232,19 @@ async function liveLink() {
   return cleanLink(tab.url);
 }
 copy.addEventListener('click',async () => {
+  const generation=++shareGeneration;
   const result = await liveLink().catch(()=>null);
+  if(generation!==shareGeneration||byId('protection').hidden)return;
   viewLink(result);
   if (!result) return;
   try {
     await navigator.clipboard.writeText(result.text);
+    if(generation!==shareGeneration)return;
     copyHint.textContent = result.removed
       ? t('Copied without tracking tags', 'Ссылка скопирована без меток')
       : t('Copied','Скопировано');
   } catch {
+    if(generation!==shareGeneration)return;
     fallback.value = result.text;
     fallback.hidden = false;
     fallback.focus();
@@ -282,7 +333,11 @@ site.addEventListener('click',()=>updateAds('adsSite',{pause:!ads.paused,parent:
 clearPauses.addEventListener('click',()=>updateAds('adsClear'));
 retry.addEventListener('click',()=>updateAds());
 function selectView(on,showAds=false) {
+  const generation=++shareGeneration;
+  fallback.value='';
+  fallback.hidden=true;
   privacyOpen = on || showAds;
+  showNetworkControls();
   if (!privacyOpen) verifyPageZone();
   byId('adsPanel').hidden=!showAds;
   adsView.setAttribute('aria-pressed',String(showAds));
@@ -296,7 +351,9 @@ function selectView(on,showAds=false) {
   if (on) {
     privacy('stats');
     copy.disabled = true;
-    liveLink().then(viewLink,()=>viewLink(null));
+    liveLink().catch(()=>null).then(result=>{
+      if (generation===shareGeneration) viewLink(result);
+    });
   }
 }
 byId('views').addEventListener('keydown', event => {
@@ -372,6 +429,7 @@ function displayMode() {
     networkAllowed ? t('Check and apply','Определить и применить') : t('Allow and apply','Разрешить и применить');
 }
 function render() {
+  showNetworkControls();
   reset.hidden = privacyOpen || !state;
   when.value = localInput(new Date(Date.now() + (state?.offset || 0)));
   displayMode();
@@ -387,7 +445,7 @@ async function request(action, whenValue) {
   state = response.state;
 }
 async function run(action) {
-  if (tools.disabled) return;
+  if (tools.disabled || withdrawing) return;
   const manual = action === 'manual';
   let whenValue;
   if (manual) {
@@ -398,6 +456,7 @@ async function run(action) {
     }
   }
   tools.disabled = reset.disabled = true;
+  stopNetwork.disabled=true;
   ++checkSerial;
   byId('zoneCheck').hidden = true;
   notice('');
@@ -422,7 +481,11 @@ async function run(action) {
     notice(e.message === 'offline' && state?.mode === 'manual'
       ? t('Time zone unavailable. Manual time is unchanged.', 'Пояс недоступен. Ручная настройка осталась в силе.')
       : messages[e.message] || messages.page);
-  } finally { tools.disabled = reset.disabled = false; }
+  } finally {
+    if(action==='vpn')await checkNetworkAccess();
+    tools.disabled = reset.disabled = false;
+    showNetworkControls();
+  }
 }
 form.addEventListener('change', e => {
   if (e.target.name === 'mode') { notice(''); displayMode(); }
@@ -441,6 +504,7 @@ api.storage.onChanged.addListener((changes, area) => {
   if (!privacyOpen) notice(state?.offline ? messages[state.reason] || messages.offline : '');
 });
 
+await checkNetworkAccess();
 try {
   const [tab] = await api.tabs.query({active:true, currentWindow:true});
   const url = new URL(tab.url);
@@ -449,7 +513,6 @@ try {
   origin = url.origin;
   byId('host').textContent = url.host;
   byId('host').title = url.host;
-  networkAllowed = await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo));
   if(api.runtime.getBrowserInfo && api.runtime.getPlatformInfo) {
     canVerify = ['win','mac'].includes((await api.runtime.getPlatformInfo().catch(()=>null))?.os);
   }

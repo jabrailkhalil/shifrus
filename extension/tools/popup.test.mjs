@@ -65,6 +65,11 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
       getURL:name=>base+name,
       async sendMessage(message) {
         messages.push(structuredClone(message));
+        if(message.action==='stopNetworkClock'){
+          if(control.failMessage)return {error:'permission'};
+          granted=false;
+          return {stopped:true};
+        }
         if (message.action.startsWith('ads')) {
           if (control.failMessage) throw Error('unavailable');
           const ads=control.ads;
@@ -95,6 +100,7 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
     },
     permissions:{
       async contains(){return granted;},
+      async getAll(){return {origins:granted?['https://get.geojs.io/*','https://ipwho.is/*']:[]};},
       async request(value){grants.push(structuredClone(value));return control.allow;}
     },
     tabs:{async query(){return [tab];},async get(){return tab;}},
@@ -148,8 +154,47 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
     choice.value = value;
     await get('form').dispatch('change',choice);
   };
-  return {get,click,mode,messages,grants,control,writes,rules,session};
+  return {get,click,mode,messages,grants,control,writes,rules,session,tab};
 }
+
+test('copy is rechecked on click and a selected fallback link is forgotten on leaving protection',async t=>{
+  const {tab,get,click}=await openPopup(t);
+  const field=get('copyFallback');
+  field.focus=field.select=()=>{};
+  await click('privacyView');
+  assert.equal(get('copyLink').disabled,false);
+  tab.url='https://www.microsoft.com/?next=https%3A%2F%2Fexample.test%2F%3Ftoken%3Ddemo';
+  await click('copyLink');
+  assert.equal(get('copyLink').disabled,true);
+  assert.equal(field.value,'');
+  tab.url='https://www.microsoft.com/doc?utm_medium=ads';
+  await click('timeView');
+  await click('privacyView');
+  await click('copyLink');
+  assert.equal(field.value,'https://www.microsoft.com/doc');
+  await click('adsView');
+  assert.equal(field.value,'');
+  assert.equal(field.hidden,true);
+});
+
+test('revocation needs a click but no page details, stays retryable after a failure',async t=>{
+  const {get,click,control,messages,grants}=await openPopup(t,{granted:true});
+  assert.equal(get('stopNetwork').hidden,false);
+  assert.ok(messages.every(m=>m.action!=='stopNetworkClock'));
+  await click('adsView');
+  assert.equal(get('stopNetwork').hidden,true);
+  await click('timeView');
+  control.failMessage=true;
+  await click('stopNetwork');
+  assert.equal(get('stopNetwork').hidden,false);
+  assert.match(get('status').textContent,/Could not confirm/);
+  control.failMessage=false;
+  await click('stopNetwork');
+  assert.equal(get('stopNetwork').hidden,true);
+  assert.deepEqual(messages.at(-1),{action:'stopNetworkClock'});
+  assert.match(get('status').textContent,/IP checks off/);
+  assert.deepEqual(grants,[]);
+});
 
 test('ad controls choose sources, pause independently and never report stale success',async t=>{
   const {get,control,messages,click,grants}=await openPopup(t,{firefox:true});

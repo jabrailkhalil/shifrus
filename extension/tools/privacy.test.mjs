@@ -28,6 +28,18 @@ test('routing, product choices and nested URLs remain unchanged',()=>{
   }
 });
 
+test('one-click sharing declines nested sign-in data and ambiguous encoded credentials',()=>{
+  const nested='https://example.test/finish?access_token=example';
+  for(const suffix of ['?next='+encodeURIComponent(nested),'?next='+encodeURIComponent(encodeURIComponent(nested)),
+    '?return_to=https%3A%2F%2Fuser%3Aexample%40example.test%2F',
+    '?ok=42;client-secret=example','?other=%zz%26token%3Dexample',
+    '?session_id=example','#route?authToken=example&x=2','?OTP=123#ok',
+    '/password/reset/example','/magic-link/example','#/reset-password/example',
+    '?token%5B%5D=example','?ok=1&X-Amz-Credential=example','?one=1%0Atwo=2']){
+    assert.equal(cleanLink('https://demo.test'+suffix),null);
+  }
+});
+
 test('unsafe schemes, credentials, sign-in links and signed URLs are not copied',()=>{
   for(const href of ['file:///tmp','javascript:alert(1)','chrome://settings/','https://me:password@demo.test/',
     'https://demo.test/?%73ig=value','https://demo.test/?X-Amz-Signature=x&utm_a=b',

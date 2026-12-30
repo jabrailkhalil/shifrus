@@ -18,6 +18,8 @@ Manual date and time and fixed time zones work locally. Some pages, frames and b
 
 Applying **By IP** with the required permissions allows requests to [GeoJS](https://www.geojs.io/) and [ipwho.is](https://ipwhois.io/). The provider sees your public IP and ordinary network metadata. Requests omit cookies, the referrer and the site name. The extension uses the returned time zone. Checks can run at activation, after page reloads and about once per minute while enabled. Closing the popup leaves the mode active. Use **Reset clock**, apply a manual setting, close the tab or revoke the permissions to stop it. A provider may already have received the request.
 
+Choose **Turn off IP checks in all tabs** to stop automatic checks, cancel pending lookups and ask the browser to withdraw the optional provider permissions. This also requests removal of the optional Firefox data permissions for location and route comparison. Check the browser’s extension settings if removal fails. Manual clocks and content filters stay active. This control only affects the extension in the current browser profile. Stop a separate desktop profile from the desktop app.
+
 ## Optional Firefox desktop integration
 
 Firefox can connect to a registered local Shifrus helper. The desktop shield can request tracker protection, a cookie preference and a third-party tracker rule for the Claude website. The extension reports whether each change took effect. These operations do not require a page address. Turn off the shield to release its changes. Check Firefox settings if restoration fails.

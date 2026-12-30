@@ -52,6 +52,9 @@ try {
     el('adEnabled').click();
     await expectLists('');
     if (el('adEnabled').checked) throw Error();
+    phase = 'popup-revoke-ungranted';
+    const revoked=await api.runtime.sendMessage({action:'stopNetworkClock'});
+    if(revoked?.stopped!==true)throw Error();
     document.title = 'Shifrus AdBlock popup PASS';
   } else {
     phase = 'popup-initial';
