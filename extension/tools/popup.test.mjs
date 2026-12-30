@@ -92,6 +92,9 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
           }
           return {state:session['clock:7']={mode:'zone',origin,zone:message.zone,offset:0}};
         }
+        if (message.action === 'vpn' && control.singleZone && !message.repeat) {
+          return {state:session['clock:7']={mode:'zone',origin,zone:control.singleZone,offset:0}};
+        }
         if (message.action === 'vpn') return {state:{mode:'vpn',offline:true,reason:'desktop'}};
         if (control.failMessage) throw Error('worker disconnected');
         if (filterCommand) return {state:await filterCommand(message)};
@@ -233,6 +236,25 @@ test('ad controls choose sources, pause independently and never report stale suc
   assert.ok(!messages.some(m=>['vpn','filter','pause','reset'].includes(m.action)));
 });
 
+test('one IP choice returns to the manual zone picker and a second submit stays local',async t=>{
+  const {get,mode,control,messages}=await openPopup(t);
+  assert.equal(get('repeatChoice').hidden,true);
+  await mode('vpn');
+  assert.equal(get('repeatChoice').hidden,false);
+  assert.equal(get('repeatIP').checked,false);
+  assert.match(get('note').textContent,/GeoJS/);
+  control.singleZone='Etc/GMT+3';
+  await get('form').dispatch('submit');
+  assert.equal(messages.at(-1).repeat,false);
+  assert.equal(get('form').elements.mode.value,'zone');
+  assert.equal(get('zone').value,control.singleZone);
+  assert.equal(get('repeatChoice').hidden,true);
+  assert.match(get('status').textContent,/No further IP checks/);
+  await get('form').dispatch('submit');
+  assert.equal(messages.at(-1).action,'zone');
+  assert.equal(messages.filter(m=>m.action==='vpn').length,1);
+});
+
 test('popup drops the previous calendar and badge after a failed clock change',async t=>{
   const {get,control,messages}=await openPopup(t);
   get('zone').value='Pacific/Kiritimati';
@@ -339,13 +361,19 @@ test('Firefox on macOS shows route comparison only for IP time and asks on expli
   control.allow = true;
   await get('form').dispatch('submit');
   assert.deepEqual(grants[1].data_collection,['locationInfo']);
+  assert.deepEqual(grants[1].origins,['https://get.geojs.io/*']);
+  assert.equal(messages.at(-1).repeat,false);
   assert.equal(messages.at(-1).action,'vpn');
   assert.equal(messages.at(-1).verify,false);
   assert.equal(messages.filter(m=>m.action==='vpn').length,1);
+  get('repeatIP').checked=true;
+  await get('repeatIP').dispatch('change');
   route.checked = true;
   await route.dispatch('change');
   await get('form').dispatch('submit');
   assert.deepEqual(grants[2].data_collection,['locationInfo','browsingActivity']);
   assert.equal(messages.at(-1).verify,true);
+  assert.equal(messages.at(-1).repeat,true);
+  assert.deepEqual(grants[2].origins,['https://get.geojs.io/*','https://ipwho.is/*']);
   assert.equal(messages.filter(m=>m.action==='vpn').length,2);
 });

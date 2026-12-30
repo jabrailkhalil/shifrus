@@ -84,6 +84,9 @@ const messages = {
 const form = byId('form'), tools = byId('tools'), when = byId('when');
 let canVerify = false;
 const routeCheck=byId('routeCheck');
+const repeatIP=byId('repeatIP');
+byId('repeatText').textContent=t('Check again every minute','Повторять раз в минуту');
+repeatIP.addEventListener('change',()=>{notice('');displayMode()});
 byId('routeText').textContent=t('Send this hostname to Shifrus on this computer for a route check','Передать домен в Shifrus на этом компьютере для проверки маршрута');
 routeCheck.addEventListener('change',()=>{notice('');displayMode()});
 const reset = byId('reset'), apply = byId('apply');
@@ -91,8 +94,18 @@ byId('vpn').textContent = t('By IP','По IP');
 byId('zoneLabel').textContent = t('Time zone','Часовой пояс');
 const zoneChoice=byId('zone');
 const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-for(const name of new Set([ownZone,'UTC',...(Intl.supportedValuesOf?.('timeZone')||[])])){
+const zones=new Set([ownZone,'UTC',...(Intl.supportedValuesOf?.('timeZone')||[])]);
+for(const name of zones){
   if(name&&(name==='UTC'||name.includes('/')))zoneChoice.add(new Option(name.replaceAll('_',' '),name));
+}
+function chooseFixedZone(zone) {
+  // Some valid provider identifiers (e.g. Etc/GMT+3) aren't in the picker.
+  if (!zones.has(zone)) {
+    zones.add(zone);
+    zoneChoice.add(new Option(zone.replaceAll('_',' '),zone));
+  }
+  form.elements.mode.value='zone';
+  zoneChoice.value=zone;
 }
 byId('manual').textContent = t('Date and time','Дата и время');
 when.setAttribute('aria-label',byId('manual').textContent);
@@ -129,10 +142,11 @@ stopNetwork.addEventListener('click',async()=>{
   try {
     // Permission withdrawal is profile-wide. It needs no tab identifier or URL.
     const reply=await api.runtime.sendMessage({action:'stopNetworkClock'});
+    repeatIP.checked=false;
+    routeCheck.checked=false;
     await checkNetworkAccess();
     if(state?.mode==='vpn'){
       try {await request('read');} catch {state=null;}
-      routeCheck.checked=false;
     }
     if(id!=null)render();
     if(!reply?.stopped||networkAllowed||partialAccess||state?.mode==='vpn')throw Error('permission');
@@ -423,10 +437,19 @@ function displayMode() {
   }
   if(fixed) byId('note').textContent=t('Use the selected time zone here without an IP lookup.','Установить пояс для этой вкладки без обращения к сервисам IP.');
   byId('routeChoice').hidden = manual || fixed || !canVerify;
+  byId('repeatChoice').hidden = manual || fixed;
   if (!manual && !fixed && canVerify && routeCheck.checked) {
     byId('note').textContent=t('Shifrus checks local network settings first. GeoJS or ipwho.is sees your IP on refresh and each minute.','Сначала Shifrus проверит настройки сети на устройстве. GeoJS или ipwho.is видит IP при загрузке и раз в минуту.');
   } else if(!manual && !fixed) byId('note').textContent+=' '+t('With split routing, this site can have a different IP.','При раздельном туннеле у сайта может быть другой IP.');
+  if(!manual && !fixed && !repeatIP.checked) {
+    byId('note').textContent=canVerify && routeCheck.checked
+      ? t('One query to GeoJS or ipwho.is after a local route check. The service sees your IP.',
+          'После проверки маршрута — один запрос к GeoJS или ipwho.is. Сервис увидит IP.')
+      : t('GeoJS sees your IP once. This site may use a different VPN route.',
+          'GeoJS увидит IP один раз. Сайт может идти через другой маршрут VPN.');
+  }
   apply.textContent = manual||fixed ? t('Apply to this tab','Применить к вкладке') :
+    !repeatIP.checked ? t('Check once and set zone','Определить один раз') :
     networkAllowed ? t('Check and apply','Определить и применить') : t('Allow and apply','Разрешить и применить');
 }
 function render() {
@@ -441,7 +464,10 @@ function render() {
   notice(state?.offline ? messages[state.reason] || messages.offline : '');
 }
 async function request(action, whenValue) {
-  const response = await api.runtime.sendMessage({id, origin, action, when:whenValue,verify:action==='vpn' && canVerify && routeCheck.checked,zone:action==='zone'?zoneChoice.value:undefined});
+  const response = await api.runtime.sendMessage({id, origin, action, when:whenValue,
+    verify:action==='vpn' && canVerify && routeCheck.checked,
+    ...(action==='vpn'?{repeat:repeatIP.checked===true}:{}),
+    zone:action==='zone'?zoneChoice.value:undefined});
   if (!response || response.error) throw new Error(response?.error || 'page');
   state = response.state;
 }
@@ -465,12 +491,18 @@ async function run(action) {
   try {
     // Firefox requires the gesture in the extension document itself.
     if (action === 'vpn' && api.runtime.getBrowserInfo) {
-      const grants=clockAccess(true, canVerify && routeCheck.checked);
+      const grants=clockAccess(true, canVerify && routeCheck.checked,!repeatIP.checked);
       if (!await api.permissions.request(grants).catch(()=>false)) throw Error('permission');
     }
     await request(action,whenValue);
     if (action === 'vpn') networkAllowed = true;
+    if (action === 'vpn' && state?.mode==='zone') chooseFixedZone(state.zone);
+    if (state?.mode!=='vpn') repeatIP.checked=routeCheck.checked=false;
     render();
+    if (action==='vpn' && state?.mode==='zone') {
+      notice(t('Time zone set. No further IP checks for this tab.',
+        'Пояс установлен. Повторных проверок IP в этой вкладке не будет.'));
+    }
   } catch (e) {
     // Rollback can clear session storage while the form is busy and its
     // change listener is paused. Never leave the previous check visible.
@@ -521,7 +553,8 @@ try {
   // A desktop connection does not authorize sharing a tab's hostname.
   routeCheck.checked=canVerify && state?.mode==='vpn' && !!state.verify;
   if (state) form.elements.mode.value = state.mode;
-  if(state?.mode==='zone')zoneChoice.value=state.zone;
+  repeatIP.checked=state?.mode==='vpn';
+  if(state?.mode==='zone')chooseFixedZone(state.zone);
   tools.disabled = false;
   render();
   if (url.hostname.includes(':')) byId('filters').hidden = true;

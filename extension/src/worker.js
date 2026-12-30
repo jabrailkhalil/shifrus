@@ -115,12 +115,12 @@ async function schedule() {
   }
 }
 
-async function sync(id, origin, previous, lookup = networkZone, fromPopup = false, verify = previous?.verify === true) {
+async function sync(id, origin, previous, lookup = networkZone, fromPopup = false, verify = previous?.verify === true, once = false) {
   if (withdrawing) throw Error('permission');
   const controller = new AbortController(), {signal} = controller;
   lookups.set(id,{controller,origin,verify});
   const requireAccess = async () => {
-    const ok = await api.permissions.contains(clockAccess(!!checkRoute,verify));
+    const ok = await api.permissions.contains(clockAccess(!!checkRoute,verify,once));
     if (ok && !closing && !signal.aborted) return;
     if (previous?.mode === 'vpn') {
       await write(id,previous,null).catch(()=>{});
@@ -141,8 +141,11 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
     }
     if (await currentOrigin(id, fromPopup) !== origin) throw Error('page');
     await requireAccess();
-    if (zone === null && previous?.mode !== 'vpn') throw Error(reason);
-    const state = {mode:'vpn', origin, zone, offset:0, offline:!zone, verify,
+    if (zone === null && (once || previous?.mode !== 'vpn')) throw Error(reason);
+    // A one-time lookup becomes an ordinary local zone. No provider, route,
+    // lookup timestamp or subscription is retained for reload or wake.
+    const state = once ? {mode:'zone',origin,zone,offset:0}
+      : {mode:'vpn', origin, zone, offset:0, offline:!zone, verify,
       route:zone ? route : '', reason:zone ? '' : reason};
     await write(id, state, zone ? {zone,offset:0} : null);
     if (signal.aborted) {
@@ -151,7 +154,7 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
     }
     // Only the session's last successful lookup time is retained. A sleeping
     // browser can delay alarms and resume on a different VPN exit.
-    if (zone) state.checkedAt = Date.now();
+    if (zone && !once) state.checkedAt = Date.now();
     await save(id, state);
     return state;
   } finally {
@@ -194,7 +197,15 @@ async function command(message) {
   if (action === 'vpn') {
     if (clockRequests.get(id) !== message) throw Error('permission');
     clockRequests.delete(id);
-    return sync(id, origin, previous, networkZone, true, message.verify === true);
+    if (message.repeat === true) return sync(id, origin, previous, networkZone, true, message.verify === true);
+    // Switching from recurring to once must not leave the old alarm enabled
+    // when the new lookup fails, and must never try a second provider.
+    if (previous?.mode==='vpn') {
+      await write(id,previous,null);
+      await save(id,null);
+    }
+    const oneProvider=(signal,mask=3)=>networkZone(signal,mask&1 ? 1 : mask&2);
+    return sync(id,origin,null,oneProvider,true,message.verify===true,true);
   }
   throw new Error('invalid');
 }
@@ -229,7 +240,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
   // The worker can finish after approval, even with no popup. command()
   // rechecks the active tab and its origin before contacting a provider.
   const allowed = message.action === 'vpn' && !api.runtime.getBrowserInfo
-    ? api.permissions.request({origins}).catch(() => false)
+    ? api.permissions.request(clockAccess(false,false,message.repeat!==true)).catch(() => false)
     : Promise.resolve(true);
   allowed.then(ok => {
     if (!ok) throw new Error('permission');

@@ -111,4 +111,4 @@ body:has(#desktopShield:not([hidden])) { padding-block:12px; }
 #desktopShield:not([hidden]) + #views { margin-top:4px; }
 @media (forced-colors:active) { #desktopRetry {border-color:ButtonText} }
 
-#routeChoice{margin-top:12px;font-size:13px;font-weight:500;gap:8px}
+#routeChoice,#repeatChoice{margin-top:12px;font-size:13px;font-weight:500;gap:8px}

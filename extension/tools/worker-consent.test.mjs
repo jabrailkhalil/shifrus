@@ -129,7 +129,7 @@ async function exercise(firefox) {
   };
   await import('../src/worker.js');
   const command = (action,extra={})=>new Promise(resolve=>{
-    const message = {id:tab.id,origin,action,...extra};
+    const message = {id:tab.id,origin,action,repeat:action==='vpn',...extra};
     assert.ok(api.runtime.onMessage.send(message,sender,resolve).includes(true));
   });
   async function alarm() {
@@ -181,6 +181,33 @@ async function exercise(firefox) {
     assert.deepEqual(replies,[{state:'off',claude:'on'}]);
   }
   assert.deepEqual(external,[]);
+  // An absent or non-boolean repeat flag must never opt into background polling.
+  for (const repeat of [undefined,false,'true']) {
+    const before=external.length;
+    const once=await command('vpn',{repeat});
+    assert.deepEqual(once.state,{origin,zone:'UTC',mode:'zone',offset:0});
+    assert.deepEqual(session['clock:7'],once.state);
+    if (!firefox) assert.deepEqual(requests.at(-1),{origins:['https://get.geojs.io/*']});
+    assert.equal(alarms.has('network-clock'),false);
+    api.tabs.onUpdated.send(tab.id,{status:'complete'});
+    await tick();
+    await alarm();
+    assert.equal(external.length,before+1);
+    assert.equal(external.at(-1).url,'https://get.geojs.io/v1/ip/geo.json');
+    assert.deepEqual((await command('read')).state,once.state);
+  }
+  assert.equal((await command('vpn')).state.mode,'vpn');
+  const failOnce=delayNextLookup();
+  const countOnce=external.length;
+  const singleCheck=command('vpn',{repeat:false});
+  await tick();
+  failOnce(new Response('unavailable',{status:503}));
+  assert.equal((await singleCheck).error,'offline');
+  assert.equal(alarms.has('network-clock'),false);
+  assert.equal(session['clock:7'],undefined);
+  await alarm();
+  assert.equal(external.length,countOnce+1,'no fallback or old timer after a single check');
+  external.length=requests.length=0;
   assert.equal((await command('vpn')).state.mode,'vpn');
   assert.equal(external.length,1);
   assert.equal(session['clock:7'].instant,undefined);

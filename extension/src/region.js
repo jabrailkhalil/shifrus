@@ -7,9 +7,10 @@ export const origins = sources.map(url => new URL(url).origin + '/*');
 
 // Firefox requires a separate data grant for route comparison. Standalone
 // time and date controls never request this permission.
-export function clockAccess(firefox,verify=false) {
-  if (!firefox) return {origins};
-  return {origins,data_collection:verify?['locationInfo','browsingActivity']:['locationInfo']};
+export function clockAccess(firefox,verify=false,once=false) {
+  const requested=once && !verify ? origins.slice(0,1) : origins;
+  if (!firefox) return {origins:requested};
+  return {origins:requested,data_collection:verify?['locationInfo','browsingActivity']:['locationInfo']};
 }
 
 // Inspect just the optional grants used by time lookup. A partial grant must
