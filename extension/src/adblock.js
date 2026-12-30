@@ -1,6 +1,7 @@
 // The browser runs the bundled lists natively. Never fetch subscriptions,
 // forward a hostname or record visited URLs. Pauses expire with this session.
 import {matchesRule,readSessionRules} from './claude-filter.js';
+import {sharedSuffix} from './site-scope.js';
 
 // A new optional list must never enroll an existing profile, even on update.
 const defaults=['easy','ru'];
@@ -83,11 +84,17 @@ export function createAdBlock(api) {
     finally { if ((await pauses()).length) await setPauses([]); }
   }
   async function execute(msg,host) {
-    const valid=isHost(host);
+    const shared=isHost(host) && sharedSuffix(host);
+    const valid=isHost(host) && !shared;
     if (msg.action==='adsRestore') {
       // Static sets default to disabled again after an extension update.
       const saved=await preferences();
-      return saved.enabled?activate(saved.sources):deactivate();
+      if (!saved.enabled) return deactivate();
+      await activate(saved.sources);
+      const current=await pauses();
+      const safe=current.filter(s=>!sharedSuffix(s));
+      if (safe.length!==current.length) await setPauses(safe);
+      return;
     }
     if (msg.action==='adsSet') await configure(msg.enabled,msg.sources);
     const active=await live();
@@ -114,7 +121,7 @@ export function createAdBlock(api) {
       await setPauses(sites);
     }
     return {enabled:active.length>0, sources:active.length?active:saved.sources,
-      mismatch:!same(active,expected)||(!active.length&&!!sites.length), site:valid,
+      mismatch:!same(active,expected)||(!active.length&&!!sites.length), site:valid, shared,
       paused:valid ? sites.find(s=>within(host,s)) || '' : '', pauses:sites.length};
   }
   // Settings are global to this installation. Two popups can overlap.

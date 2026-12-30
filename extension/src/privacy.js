@@ -145,10 +145,14 @@ export async function checkFilter(id, origin) {
 }
 
 async function matches(id, state) {
-  if (!state || state.paused || !state.ids.length) return null;
+  if (!state || state.paused || !state.ids.length || !Number.isSafeInteger(state.since) || state.since < 0) return null;
   try {
     const {rulesMatchedInfo} = await dnr.getMatchedRules({tabId:id,minTimeStamp:state.since});
-    return rulesMatchedInfo.filter(entry => state.ids.includes(entry.rule.ruleId)).length;
+    // IDs start at 1 independently in each static list and in the session.
+    // The global ad blocker must not inflate a tab filter's counter.
+    if (rulesMatchedInfo.some(entry => typeof entry.rule?.rulesetId !== 'string')) return null;
+    return rulesMatchedInfo.filter(({rule,tabId}) => rule.rulesetId === '_session' &&
+      (tabId === undefined || tabId === id) && state.ids.includes(rule.ruleId)).length;
   } catch {
     // No extra permission for browsing history. Some browser versions
     // or a rate limit may prevent the activeTab query.

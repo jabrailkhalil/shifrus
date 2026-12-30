@@ -218,7 +218,7 @@ test('Pausing a tab retains only its origin and switches, and resume counts from
       },
       async getMatchedRules(query){
         samples.push(query);
-        return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId}}))};
+        return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId,rulesetId:'_session'}}))};
       }
     }
   };

@@ -285,6 +285,7 @@ function drawAds() {
     : !ads || ads.mismatch ? t('Settings could not be confirmed.','Не удалось подтвердить настройки.')
     : !ads.enabled ? t('Turn on for all sites in this browser.','Включить на всех сайтах этого браузера.')
     : ads.paused ? t('Paused until browser restart for ','До перезапуска браузера на паузе для ')+ads.paused+t(' and subdomains.',' и поддоменов.')
+    : ads.shared ? t('On. Pausing here would affect unrelated sites.','Включена. Пауза здесь затронула бы чужие сайты.')
     : ads.pauses ? t('On except for paused domains.','Включена, кроме доменов на паузе.')
     : t('On for all sites in this browser.','Включена на всех сайтах этого браузера.');
   site.hidden=!ads?.site || !ads.enabled;

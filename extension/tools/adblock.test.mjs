@@ -146,6 +146,28 @@ test('switches persist across updates and partial browser activation is never co
   assert.deepEqual([...active],['other']);
 });
 
+test('public and private suffixes cannot pause unrelated tenants, including after an update',async()=>{
+  const {command,configure,rules}=fixture();
+  await configure(true);
+  for (const suffix of ['co.uk','github.io','blogspot.com','appspot.com','tenant.ck','kawasaki.jp','a.kawasaki.jp']) {
+    const status=await command('adsRead',{},suffix);
+    assert.equal(status.site,false,suffix);
+    assert.equal(status.shared,true,suffix);
+    await assert.rejects(command('adsSite',{pause:true},suffix));
+  }
+  assert.equal(rules.size,0);
+  for(const domain of ['tenant.github.io','customer.co.uk','www.ck','city.kawasaki.jp']) {
+    assert.equal((await command('adsSite',{pause:true},domain)).paused,domain);
+  }
+  const rule=[...rules.values()][0];
+  rule.condition.initiatorDomains.push('github.io');
+  await command('adsRestore');
+  const sibling=await command('adsRead',{},'second.github.io');
+  assert.equal(sibling.paused,'');
+  assert.equal(sibling.pauses,4);
+  assert.equal((await command('adsRead',{},'cdn.tenant.github.io')).paused,'tenant.github.io');
+});
+
 test('a session pause stays local, respects domain boundaries and keeps tracker rules independent',async()=>{
   const {api,rules,storage,command,configure}=fixture();
   const claude=claudeFilter(api);

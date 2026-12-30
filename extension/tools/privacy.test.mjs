@@ -106,7 +106,7 @@ async function tabFixture(t, firefox) {
       for (const rule of addRules) rules.set(rule.id,structuredClone(rule));
     },
     async getMatchedRules() {
-      return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId}}))};
+      return {rulesMatchedInfo:[...rules.keys()].map(ruleId=>({rule:{ruleId,rulesetId:'_session'}}))};
     }
   };
   const api = {
@@ -130,6 +130,24 @@ async function tabFixture(t, firefox) {
 }
 
 for (const firefox of [false,true]) {
+  test((firefox?'Firefox':'Chromium')+' separates tab counts from the four global ad lists',async t=>{
+    const {both,send,dnr,session,key} = await tabFixture(t,firefox);
+    await both();
+    const [external,aliases] = session[key].ids;
+    const records = ['easy','ru','privacy','away','_dynamic'].map(rulesetId=>({rule:{rulesetId,ruleId:external}}));
+    dnr.getMatchedRules = async ({tabId})=>({rulesMatchedInfo:records.map(r=>({tabId,...r}))});
+    assert.equal((await send('stats')).blocked,0);
+    records.push({rule:{rulesetId:'_session',ruleId:aliases}},
+      {rule:{rulesetId:'_session',ruleId:external}},
+      {tabId:-1,rule:{rulesetId:'_session',ruleId:external}});
+    assert.equal((await send('stats')).blocked,2);
+    records.push({rule:{ruleId:external}});
+    assert.equal((await send('stats')).blocked,null);
+    delete session[key].since;
+    dnr.getMatchedRules=async()=>{throw Error('Missing start time')};
+    assert.equal((await send('stats')).blocked,null);
+  });
+
   test((firefox?'Firefox':'Chromium')+' reports only verified tab rules and requires an explicit repair',async t=>{
     const {send,both,close,rules,session,key,reads,writes} = await tabFixture(t,firefox);
     const on = {paused:false,external:true,aliases:true};
