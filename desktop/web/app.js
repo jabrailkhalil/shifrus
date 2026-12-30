@@ -241,46 +241,40 @@ async function readJSONSafe(res) {
 }
 
 const clocks=new Map();
-function formatClock(date, tz) {
+// One instant and formatter for both values, including midnight and DST.
+function clockValues(date, tz) {
   try {
-    if(!clocks.has(tz)){
-      if(clocks.size>32)clocks.delete(clocks.keys().next().value);
-      clocks.set(tz,new Intl.DateTimeFormat("ru-RU", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
+    const zone=tz || new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!clocks.has(zone)) {
+      if (clocks.size>=32) clocks.delete(clocks.keys().next().value);
+      clocks.set(zone,new Intl.DateTimeFormat("en-GB-u-ca-gregory-nu-latn", {
+        timeZone:zone, year:"numeric", month:"2-digit", day:"2-digit",
+        hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23"
       }));
     }
-    return clocks.get(tz).format(date);
+    const p=Object.fromEntries(clocks.get(zone).formatToParts(date).map(({type,value})=>[type,value]));
+    return {time:[p.hour,p.minute,p.second].join(":"),
+      calendar:[p.day,p.month,p.year].join(langRU?".":"/")};
   } catch {
-    return "--:--:--";
+    return {time:"--:--:--",calendar:""};
   }
 }
 
+function formatClock(date,tz) {
+  return clockValues(date,tz).time;
+}
+
 function updateClocks() {
-  const now = new Date();
-  const idle=!!state.data && (!state.hasPreview||!state.data.geo?.timezone) && !state.data.runningBrowserId && !state.busy;
-  el("preview").hidden=!idle || !state.syncIP || !!state.data?.runningBrowserId || (!state.policy.site&&!state.policy.serviceOnly);
-  if(state.zone&&!state.data?.runningBrowserId) {
-    vpnTimeEl.textContent=formatClock(now,state.zone);
-    vpnTzEl.textContent=state.zone;
-    return;
-  }
-  if(idle || !state.syncIP && !state.data?.runningBrowserId){
-    vpnTimeEl.textContent=formatClock(now,undefined);
-    vpnTzEl.textContent=word("Local time","Местное время");
-    return;
-  }
-  const vpnTZ = state.busy && !state.action && !state.data?.runningBrowserId ? "" : state.data?.geo?.timezone;
-  if (vpnTZ) {
-    vpnTimeEl.textContent = formatClock(now, vpnTZ);
-    vpnTzEl.textContent = vpnTZ;
-  } else {
-    vpnTimeEl.textContent = "--:--:--";
-    vpnTzEl.textContent = "";
-  }
+  const now=new Date();
+  const running=!!state.data?.runningBrowserId;
+  const idle=!!state.data && (!state.hasPreview||!state.data.geo?.timezone) && !running && !state.busy;
+  el("preview").hidden=!idle || !state.syncIP || (!state.policy.site&&!state.policy.serviceOnly);
+  const chosen=!running && state.zone;
+  const local=!chosen && !running && (idle || !state.syncIP);
+  const zone=chosen || (local || (state.busy && !state.action && !running) ? "" : state.data?.geo?.timezone);
+  const values=zone || local ? clockValues(now,zone) : null;
+  vpnTimeEl.textContent=values?.time || "--:--:--";
+  vpnTzEl.textContent=values?.calendar ? values.calendar+" · "+(zone || word("Local time","Местное время")) : "";
 }
 
 function highlightChoice(i) {

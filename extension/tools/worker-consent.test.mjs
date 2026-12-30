@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {setImmediate as tick} from 'node:timers/promises';
 import {Worker, isMainThread, workerData} from 'node:worker_threads';
+import vm from 'node:vm';
 
 // Each extension module captures its browser API at import time. Give each
 // browser a fresh module graph, including the cached local alias directory.
@@ -36,6 +37,8 @@ async function exercise(firefox) {
   const tab = {id:7,active:true,url:origin+'/private-path?q=search-secret#fragment-secret'};
   const external = [], assets = [], writes = [], requests = [], peers = [], replies = [];
   const session = {}, local = {}, rules = new Map(), alarms = new Map();
+  const documents = new Map();
+  let badDate = false, rejectClock = false;
   // Previously granted provider access alone must never activate a lookup.
   let allowed = true;
   const storage = values=>({
@@ -62,7 +65,18 @@ async function exercise(firefox) {
       assert.ok([tab.id,8].includes(id));return {...tab,id};
     }},
     action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},
-    scripting:{async executeScript(){return [{result:true}];}},
+    scripting:{async executeScript({target:{tabId},func,args}){
+      if (!['setPageClock','readPageZone'].includes(func.name)) return [{result:true}];
+      if (rejectClock && func.name==='setPageClock' && args[1]) throw Error('frame closed');
+      if (!documents.has(tabId)) {
+        const doc=vm.createContext({location:{origin},addEventListener(){},removeEventListener(){}});
+        vm.runInContext('window=top=globalThis; const native=Date;',doc);
+        documents.set(tabId,doc);
+      }
+      const result=vm.runInContext('('+func.toString()+')',documents.get(tabId))(...args);
+      if (badDate && func.name==='readPageZone') result.local[2]++;
+      return [{documentId:'fixture-'+tabId,result}];
+    }},
     storage:{session:storage(session),local:storage(local)},
     permissions:{
       onRemoved:event(),
@@ -151,6 +165,8 @@ async function exercise(firefox) {
   assert.deepEqual(external,[]);
   assert.equal((await command('vpn')).state.mode,'vpn');
   assert.equal(external.length,1);
+  assert.equal(session['clock:7'].instant,undefined);
+  assert.equal(session['clock:7'].local,undefined);
   assert.deepEqual(alarms.get('network-clock'),{periodInMinutes:1});
   await alarm();
   assert.equal(external.length,2);
@@ -190,6 +206,38 @@ async function exercise(firefox) {
   assert.equal(session['clock:7'].zone,'Europe/Paris');
   assert.equal(external.length,3);
   await command('reset');
+  badDate=true;
+  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'page');
+  assert.equal(session['clock:7'],undefined);
+  assert.equal(vm.runInContext('Date===native',documents.get(7)),true);
+  badDate=false;
+  await command('zone',{zone:'Europe/Paris'});
+  rejectClock=true;
+  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'page');
+  assert.equal(session['clock:7'],undefined);
+  assert.equal(vm.runInContext('Date===native',documents.get(7)),true);
+  rejectClock=false;
+
+  await command('vpn');
+  const count = external.length;
+  api.tabs.onUpdated.send(tab.id,{status:'complete'});
+  await tick();
+  assert.equal(external.length,count);
+  session['clock:7'].checkedAt-=61000;
+  const resume=delayNextLookup();
+  api.tabs.onUpdated.send(tab.id,{status:'complete'});
+  await tick();
+  assert.equal(external.length,count+1);
+  resume(Response.json({timezone:'Pacific/Kiritimati'}));
+  await tick();
+  assert.equal(session['clock:7'].zone,'Pacific/Kiritimati');
+  allowed=false;
+  api.tabs.onUpdated.send(tab.id,{status:'complete'});
+  await tick();
+  assert.equal(session['clock:7'],undefined);
+  assert.equal(vm.runInContext('Date===native',documents.get(7)),true);
+  assert.equal(external.length,count+1);
+  allowed=true;
   for (const cancel of ['revoke','late','reset','close','navigate']) {
     const before = external.length;
     const complete = delayNextLookup();

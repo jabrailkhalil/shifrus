@@ -249,10 +249,10 @@ async function verifyPageZone() {
   if (seq !== checkSerial || privacyOpen) return;
   label.dataset.failed = String(!valid);
   label.textContent = !valid
-    ? t('Could not confirm the time zone on this page.', 'Не удалось подтвердить пояс на странице.')
+    ? t('Could not verify the date, time and zone.', 'Не удалось проверить дату, время и пояс.')
     : ownZone === expected
-      ? t('Page and browser agree.', 'Пояс страницы совпадает с браузером.')
-      : t('Page only. Background workers may still see ', 'Фоновые процессы сайта могут видеть пояс браузера · ') + ownZone + '.';
+      ? t('Page date, time and zone verified.', 'Дата, время и пояс страницы проверены.')
+      : t('Page date and time verified. Workers may still see ', 'Дата и время страницы проверены. Фоновые процессы могут видеть пояс браузера · ') + ownZone + '.';
   if(valid && state?.route==='match')label.textContent=t('Routing rules match. ','Правила маршрутизации совпали. ')+label.textContent;
   label.hidden = false;
 }

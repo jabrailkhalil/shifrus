@@ -143,7 +143,9 @@ func ValidateTimezone(tz string) error {
 	if tz == "" || len(tz) > 64 {
 		return errors.New("invalid timezone length")
 	}
-	if strings.HasPrefix(tz, "/") || strings.HasSuffix(tz, "/") || strings.Contains(tz, "..") {
+	// Go accepts "Local" as the device zone. A network response must never select it.
+	if (tz != "UTC" && !strings.Contains(tz, "/")) || strings.Contains(tz, "//") ||
+		strings.HasPrefix(tz, "/") || strings.HasSuffix(tz, "/") || strings.Contains(tz, "..") {
 		return errors.New("invalid timezone path")
 	}
 	for i := 0; i < len(tz); i++ {

@@ -379,7 +379,8 @@ static void setShieldMode(int mode) {
         @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
         @"visible('linkInstalled') && visible('prepareExtension') && !visible('extensionDir') && !el('linkInstalled').disabled",
         @"visible('basicList') && !!el('basicList').querySelector('details[open]') && el('basicList').children.length>=5 && !el('basicList').textContent.includes('Windows')",
-        @"visible('safariFilter') && visible('safariOpen') && el('pcTitle').textContent==='Safari' && el('privacySafari').textContent.includes('hosts')"
+        @"visible('safariFilter') && visible('safariOpen') && el('pcTitle').textContent==='Safari' && el('privacySafari').textContent.includes('hosts')",
+        @"visible('protection') && visible('protect') && !visible('privacySafari') && clockValues(new Date('2026-12-31T10:00:00Z'),'Pacific/Kiritimati').time==='00:00:00'"
     ];
     NSArray *actions = @[
         @"void 0",
@@ -390,11 +391,12 @@ static void setShieldMode(int mode) {
         @"changeView('privacy'); showPrivacy('hub'); el('navSafari').click()"
     ];
     NSArray *files = @[@"shifrus-smoke.png", @"shifrus-settings.png", @"shifrus-filter.png",
-                        @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png", @"shifrus-safari.png"];
+                        @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png", @"shifrus-safari.png", @"shifrus-return.png"];
     NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return %@})()", checks[page]];
     [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
-        BOOL selection = page > 1 || (self.strip.home.enabled && self.strip.settings.enabled &&
-            (self.strip.home.state == NSControlStateValueOn) == (page == 0) &&
+        BOOL atHome = page == 0 || page + 1 == files.count;
+        BOOL selection = (!atHome && page > 1) || (self.strip.home.enabled && self.strip.settings.enabled &&
+            (self.strip.home.state == NSControlStateValueOn) == atHome &&
             (self.strip.settings.state == NSControlStateValueOn) == (page == 1));
         if (error || ![value boolValue] || !selection) {
             if (error) {NSLog(@"Shifrus page %ld: WebKit error %ld", (long)page, (long)error.code);stopMainRunLoop();return;}
@@ -450,6 +452,9 @@ static void setShieldMode(int mode) {
                 } else if (page == 0) {
                     [self.strip.settings performClick:nil];
                     [self smokePage:1];
+                } else if (page + 2 == files.count) {
+                    [self.strip.home performClick:nil];
+                    [self smokePage:page+1];
                 } else {
                     [self.web evaluateJavaScript:[actions[page] stringByAppendingString:@";void 0"]
                             completionHandler:^(id unused, NSError *clickError) {

@@ -39,7 +39,7 @@ func TestValidateTimezone(t *testing.T) {
 		}
 	}
 
-	invalid := []string{"", "Europe/Amsterdam;rm -rf", "../etc/passwd", "/Europe/Berlin", "Mars/Olympus", "Europe/Berlin\x00"}
+	invalid := []string{"", "Local", "Europe//Berlin", "+03:00", "Europe/Amsterdam;rm -rf", "../etc/passwd", "/Europe/Berlin", "Mars/Olympus", "Europe/Berlin\x00"}
 	for _, tz := range invalid {
 		if err := ValidateTimezone(tz); err == nil {
 			t.Errorf("ValidateTimezone(%q) expected error, got nil", tz)

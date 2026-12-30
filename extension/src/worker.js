@@ -1,7 +1,7 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
-import {origins, networkZone, checkedZone, clockAccess} from './region.js';
+import {origins, networkZone, checkedZone, clockAccess, readPageZone, matchesPageZone} from './region.js';
 import {startFirefoxBridge} from './firefox-bridge.js';
 
 const key = id => 'clock:' + id;
@@ -63,11 +63,24 @@ async function currentOrigin(id, active = false) {
 }
 
 async function write(id, operation, settings) {
-  const result = await api.scripting.executeScript({
-    target: {tabId: id}, world: 'MAIN', func: setPageClock,
-    args: [operation.origin, settings], ...(api.runtime.getBrowserInfo ? {} : {injectImmediately: true})
+  const script = (func,...args) => api.scripting.executeScript({
+    target: {tabId: id}, world:'MAIN', func, args:[operation.origin,...args],
+    ...(api.runtime.getBrowserInfo ? {} : {injectImmediately:true})
   });
-  if (result[0]?.result !== true) throw new Error('page');
+  // A positive return from MAIN is insufficient. Verify the calendar in the
+  // extension process before showing a successful badge. Never store samples.
+  try {
+    const [applied] = await script(setPageClock, settings);
+    if (applied?.result !== true) throw Error('page');
+    if (!settings?.zone) return;
+    const [read] = await script(readPageZone);
+    if ((applied.documentId && read?.documentId !== applied.documentId) ||
+        !matchesPageZone(read?.result,settings.zone)) throw Error('page');
+  } catch {
+    if (settings) await script(setPageClock,null).catch(()=>{});
+    await save(id,null);
+    throw Error('page');
+  }
 }
 
 async function save(id, state) {
@@ -123,6 +136,9 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
       await write(id,state,null).catch(()=>{});
       throw Error('offline');
     }
+    // Only the session's last successful lookup time is retained. A sleeping
+    // browser can delay alarms and resume on a different VPN exit.
+    if (zone) state.checkedAt = Date.now();
     await save(id, state);
     return state;
   } finally {
@@ -215,7 +231,15 @@ api.tabs.onUpdated.addListener((id, change) => {
     if (filter && filter !== origin) await setFilter(id, filter, false);
     if (!state) return;
     if (origin !== state.origin) return save(id,null);
-    if (state.verify && state.mode==='vpn') return sync(id,origin,state);
+    if (state.mode==='vpn' && !state.offline) {
+      const age = Date.now() - state.checkedAt;
+      if (state.verify || !(age >= 0 && age < 60000)) return sync(id,origin,state);
+      // The removal event may still be queued after a permission change.
+      if (!await api.permissions.contains(clockAccess(!!checkRoute,state.verify))) {
+        await write(id,state,null);
+        return save(id,null);
+      }
+    }
     if (!state.offline) await write(id, state, {zone:state.zone || null, offset:state.offset});
   }).catch(() => save(id,null));
 });

@@ -30,10 +30,65 @@ test('Time check reads the expected origin only and requires matching zone AND o
   assert.equal(matchesPageZone({...stamp,offset:-330},'Asia/Kathmandu'),false);
   assert.equal(matchesPageZone({zone:'Asia/Tokyo',offset:-345},'Asia/Kathmandu'),false);
   assert.equal(matchesPageZone({zone:'<img onerror=alert()>',offset:0},'UTC'),false);
-  assert.equal(matchesPageZone({zone:'UTC',offset:0},'UTC'),true);
-  const zone='America/New_York';
-  assert.equal(matchesPageZone({zone,offset:240},zone,Date.UTC(2026,6,9)),true);
-  assert.equal(matchesPageZone({zone,offset:240},zone,Date.UTC(2026,0,9)),false);
+  assert.equal(matchesPageZone({zone:'UTC',offset:0},'UTC'),false);
+  assert.equal(matchesPageZone({...stamp,instant:stamp.instant-86400000},stamp.zone),false);
+  for (const key of ['local','formatted']) {
+    const changed = structuredClone(stamp);
+    changed[key][2]++;
+    assert.equal(matchesPageZone(changed,stamp.zone),false);
+  }
+});
+
+test('one instant across the date line, leap day, DST gaps and repeated hours',()=>{
+  const {read,apply}=documentClock();
+  const sample=read('('+readPageZone.toString()+')');
+  for (const [zone,iso,local,offset] of [
+    ['Pacific/Kiritimati','2026-12-31T10:00:00Z',[2027,1,1,0,0,0,5],-840],
+    ['Pacific/Honolulu','2026-12-31T10:00:00Z',[2026,12,31,0,0,0,4],600],
+    ['Asia/Kathmandu','2024-02-28T18:15:00Z',[2024,2,29,0,0,0,4],-345],
+    ['America/New_York','2026-03-08T06:59:59Z',[2026,3,8,1,59,59,0],300],
+    ['America/New_York','2026-03-08T07:00:00Z',[2026,3,8,3,0,0,0],240],
+    ['America/New_York','2026-11-01T05:30:00Z',[2026,11,1,1,30,0,0],240],
+    ['America/New_York','2026-11-01T06:30:00Z',[2026,11,1,1,30,0,0],300],
+  ]) {
+    const now=Date.parse(iso);
+    read('native.now=()=>'+now);
+    assert.ok(apply({zone,offset:0}));
+    const value=sample('https://demo.test');
+    assert.deepEqual([...value.local],local);
+    assert.equal(value.offset,offset);
+    assert.ok(matchesPageZone(value,zone,now+1200));
+    assert.equal(read('new Date().toISOString()'),new Date(now).toISOString());
+  }
+});
+
+test('existing dates and cached formatters follow a zone change and reset with the document',()=>{
+  const {read,apply,leave}=documentClock();
+  read('const oldDate = new Date("2026-12-31T11:00Z"); const previous = Date.prototype.getDate');
+  assert.ok(apply({zone:'Pacific/Kiritimati',offset:0}));
+  read('const cached = new Intl.DateTimeFormat("en-GB"); const show = cached.format; const utc = new Intl.DateTimeFormat("en-GB",{timeZone:"UTC"})');
+  assert.equal(read('oldDate.getDate()'),1);
+  assert.equal(read('show(oldDate)'),'01/01/2027');
+  assert.equal(read('utc.format(oldDate)'),'31/12/2026');
+  assert.ok(apply({zone:'America/Los_Angeles',offset:0}));
+  assert.equal(read('show(oldDate)'),'31/12/2026');
+  assert.equal(read('oldDate.getDate()'),31);
+  assert.equal(read('oldDate.getHours()'),3);
+  assert.equal(read('oldDate.toLocaleDateString("en-GB")'),'31/12/2026');
+  assert.ok(apply({zone:'Asia/Tokyo',offset:0}));
+  leave();
+  assert.ok(read('Date===native && Date.prototype.getDate===previous && Intl.DateTimeFormat===fmt'));
+  assert.equal(read('show(oldDate)'),read('oldDate.toLocaleDateString("en-GB")'));
+});
+
+test('rejects invalid provider timezone identifiers and oversized documents',async t=>{
+  for (const data of [{timezone:'+12:00'},{timezone:'invalid/zone'},{timezone:'UTC',extra:'x'.repeat(33000)}]) {
+    const mock=t.mock.method(globalThis,'fetch',async()=>Response.json(data));
+    await assert.rejects(networkZone(undefined,1),/offline/);
+    mock.mock.restore();
+  }
+  t.mock.method(globalThis,'fetch',async()=>Response.json({success:true,timezone:{id:'Pacific/Kiritimati'}}));
+  assert.equal(await networkZone(undefined,2),'Pacific/Kiritimati');
 });
 
 test('manual time is a moving offset, does not change timestamps or zone, and resets exactly',()=>{

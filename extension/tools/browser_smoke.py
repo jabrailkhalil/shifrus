@@ -1,4 +1,4 @@
-"""CI only. Exercise the shipped DNR module in temporary Chromium and Firefox extensions."""
+"""CI only. Exercise the shipped clock and DNR modules in temporary test extensions."""
 
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -25,11 +25,41 @@ SCENARIO = r"""
 import {claudeFilter, claudeRuleID} from './claude-filter.js';
 import {domains} from './domains.js';
 import {setFilter, filterCommand} from './privacy.js';
+import {setPageClock} from './clock.js';
+import {readPageZone, matchesPageZone} from './region.js';
 const api = globalThis.browser ?? globalThis.chrome;
 const dnr = api.declarativeNetRequest;
 const set = claudeFilter(api);
 const states = [];
 let phase = 'start';
+
+function checkClock() {
+  // Use only our disposable test page. No VPN lookup or site access.
+  const origin = location.origin;
+  const D = Date, F = Intl.DateTimeFormat, getDay = D.prototype.getDay;
+  const date = new D('2026-12-31T10:00:00Z'), before = date.toString();
+  const check = (zone, offset, year, day) => {
+    phase = 'clock-' + zone;
+    if (!setPageClock(origin,{zone,offset:0})) throw Error();
+    if (date.getTimezoneOffset() !== offset || date.getFullYear() !== year ||
+        date.getDate() !== day || date.getHours() !== 0 ||
+        date.toISOString() !== '2026-12-31T10:00:00.000Z' ||
+        !matchesPageZone(readPageZone(origin),zone)) throw Error();
+  };
+  try {
+    check('Pacific/Kiritimati',-840,2027,1);
+    const format = new Intl.DateTimeFormat('en-GB',{year:'numeric'}).format;
+    const utc = new Intl.DateTimeFormat('en-GB',{year:'numeric',timeZone:'UTC'});
+    if (format(date) !== '2027' || utc.format(date) !== '2026') throw Error();
+    check('Pacific/Honolulu',600,2026,31);
+    if (format(date) !== '2026') throw Error();
+  } finally {
+    setPageClock(origin,null);
+  }
+  phase = 'clock-reset';
+  if (Date !== D || Intl.DateTimeFormat !== F || D.prototype.getDay !== getDay ||
+      date.toString() !== before) throw Error();
+}
 
 async function checkRegions() {
   phase = 'optional-permissions';
@@ -93,6 +123,7 @@ try {
   await step(true,'on');
   await step(false,'off');
   await checkTabFilter();
+  checkClock();
   await checkRegions();
   document.title = 'Shifrus DNR PASS ' + states.join('/');
 } catch {
