@@ -538,3 +538,6 @@ html[data-platform=darwin] .onStart #pcButton,
 html[data-platform=darwin] .onChoices #macSection{order:-1}
 html[data-platform=darwin] :is(.onStart,.onChoices) #pcButton:hover{background:#ffffff13}
 html[data-platform=darwin] .onStart #updateBtn{min-width:0;overflow:hidden}
+html[data-title-strip=native] :is(.onStart,.onChoices) .topbar:not(:has(.update-pill:not(.hidden))){display:none}
+html[data-title-strip=native] .topbar :is(#pcButton,#macSection){display:none!important}
+html[data-title-strip=native] .onChoices .app{padding-top:18px}

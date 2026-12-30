@@ -4,8 +4,9 @@ package main
 
 /*
 #cgo darwin CFLAGS: -x objective-c -fobjc-arc -fblocks
-#cgo darwin LDFLAGS: -framework Cocoa -framework WebKit
+#cgo darwin LDFLAGS: -framework Cocoa -framework WebKit -framework QuartzCore
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <stdatomic.h>
 #include <stdint.h>
@@ -32,11 +33,81 @@ static void stopMainRunLoop(void) {
     if (event) [NSApp postEvent:event atStart:YES];
 }
 
-// AppKit keeps its accessible traffic lights and window shortcuts.
-static const CGFloat titleHeight = 32;
+// One title strip owns both destinations. Never place a WebKit hit target
+// underneath a system title bar or replace the icon of a focused button.
+static const CGFloat titleHeight = 52;
+@interface ShifrusWindow : NSWindow
+@end
+@implementation ShifrusWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return YES; }
+- (void)performClose:(id)sender {
+    if (!self.attachedSheet && [self.delegate windowShouldClose:self]) [self close];
+}
+- (void)performMiniaturize:(id)sender {
+    if (!self.attachedSheet) [self miniaturize:sender];
+}
+@end
+
+@interface NavigationButton : NSButton
+@end
+@implementation NavigationButton
+- (void)drawRect:(NSRect)dirty {
+    BOOL active = self.state == NSControlStateValueOn;
+    NSColor *color = active ? [NSColor colorWithSRGBRed:0.54 green:0.91 blue:0.78 alpha:1]
+                            : [NSColor colorWithWhite:0.80 alpha:1];
+    if (!self.enabled) color = [color colorWithAlphaComponent:0.45];
+    BOOL pressed = [self.cell isHighlighted];
+    if (active || pressed) {
+        [[color colorWithAlphaComponent:pressed?0.21:0.12] setFill];
+        NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,0.5,0.5) xRadius:9 yRadius:9];
+        [path fill];
+        [[color colorWithAlphaComponent:0.16] setStroke];
+        [path stroke];
+    }
+    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium],
+                            NSForegroundColorAttributeName:color};
+    NSSize size = [self.title sizeWithAttributes:attrs];
+    CGFloat x = floor((NSWidth(self.bounds)-size.width-21)/2);
+    NSImageSymbolConfiguration *config = [NSImageSymbolConfiguration configurationWithHierarchicalColor:color];
+    NSImage *icon = [self.image imageWithSymbolConfiguration:config];
+    [icon drawInRect:NSMakeRect(x,NSMidY(self.bounds)-7.5,15,15) fromRect:NSZeroRect
+           operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    [self.title drawAtPoint:NSMakePoint(x+21,floor((NSHeight(self.bounds)-size.height)/2)) withAttributes:attrs];
+}
+@end
+
 @interface ShifrusTitleStrip : NSView
+@property (nonatomic, strong) NavigationButton *settings;
+@property (nonatomic, strong) NavigationButton *home;
 @end
 @implementation ShifrusTitleStrip
+- (NavigationButton *)item:(NSString *)title symbol:(NSString *)symbol frame:(NSRect)frame {
+    NavigationButton *button = [[NavigationButton alloc] initWithFrame:frame];
+    [button setButtonType:NSButtonTypeToggle];
+    button.bordered = NO;
+    button.title = title;
+    button.toolTip = title;
+    button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    [button setAccessibilityLabel:title];
+    button.enabled = NO;
+    [self addSubview:button];
+    return button;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        for (NSInteger i=0; i<2; ++i) {
+            NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
+            NSButton *control = [NSWindow standardWindowButton:i?NSWindowMiniaturizeButton:NSWindowCloseButton forStyleMask:mask];
+            [control setFrameOrigin:NSMakePoint(15+21*i, floor((titleHeight-NSHeight(control.frame))/2))];
+            control.action = i?@selector(performMiniaturize:):@selector(performClose:);
+            [self addSubview:control];
+        }
+        self.settings = [self item:prefersRussian()?@"Настройки":@"Settings" symbol:@"slider.horizontal.3" frame:NSMakeRect(171,10,106,32)];
+        self.home = [self item:prefersRussian()?@"Домой":@"Home" symbol:@"house.fill" frame:NSMakeRect(281,10,85,32)];
+    }
+    return self;
+}
 - (BOOL)mouseDownCanMoveWindow { return YES; }
 - (void)mouseDown:(NSEvent *)event { [self.window performWindowDragWithEvent:event]; }
 - (void)drawRect:(NSRect)dirty {
@@ -48,15 +119,17 @@ static const CGFloat titleHeight = 32;
         NSForegroundColorAttributeName:[NSColor colorWithWhite:0.9 alpha:1]};
     NSString *title = @"Shifrus";
     NSSize size = [title sizeWithAttributes:attrs];
-    CGFloat x = NSMidX(self.bounds) - (size.width+19)/2;
+    CGFloat x = 70;
     NSImage *shield = [NSImage imageWithSystemSymbolName:@"shield.lefthalf.filled" accessibilityDescription:nil];
-    if (shield) [shield drawInRect:NSMakeRect(x,9,13,14)];
+    if (shield) [[shield imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:NSColor.whiteColor]]
+                    drawInRect:NSMakeRect(x,19,13,14)];
     [title drawAtPoint:NSMakePoint(x+19,floor((titleHeight-size.height)/2)) withAttributes:attrs];
 }
 @end
 
-@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate>
+@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property (nonatomic, strong) NSWindow *window;
+@property (nonatomic, strong) ShifrusTitleStrip *strip;
 @property (nonatomic, strong) NSStatusItem *status;
 @property (nonatomic, strong) WKWebView *web;
 @property (nonatomic, strong) NSURL *startURL;
@@ -104,7 +177,29 @@ static void setShieldMode(int mode) {
 
 @implementation AppWindowDelegate
 
+- (void)navigate:(NSButton *)sender {
+    if (self.closing || self.window.attachedSheet || !self.web) return;
+    if (sender != self.strip.settings && sender != self.strip.home) return;
+    // Let the page reflect an accepted transition, including a cancelled edit.
+    [sender setState:[sender state] == NSControlStateValueOn ? NSControlStateValueOff : NSControlStateValueOn];
+    [self.web evaluateJavaScript:sender == self.strip.settings ? @"macNavigate('settings')" : @"macNavigate('home')" completionHandler:nil];
+}
+
+// Web content can only reflect selection and availability. It cannot issue
+// native commands, pass arguments, or trigger a navigation through this channel.
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (message.webView != self.web || !message.frameInfo.mainFrame || ![message.name isEqual:@"navigation"] ||
+        ![message.body isKindOfClass:NSString.class]) return;
+    NSString *value = message.body;
+    if (![@[@"home",@"settings",@"other",@"busy"] containsObject:value]) return;
+    self.strip.settings.enabled = self.strip.home.enabled = ![value isEqual:@"busy"];
+    self.strip.home.state = [value isEqual:@"home"] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.strip.settings.state = [value isEqual:@"settings"] ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
 - (void)discardRenderer {
+    [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"navigation"];
+    self.strip.settings.enabled = self.strip.home.enabled = NO;
     self.startURL = nil;
     self.web.navigationDelegate = nil;
     self.web.UIDelegate = nil;
@@ -141,6 +236,7 @@ static void setShieldMode(int mode) {
     // document to another fragment alone would only update its hash.
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+    [config.userContentController addScriptMessageHandler:self name:@"navigation"];
     NSRect frame = self.window.contentView.bounds;
     frame.size.height -= titleHeight;
     WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
@@ -277,8 +373,8 @@ static void setShieldMode(int mode) {
 
 - (void)smokePage:(NSInteger)page {
     NSArray *checks = @[
-        @"!location.hash && document.documentElement.dataset.session==='connected' && document.documentElement.dataset.platform==='darwin' && document.documentElement.dataset.ready==='yes' && visible('protection') && visible('protect') && el('basicTitle').textContent.trim().length>0 && !el('pcButton').disabled && visible('macSection') && el('pcButton').getBoundingClientRect().right < el('macSection').getBoundingClientRect().left",
-        @"visible('follow-network') && visible('macSection') && el('macSection').getBoundingClientRect().right < el('pcButton').getBoundingClientRect().left && !el('follow-network').disabled && !visible('follow-ads') && el('checkVersion').disabled",
+        @"!location.hash && document.documentElement.dataset.session==='connected' && document.documentElement.dataset.platform==='darwin' && document.documentElement.dataset.titleStrip==='native' && document.documentElement.dataset.ready==='yes' && visible('protection') && visible('protect') && el('basicTitle').textContent.trim().length>0 && !visible('pcButton') && !visible('macSection')",
+        @"visible('follow-network') && !visible('macSection') && !visible('pcButton') && !el('follow-network').disabled && !visible('follow-ads') && el('checkVersion').disabled",
         @"visible('shieldDetails') && !el('shieldBody').hidden && el('shieldGroups').children.length>=3",
         @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
         @"visible('linkInstalled') && visible('prepareExtension') && !visible('extensionDir') && !el('linkInstalled').disabled",
@@ -286,7 +382,7 @@ static void setShieldMode(int mode) {
         @"visible('safariFilter') && visible('safariOpen') && el('pcTitle').textContent==='Safari' && el('privacySafari').textContent.includes('hosts')"
     ];
     NSArray *actions = @[
-        @"el('pcButton').click()",
+        @"void 0",
         @"el('choiceFilter').click()",
         @"el('shieldDetails').click(); el('shieldSearch').value='analytics'; el('shieldSearch').dispatchEvent(new Event('input'))",
         @"openFirefoxSetup()",
@@ -297,7 +393,10 @@ static void setShieldMode(int mode) {
                         @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png", @"shifrus-safari.png"];
     NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return %@})()", checks[page]];
     [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
-        if (error || ![value boolValue]) {
+        BOOL selection = page > 1 || (self.strip.home.enabled && self.strip.settings.enabled &&
+            (self.strip.home.state == NSControlStateValueOn) == (page == 0) &&
+            (self.strip.settings.state == NSControlStateValueOn) == (page == 1));
+        if (error || ![value boolValue] || !selection) {
             if (error) {NSLog(@"Shifrus page %ld: WebKit error %ld", (long)page, (long)error.code);stopMainRunLoop();return;}
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
                 [self smokePage:page];
@@ -316,7 +415,26 @@ static void setShieldMode(int mode) {
         if (page == 0) fprintf(stderr, "Shifrus WKWebView session recovery passed\n");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *problem) {
-                NSBitmapImageRep *bits = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
+                NSRect header = self.strip.bounds;
+                if (NSMaxX(self.strip.settings.frame) >= NSMinX(self.strip.home.frame) ||
+                    !NSContainsRect(header,self.strip.home.frame) ||
+                    NSIntersectsRect(self.strip.frame, self.web.frame) ||
+                    (self.window.styleMask & NSWindowStyleMaskTitled)) {
+                    fprintf(stderr,"Shifrus window geometry failed\n");
+                    stopMainRunLoop(); return;
+                }
+                // WKWebView snapshots omit native controls. Include the AppKit
+                // strip at its actual size for visual review without screen access.
+                NSBitmapImageRep *bar = [self.strip bitmapImageRepForCachingDisplayInRect:header];
+                [self.strip cacheDisplayInRect:header toBitmapImageRep:bar];
+                NSSize size = self.window.contentView.bounds.size;
+                NSImage *whole = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect area) {
+                    [[NSBezierPath bezierPathWithRoundedRect:area xRadius:16 yRadius:16] addClip];
+                    [image drawInRect:self.web.frame];
+                    [bar drawInRect:self.strip.frame];
+                    return YES;
+                }];
+                NSBitmapImageRep *bits = image && bar ? [NSBitmapImageRep imageRepWithData:whole.TIFFRepresentation] : nil;
                 NSData *png = [bits representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
                 NSString *path = files[page];
                 if (problem || !png || bits.pixelsWide < 300 || bits.pixelsHigh < 350 ||
@@ -329,6 +447,9 @@ static void setShieldMode(int mode) {
                 if (page + 1 == files.count) {
                     self.smokeDone = YES;
                     stopMainRunLoop();
+                } else if (page == 0) {
+                    [self.strip.settings performClick:nil];
+                    [self smokePage:1];
                 } else {
                     [self.web evaluateJavaScript:[actions[page] stringByAppendingString:@";void 0"]
                             completionHandler:^(id unused, NSError *clickError) {
@@ -365,6 +486,8 @@ static int runNativeWebView(uintptr_t source, int tray, int smoke) {
         appItem.submenu = menu;
         [menu addItemWithTitle:prefersRussian()?@"Закрыть окно":@"Close Window"
                     action:@selector(performClose:) keyEquivalent:@"w"];
+        [menu addItemWithTitle:prefersRussian()?@"Свернуть":@"Minimize"
+                       action:@selector(performMiniaturize:) keyEquivalent:@"m"];
         [menu addItemWithTitle:prefersRussian()?@"Скрыть Shifrus":@"Hide Shifrus"
                     action:@selector(hide:) keyEquivalent:@"h"];
         [menu addItem:[NSMenuItem separatorItem]];
@@ -381,23 +504,32 @@ static int runNativeWebView(uintptr_t source, int tray, int smoke) {
         [edit addItemWithTitle:prefersRussian()?@"Выбрать всё":@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
         app.mainMenu = bar;
 
-        NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView;
-        NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,380,500+titleHeight)
+        NSWindowStyleMask style = NSWindowStyleMaskBorderless | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
+        NSWindow *window = [[ShifrusWindow alloc] initWithContentRect:NSMakeRect(0,0,380,500+titleHeight)
                       styleMask:style backing:NSBackingStoreBuffered defer:NO];
         window.releasedWhenClosed = NO;
         window.title = @"Shifrus";
-        window.titleVisibility = NSWindowTitleHidden;
-        window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+        window.opaque = NO;
+        window.backgroundColor = NSColor.clearColor;
+        window.contentView.wantsLayer = YES;
+        window.contentView.layer.cornerRadius = 16;
+        window.contentView.layer.cornerCurve = kCACornerCurveContinuous;
+        window.contentView.layer.masksToBounds = YES;
+        window.contentView.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.14].CGColor;
+        window.contentView.layer.borderWidth = 0.75;
         window.movableByWindowBackground = NO;
         window.hasShadow = YES;
         ShifrusTitleStrip *strip = [[ShifrusTitleStrip alloc] initWithFrame:NSMakeRect(0,500,380,titleHeight)];
         strip.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
         [window.contentView addSubview:strip];
-        window.titlebarAppearsTransparent = YES;
-        window.backgroundColor = [NSColor colorWithSRGBRed:13.0/255 green:13.0/255 blue:15.0/255 alpha:1];
+        window.contentView.layer.backgroundColor = [NSColor colorWithSRGBRed:13.0/255 green:13.0/255 blue:15.0/255 alpha:1].CGColor;
         [window center];
         owner = [AppWindowDelegate new];
         owner.window = window;
+        owner.strip = strip;
+        for (NSButton *button in strip.subviews) button.target = window;
+        strip.settings.target = strip.home.target = owner;
+        strip.settings.action = strip.home.action = @selector(navigate:);
         owner.source = source;
         owner.requestedTray = tray != 0;
         owner.smoke = smoke != 0;

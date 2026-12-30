@@ -1,6 +1,20 @@
 "use strict";
 
 const pcName=word("Settings","Настройки");
+// AppKit calls this only from its two persistent navigation controls.
+// Leave the normal web buttons in place when there is no native title strip.
+function macNavigate(destination) {
+  if (!onMac || !state.data?.hasPCPrivacy || state.busy || linkBusy ||
+      changing || basicWriting || shieldBusy || loginBusy) return;
+  const target=destination==="home" ? (state.hasBasic?"start":"home") :
+    destination==="settings" ? "privacy" : null;
+  if (!target) return;
+  if (state.view==="privacy" && pcScreen==="Shield" && !el("shieldActions").hidden &&
+      !confirm(word("Discard unsaved filter changes?","Отменить несохранённые изменения фильтра?"))) return;
+  if (target==="privacy" && state.view==="privacy") {
+    showPrivacy(state.hasBasic?"Choice":"hub");
+  } else if (target!==state.view) changeView(target);
+}
 function updateSettingsButton(){
   const home=state.view==="privacy", root=home && pcScreen===(state.hasBasic?"Choice":"hub");
   const button=el("pcButton"), label=home?word("Home","Домой"):pcName;
@@ -12,6 +26,14 @@ function updateSettingsButton(){
   if(home)el("profileMode").hidden=root;
   if(onMac){
     const current=el("macSection");
+    const navigation=window.webkit?.messageHandlers?.navigation;
+    if(navigation){
+      current.hidden=button.hidden=true;
+      document.documentElement.dataset.titleStrip="native";
+      navigation.postMessage(!state.data?.hasPCPrivacy || state.busy ? "busy" :
+        home ? "settings" : state.view===(state.hasBasic?"start":"home") ? "home" : "other");
+      return;
+    }
     current.hidden=button.hidden||!(root||state.view==="start");
     if(!current.hidden && current.dataset.view!==state.view){
       current.dataset.view=state.view;
