@@ -47,9 +47,9 @@ test("Safari is absent from Windows tools",()=>{
   assert.deepEqual(calls,[]);
 });
 
-test("Safari reports the two independent states, refreshes on return and opens settings only on click",async()=>{
+test("Safari reports four independent states, refreshes on return and opens settings only on click",async()=>{
   const messages=[];
-  let answer={easy:"on",ru:"off"};
+  let answer={easy:"on",ru:"off",privacy:"on",away:"off"};
   const {el,calls,window}=panel(true,true,{async postMessage(method){
     messages.push(method);
     return method==="settings"?true:answer;
@@ -60,12 +60,16 @@ test("Safari reports the two independent states, refreshes on return and opens s
   await tick();
   assert.equal(el("safari-easy").textContent,"Включён");
   assert.equal(el("safari-ru").textContent,"Выключен");
+  assert.equal(el("safari-privacy").textContent,"Включён");
+  assert.equal(el("safari-away").textContent,"Выключен");
   await el("safariOpen").onclick();
   answer={ru:"on"};
   window.onfocus();
   await tick();
   assert.equal(el("safari-easy").textContent,"Нет данных");
   assert.equal(el("safari-ru").textContent,"Включён");
+  assert.equal(el("safari-privacy").textContent,"Нет данных");
+  assert.equal(el("safari-away").textContent,"Нет данных");
   assert.deepEqual(messages,["status","settings","status"]);
   assert.deepEqual(calls,[]);
 });

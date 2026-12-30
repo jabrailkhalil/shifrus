@@ -60,7 +60,7 @@ func TestSeparateBrowserManifests(t *testing.T) {
 			}
 			Version string
 		}
-		if json.Unmarshal(b, &mf) != nil || mf.Version != "1.4.9" {
+		if json.Unmarshal(b, &mf) != nil || mf.Version != "1.4.10" {
 			t.Fatal("manifest mismatch")
 		}
 		if (flavor == "firefox") != (len(mf.Background.Scripts) == 1) || (flavor == "chromium") != (mf.Background.Worker == "worker.js") {

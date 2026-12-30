@@ -208,7 +208,7 @@ shield.addEventListener('change',()=>privacy('filter'));
 alias.addEventListener('change',()=>privacy('filter'));
 refresh.addEventListener('click',()=>privacy('stats'));
 const adsView=byId('adsView'), master=byId('adEnabled'), site=byId('adSite');
-const lists={easy:byId('adEasy'),ru:byId('adRu')};
+const lists={easy:byId('adEasy'),ru:byId('adRu'),privacy:byId('adPrivacy'),away:byId('adAway')};
 const retry=byId('adRetry'), clearPauses=byId('adClear');
 let ads,changingAds=false;
 adsView.textContent=t('AdBlock','Реклама');
@@ -216,10 +216,12 @@ byId('adTitle').textContent=t('Block ads','Блокировка рекламы')
 byId('adSources').textContent=t('Sources','Источники');
 byId('easyNote').textContent=t('International','Международный');
 byId('ruNote').textContent=t('Russian-language sites','Русскоязычные сайты');
+byId('privacyNote').textContent=t('Trackers and analytics','Трекеры и аналитика');
+byId('awayNote').textContent=t('Ad networks and metrics','Рекламные сети и метрики');
 for (const name of Object.keys(lists)) byId(name+'Size').textContent=counts[name].toLocaleString(ru?'ru':'en');
 retry.textContent=t('Refresh','Обновить');
-byId('adHelp').textContent=t('Local domain lists. Filters third-party requests. Reload the page after changes. Tab protection works separately.',
-  'Локальные списки доменов. Фильтруются сторонние запросы. После изменений обновите страницу. Защита вкладки работает отдельно.');
+byId('adHelp').textContent=t('Local lists for third-party requests. Reload the page after changes. Tab protection works separately.',
+  'Локальные списки для сторонних запросов. После изменений обновите страницу. Защита вкладки работает отдельно.');
 function drawAds() {
   const ready=!!ads && !changingAds;
   const active=ready && ads.enabled && !ads.mismatch && !ads.paused;

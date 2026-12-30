@@ -97,10 +97,10 @@ if(onMac){
   check.id="safariCheck";
   const ads=pcText("article",""),header=pcText("div",""),guide=pcText("p","");
   ads.className="pcStack";
-  header.append(pcText("strong",word("Block ads","Блокировка рекламы")),check);
+  header.append(pcText("strong",word("Ads and trackers","Реклама и трекеры")),check);
   ads.append(header);
   const statuses=new Map();
-  for(const [key,name] of [["easy","EasyList"],["ru","RU AdList"]]){
+  for(const [key,name] of [["easy","EasyList"],["ru","RU AdList"],["privacy","EasyPrivacy"],["away","AdAway"]]){
     const row=pcText("div",""),status=pcText("span","");
     status.id="safari-"+key;
     status.setAttribute("role","status");
@@ -133,8 +133,8 @@ if(onMac){
     guide.textContent=unknown?
       word("Check Extensions in Safari settings. Safari may hide blockers in unsigned previews.",
            "Проверьте «Расширения» в настройках Safari. Без подписи Apple блокировщики могут не появиться."):
-      word("Choose the Shifrus lists in Settings → Extensions. Reload open pages.",
-           "Выберите списки Shifrus в «Настройки → Расширения». Обновите открытые страницы.");
+      word("Choose lists in Settings → Extensions. Reload open pages.",
+           "Выберите списки в «Настройки → Расширения». Обновите страницы.");
   };
   check.onclick=refreshSafari;
   window.addEventListener("focus",()=>{if(!check.disabled)refreshSafari();});

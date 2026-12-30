@@ -6,11 +6,13 @@ import re
 import sys
 
 SRC = Path(__file__).resolve().parents[2] / "extension" / "src"
-NAMES = {"easy": "EasyList", "ru": "RU AdList"}
+NAMES = {"easy": "EasyList", "ru": "RU AdList", "privacy": "EasyPrivacy", "away": "AdAway"}
 ORIGIN = r"^https?://([^/]+\.)?"
 EXCEPTIONS = {
     "||pubads.g.doubleclick.net/ssai/": (r"pubads\.g\.doubleclick\.net/ssai/", ["script", "image", "raw"]),
     "||amazon-adsystem.com/widgets/q?": (r"amazon-adsystem\.com/widgets/q\?", ["image"]),
+    "||mc.yandex.ru/metrika/informer.js": (r"mc\.yandex\.ru/metrika/informer\.js", ["script", "image", "raw"]),
+    "||mc.yandex.ru/search/site/": (r"mc\.yandex\.ru/search/site/", ["script", "image", "raw"]),
 }
 REQUESTS = {"script", "image", "xmlhttprequest", "ping", "sub_frame"}
 
@@ -70,7 +72,7 @@ def package(key, dest, version):
         "CFBundleVersion": version,
         "CFBundleShortVersionString": version,
         "LSMinimumSystemVersion": "12.0",
-        "NSHumanReadableDescription": "Block third-party ad requests with the bundled " + name + " domain list.",
+        "NSHumanReadableDescription": "Filter third-party requests using the local " + name + " domain list.",
         "NSExtension": {"NSExtensionPointIdentifier": "com.apple.Safari.content-blocker",
                         "NSExtensionPrincipalClass": "ShifrusRules"}
     }

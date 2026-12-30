@@ -41,7 +41,7 @@ Install manually. The Mac app uses an ad hoc signature and lacks Apple notarizat
 
 **Settings → Tracker filter → Keep until exit** leaves the rules in `hosts` while the shield is off. Turning the shield back on with the same rules avoids rewriting `hosts`. Editing the domain list or quitting may require approval again. Leave the option off to restore everything on each toggle. Shifrus never saves your password.
 
-Open **Settings → Tools → Safari** to check the status of the two experimental [Safari content blockers](docs/ADBLOCK.md). Enable Shifrus · EasyList and/or Shifrus · RU AdList in **Safari → Settings → Extensions**, then reload open pages. The ad hoc test build has no Developer ID signature. Safari may not offer these items. “Unknown” means that Safari did not confirm the state. The desktop shield and these switches work independently.
+Open **Settings → Tools → Safari** to check the status of the four experimental [Safari content blockers](docs/ADBLOCK.md). Enable any of the four Shifrus lists in **Safari → Settings → Extensions**, then reload open pages. The ad hoc test build has no Developer ID signature. Safari may not offer these items. “Unknown” means that Safari did not confirm the state. The desktop shield and these switches work independently.
 
 The blockers supply local rules to Safari and have no access to browsing history or page scripts. Shifrus does not change Safari preferences. The system filter covers selected hostnames when Safari uses system name resolution.
 
@@ -71,7 +71,7 @@ Finder and Dock may need a new login. Existing iCloud documents and existing `.D
 
 ## Connect Firefox
 
-This branch bundles **test extensions 1.4.9** for Firefox and Chromium. The packages submitted for store review remain at 1.4.7. Permissions are unchanged. Reload a test copy manually to use the new rule checks. See [extension privacy](docs/EXTENSION-PRIVACY.md). The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
+This branch bundles **test extensions 1.4.10** for Firefox and Chromium. The packages submitted for store review remain at 1.4.7. Permissions are unchanged. Reload a test copy manually to use the new rule checks. See [extension privacy](docs/EXTENSION-PRIVACY.md). The desktop app can register a per-user Firefox Native Messaging host so that a connected profile can follow the shield's tracking and cookie settings. Keep an eye on the confirmation in Shifrus, especially with several Firefox profiles open.
 
 1. Choose **Connect Firefox**. For an existing add-on, choose **Connect installed add-on** and click its icon in Firefox.
 2. Otherwise choose **Prepare temporary ZIP**, then **Open Firefox and copy folder path**. You can also use **Show ZIP in Finder** or **Show ZIP in Explorer**.
@@ -80,13 +80,13 @@ This branch bundles **test extensions 1.4.9** for Firefox and Chromium. The pack
 
 ### Chrome and Edge
 
-For this test build, extract the 1.4.9 Chrome package or use the extension/src folder in this branch. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
+For this test build, extract the 1.4.10 Chrome package or use the extension/src folder in this branch. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Use the extension on an ordinary website. Some browser-owned pages restrict extensions.
 
 The extension can independently filter a tab, clean links and change the time shown to a page. **Settings → Tools → Browser → Separate window** offers a separate profile with its own cookie choices. The current Firefox profile keeps its sign-ins. The optional site rule for claude.ai applies to the website only.
 
 ### Ad blocking
 
-Open **AdBlock → Block ads** to turn on third-party network filtering across sites. The bundled EasyList and RU AdList selections work independently. Pause on a site to troubleshoot and reload it. Pauses cover that domain and subdomains until browser restart. The two tab tracker filters remain independent. [Coverage, sources and checks](docs/ADBLOCK.md).
+Open **AdBlock → Block ads** to turn on third-party network filtering across sites. EasyList and RU AdList are preselected. EasyPrivacy and AdAway require an explicit choice. No subscription requests are made. Pause on a site to troubleshoot and reload it. Pauses cover that domain and subdomains until browser restart. The two tab tracker filters remain independent. [Coverage, sources and checks](docs/ADBLOCK.md).
 
 ### Time zones and split tunneling
 

@@ -62,7 +62,7 @@ fieldset:disabled { opacity:.62; }
 #adsPanel p { font-size:12.5px; line-height:1.45; margin:9px 0 0; overflow-wrap:anywhere; }
 #adSite { background:var(--raised); border:1px solid var(--line); width:100%; margin-top:12px; font-size:13px; font-weight:550; min-height:34px; padding:6px 10px; }
 .adRow { justify-content:space-between; margin:0 2px 8px; }
-.adLists label { padding:10px 12px; }
+.adLists label { padding:7px 12px; }
 .adLists label + label { border-top:1px solid var(--line); }
 .adLists input { flex:none; width:17px; height:17px; margin:0; accent-color:var(--green); }
 .adLists small,.adLists span:last-child { display:block; font-size:12px; font-weight:400; color:var(--muted); }

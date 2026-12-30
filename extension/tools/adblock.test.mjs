@@ -6,21 +6,22 @@ import {counts} from '../src/ad-counts.js';
 import {claudeFilter,claudeRuleID} from '../src/claude-filter.js';
 
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-const sets=Object.fromEntries(['easy','ru'].map(s=>[s,load('src/ads-'+s+'.json')]));
 const both=['easy','ru'];
+const all=[...both,'privacy','away'];
+const sets=Object.fromEntries(all.map(s=>[s,load('src/ads-'+s+'.json')]));
 
-test('both browsers ship the same two offline lists, disabled without new privileges',()=>{
+test('both browsers ship four offline lists, disabled without new privileges',()=>{
   for (const dir of ['src','firefox']) {
     const m=load(dir+'/manifest.json');
     assert.deepEqual(m.declarative_net_request.rule_resources,
-      both.map(id=>({id,enabled:false,path:'ads-'+id+'.json'})));
+      all.map(id=>({id,enabled:false,path:'ads-'+id+'.json'})));
     assert.ok(!m.permissions.includes('declarativeNetRequestFeedback'));
     assert.ok(!m.host_permissions && !m.content_scripts);
     assert.equal(m.permissions.includes('webRequest'),false);
   }
 });
 
-test('all bundled rules are narrow third-party filters, with two bounded compatibility exceptions',()=>{
+test('all bundled rules are narrow third-party filters with reviewed compatibility exceptions',()=>{
   for (const [source,rules] of Object.entries(sets)) {
     const domains=new Set();
     assert.equal(new Set(rules.map(r=>r.id)).size,rules.length);
@@ -30,9 +31,11 @@ test('all bundled rules are narrow third-party filters, with two bounded compati
         ['ping','image','script','xmlhttprequest','sub_frame'].includes(t)));
       assert.ok(c.requestDomains.length>0 && c.requestDomains.length<=1000);
       if (action.type==='allow') {
-        assert.equal(source,'easy');
         assert.equal(priority,2);
-        assert.ok(['||amazon-adsystem.com/widgets/q?','||pubads.g.doubleclick.net/ssai/'].includes(c.urlFilter));
+        const exceptions={easy:['||amazon-adsystem.com/widgets/q?','||pubads.g.doubleclick.net/ssai/'],
+          privacy:['||mc.yandex.ru/metrika/informer.js','||mc.yandex.ru/search/site/']};
+        assert.ok(exceptions[source]?.includes(c.urlFilter));
+        assert.equal(c.urlFilter.split('/')[0].slice(2),c.requestDomains[0]);
         continue;
       }
       assert.equal(action.type,'block');
@@ -54,6 +57,18 @@ test('all bundled rules are narrow third-party filters, with two bounded compati
   }
   assert.ok(sets.ru.some(r=>r.condition.requestDomains.includes('adfox.ru')&&r.condition.excludedInitiatorDomains.includes('mos.ru')));
   assert.ok(sets.easy.some(r=>r.condition.requestDomains.includes('pagead2.googlesyndication.com')));
+  assert.ok(sets.privacy.some(r=>r.condition.requestDomains.includes('mc.yandex.ru')&&
+    r.condition.excludedInitiatorDomains.includes('gosuslugi.ru')));
+  assert.ok(sets.away.some(r=>r.condition.requestDomains.includes('google-analytics.com')));
+  for(const name of all) {
+    for (const {action,condition:c} of sets[name]) {
+      if(action.type!=='block')continue;
+      if(c.requestDomains.some(d=>d==='adfox.ru'||d==='ads.adfox.ru'))assert.ok(c.excludedInitiatorDomains.includes('mos.ru'));
+      for (const domain of c.requestDomains) {
+        assert.ok(!c.excludedRequestDomains.some(p=>domain===p||p.endsWith('.'+domain)||domain.endsWith('.'+p)));
+      }
+    }
+  }
 });
 
 function fixture() {
@@ -81,6 +96,36 @@ function fixture() {
   const configure=(enabled,sources=both)=>command('adsSet',{enabled,sources});
   return {api,active,storage,local,rules,dnr,command,configure};
 }
+
+test('optional sources require a choice and all nonempty combinations survive updates and removal',async()=>{
+  const {active,api,command,configure,storage}=fixture();
+  assert.deepEqual((await command('adsRead')).sources,both);
+  for(let mask=1;mask<16;mask++){
+    const sources=all.filter((_,n)=>mask&(1<<n));
+    assert.deepEqual((await configure(true,sources)).sources,sources);
+    for(const s of sources)active.delete(s);
+    await createAdBlock(api)({action:'adsRestore'});
+    assert.deepEqual([...active],['other',...sources]);
+    await configure(false,sources);
+    assert.deepEqual(storage,{adLists:{enabled:false,sources}});
+    assert.deepEqual([...active],['other']);
+  }
+});
+
+test('an opt-out survives a failed browser read, clears old pauses and is retried on restore',async()=>{
+  const {active,api,configure,command,dnr,rules,storage}=fixture();
+  await configure(true,all);
+  await command('adsSite',{pause:true});
+  const read=dnr.getEnabledRulesets;
+  dnr.getEnabledRulesets=async()=>{throw Error('offline')};
+  await assert.rejects(configure(false,all));
+  assert.equal(storage.adLists.enabled,false);
+  assert.equal(rules.size,0);
+  dnr.getEnabledRulesets=read;
+  assert.equal((await command('adsRead')).mismatch,true);
+  await createAdBlock(api)({action:'adsRestore'});
+  assert.deepEqual([...active],['other']);
+});
 
 test('switches persist across updates and partial browser activation is never confirmed',async()=>{
   const {active,storage,command,configure,api}=fixture();

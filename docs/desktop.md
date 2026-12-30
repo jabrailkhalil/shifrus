@@ -2,7 +2,7 @@
 
 [English quick start](../README.md) · [Инструкция на русском](../README.ru.md) · [Build and test](#build-from-source) · [Проверка сборки](#проверка-сборки)
 
-This guide covers the current macos test branch. The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.9 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
+This guide covers the current macos test branch. The [desktop workflow](../.github/workflows/desktop.yml) builds an Apple silicon and Intel universal app and a Windows x64 executable. The embedded 1.4.10 extension builds are test copies. The submitted 1.4.7 packages remain separate. See [extension privacy](EXTENSION-PRIVACY.md).
 
 ## Download and verify
 
@@ -125,7 +125,7 @@ out="$(mktemp -d)"
 ls -l "$out"/*.png
 ```
 
-For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves eight WKWebView screenshots covering the shield, settings, filter, domain search, pairing page, [Safari](ADBLOCK.md), expanded details and return to the shield. CI also compiles both installed content blocker lists with WebKit and checks third-party and same-site requests against a loopback fixture. Enablement in Safari requires a separate check on a Mac where Safari accepts the signed app extensions.
+For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves eight WKWebView screenshots covering the shield, settings, filter, domain search, pairing page, [Safari](ADBLOCK.md), expanded details and return to the shield. CI also compiles all four installed content blocker lists with WebKit and checks third-party and same-site requests against a loopback fixture. Enablement in Safari requires a separate check on a Mac where Safari accepts the signed app extensions.
 
 ### Windows panel
 

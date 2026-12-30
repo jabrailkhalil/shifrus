@@ -11,6 +11,23 @@ Files adservers.txt and whitelist.txt
 The adapted data is licensed under CC BY 3.0 Unported.
 https://creativecommons.org/licenses/by/3.0/
 
+ads-privacy.json derives from EasyPrivacy, The EasyList authors (https://easylist.to/).
+Source https://github.com/easylist/easylist/tree/6e72c014258108854b489587a11cc54b990d42c3/easyprivacy
+Files easyprivacy_trackingservers{,_general,_international,_mining,_thirdparty}.txt,
+easyprivacy_thirdparty{,_international}.txt and easyprivacy_allowlist{,_international}.txt.
+The adapted data is licensed under CC BY-SA 3.0 Unported.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+ads-away.json derives from the AdAway default blocklist, Kicelo, Dominik
+Schuermann and AdAway contributors (CC BY 3.0 Unported).
+Source https://github.com/AdAway/adaway.github.io/blob/40757f166b5d1534e67400b5b93f5c822ae84319/hosts.txt
+https://creativecommons.org/licenses/by/3.0/
+
+The additional lists adapt exclusions from all three EasyList project lists
+above. These adaptations including ads-away.json are shared under CC BY-SA 3.0.
+Safari blockerList.json files are WebKit conversions of the respective datasets
+under the same licences. Each includes its attribution notice.
+
 Shifrus selected domain rules, removed duplicates and unsafe scopes, narrowed
 resource types to third-party subrequests, expanded certain exceptions for
 compatibility, and converted each list separately to declarative JSON.

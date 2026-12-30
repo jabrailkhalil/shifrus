@@ -2,7 +2,7 @@
 
 Mozilla Firefox and Chromium browsers
 
-**Version 1.4.7** was submitted for store review. **Version 1.4.9** is a test version in the `macos` branch. Changes in this branch have not changed the store submissions or listings. Check the version in your browser’s extension settings. The section on 1.4.9 below describes the test build only.
+**Version 1.4.7** was submitted for store review. **Version 1.4.10** is a test version in the `macos` branch. Changes in this branch have not changed the store submissions or listings. Check the version in your browser’s extension settings. The section on 1.4.10 below describes the test build only.
 
 Shifrus helps you control tracking on the tab you choose. It does not have a Shifrus account, a developer analytics service or an advertising SDK. We do not sell data, use it for advertising or send browsing history to the developers.
 
@@ -24,9 +24,9 @@ Firefox can connect to a registered local Shifrus helper. The desktop shield can
 
 The 1.4.7 submission supports optional route comparison with Shifrus for Windows. If you apply **By IP** with route comparison enabled and grant the optional browsing activity permission, the extension sends the selected tab’s **hostname only** and a random request ID to the local helper. It omits the path, query and page content. The helper checks local routing information without contacting the site, logging the hostname or saving it to disk. It returns a result, the allowed providers and a temporary route identifier. A matching rule cannot establish the actual public IP seen by the site. See the [desktop privacy documentation](PRIVACY.md).
 
-## Test build 1.4.9 in the macos branch
+## Test build 1.4.10 in the macos branch
 
-**Optional ad blocking.** This browser-wide mode is off by default. Once enabled, the browser checks eligible third-party requests using bundled derivatives of EasyList and RU AdList. The extension stores the switch and list identifiers locally. A pause requested by the user stores a domain in a browser session rule, including its subdomains in scope. It applies across tabs until removal, disabling ad blocking or browser restart. The extension does not send site names or ad request logs to list providers or the developer. Updates arrive with the extension. The desktop shield and per-tab tracker controls are independent.
+**Optional ad blocking.** This browser-wide mode is off by default. Once enabled, the browser checks eligible third-party requests using bundled derivatives of EasyList and RU AdList. EasyPrivacy and AdAway are extra choices that require explicit selection on both new and upgraded installations. The extension stores the switch and list identifiers locally. A pause requested by the user stores a domain in a browser session rule, including its subdomains in scope. It applies across tabs until removal, disabling ad blocking or browser restart. The extension does not send site names or ad request logs to list providers or the developer. Updates arrive with the extension. The desktop shield and per-tab tracker controls are independent.
 
 **Clock verification.** The extension compares the top document’s calendar date, weekday, time and UTC offset with the selected zone after applying it and when opening the popup. It uses a single instant and discards the sample locally. On a failed check during application, it clears the success badge and attempts to restore the page clock. In IP mode the browser session records the time of the last successful lookup. Reloading the site can refresh data older than a minute. Page code can affect the measurements. The check does not cover workers, embedded documents or functions cached before activation.
 

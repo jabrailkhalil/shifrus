@@ -45,8 +45,9 @@ try {
   await waitFor(()=>!el('adEnabled').disabled);
   if (sessionStorage.getItem('test-reopened')) {
     phase = 'popup-reopened';
-    await expectLists('easy');
-    if (!el('adEnabled').checked || el('adRu').checked || !el('adEasy').checked) throw Error();
+    await expectLists('away,easy,privacy');
+    if (!el('adEnabled').checked || el('adRu').checked || !el('adEasy').checked ||
+        !el('adPrivacy').checked || !el('adAway').checked) throw Error();
     phase = 'popup-disable';
     el('adEnabled').click();
     await expectLists('');
@@ -59,9 +60,14 @@ try {
     phase = 'popup-global';
     el('adEnabled').click();
     await expectLists('easy,ru');
+    if (el('adPrivacy').checked || el('adAway').checked) throw Error();
+    el('adPrivacy').click();
+    await expectLists('easy,privacy,ru');
+    el('adAway').click();
+    await expectLists('away,easy,privacy,ru');
     phase = 'popup-source';
     el('adRu').click();
-    await expectLists('easy');
+    await expectLists('away,easy,privacy');
     sessionStorage.setItem('test-reopened','1');
     location.reload();
     await new Promise(()=>{});
@@ -107,7 +113,7 @@ async function checkAds() {
   async function check(url, type, expected, initiator='https://news.example') {
     const result = await dnr.testMatchOutcome({url:'https://'+url, type, initiator, tabId});
     const sets = result.matchedRules.map(r=>r.rulesetId);
-    if (expected ? !sets.includes(expected) : sets.some(s=>s==='easy'||s==='ru')) throw Error();
+    if (expected ? !sets.includes(expected) : sets.some(s=>['easy','ru','privacy','away'].includes(s))) throw Error();
   }
   phase='ads-default';
   if ((await query('adsRead')).enabled) throw Error();
@@ -140,6 +146,19 @@ async function checkAds() {
   await query('adsSite',{pause:false,parent:'news.example'});
   await check('ads.adfox.ru/banner','image','ru');
   phase='ads-select';
+  await configure(true,['privacy']);
+  await check('mc.yandex.ru/watch/1','image','privacy');
+  await check('mc.yandex.ru/watch/1','image',null,'https://gosuslugi.ru');
+  await check('mc.yandex.ru/asset','main_frame',null);
+  await configure(true,['away']);
+  await check('www.google-analytics.com/collect','image','away');
+  await configure(true,['easy','ru','privacy','away']);
+  await check('ads.adfox.ru/banner','image',null,'https://mos.ru');
+  await check('js.stripe.com/v3','script',null);
+  await check('accounts.google.com/client','script',null);
+  await query('adsSite',{pause:true});
+  await check('mc.yandex.ru/watch/1','image','_session');
+  await query('adsSite',{pause:false,parent:'news.example'});
   await configure(true,['easy']);
   await check('ads.adfox.ru/banner','image',null);
   phase='ads-disable';
@@ -440,7 +459,7 @@ def exercise(temp, browser, server, popup):
                 if sorted(server.hits) != sorted(want):
                     raise RuntimeError(f"Unexpected loopback requests {server.hits}")
                 print("Verified actual HTTP script requests: controls 3/3, ad allowed/blocked/allowed.")
-                print(PASS_TITLE, "with EasyList, RU AdList, exceptions, pause, clock and tab cleanup")
+                print(PASS_TITLE, "with EasyList, RU AdList, EasyPrivacy, AdAway, exceptions, pause, clock and tab cleanup")
                 return
             if server.result.startswith(FAIL_TITLE):
                 raise RuntimeError(server.result[:100])

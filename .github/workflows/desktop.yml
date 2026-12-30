@@ -39,7 +39,7 @@ jobs:
           ditto -x -k dist/Shifrus-macos-universal.zip /Applications
           codesign --verify --deep --strict --all-architectures /Applications/Shifrus.app
           clang -fobjc-arc -fblocks -framework Cocoa -framework WebKit tools/safari/Verify.m -o "$RUNNER_TEMP/verify-lists"
-          for key in easy ru; do
+          for key in easy ru privacy away; do
             rules="/Applications/Shifrus.app/Contents/PlugIns/Shifrus-$key.appex/Contents/Resources/blockerList.json"
             "$RUNNER_TEMP/verify-lists" "$rules"
             python3 -B tools/safari/network_test.py "$RUNNER_TEMP/verify-lists" "$rules"

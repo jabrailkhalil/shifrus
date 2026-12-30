@@ -9,4 +9,5 @@ https://creativecommons.org/licenses/by/3.0/
 Changes by Shifrus for domains.js
 Parsed hostnames, excluded local and invalid entries, sorted, and removed redundant
 subdomains. The extension limits matching to third-party subrequests from a selected
-tab. AdAway does not sponsor or endorse this adaptation.
+tab. An additional optional profile-wide list is described in NOTICE-Ads.txt.
+AdAway does not sponsor or endorse this adaptation.

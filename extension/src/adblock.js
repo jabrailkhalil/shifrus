@@ -1,8 +1,10 @@
-// The browser runs both bundled lists natively. Never fetch subscriptions,
+// The browser runs the bundled lists natively. Never fetch subscriptions,
 // forward a hostname or record visited URLs. Pauses expire with this session.
 import {matchesRule,readSessionRules} from './claude-filter.js';
 
-const sources=['easy','ru'];
+// A new optional list must never enroll an existing profile, even on update.
+const defaults=['easy','ru'];
+const sources=[...defaults,'privacy','away'];
 const key='adLists';
 const pauseId=2_000_001;
 const types=['script','image','ping','xmlhttprequest','sub_frame'];
@@ -26,7 +28,7 @@ export function createAdBlock(api) {
     const saved=(await api.storage.local.get(key))[key];
     if (typeof saved?.enabled==='boolean' && Array.isArray(saved.sources) &&
         saved.sources.length && same(selected(saved.sources),saved.sources)) return saved;
-    return {enabled:false,sources:[...sources]};
+    return {enabled:false,sources:[...defaults]};
   }
   async function pauses() {
     const [rule]=await readSessionRules(dnr,[pauseId]);
@@ -53,7 +55,6 @@ export function createAdBlock(api) {
     if (typeof enabled!=='boolean'|| !Array.isArray(list) || !list.length ||
         !same(selected(list),list)) throw Error('selection');
     const next={enabled,sources:selected(list)};
-    const before=await live();
     // Persist an explicit opt-out first. If that write fails, remove the
     // previous opt-in so an extension update won't re-enable stale settings.
     if (!enabled) {
@@ -63,11 +64,12 @@ export function createAdBlock(api) {
         await api.storage.local.remove(key);
         throw error;
       } finally {
-        await activate([]);
-        if ((await pauses()).length) await setPauses([]);
+        await deactivate();
       }
       return;
     }
+    const before=await live();
+    if (!before.length && (await pauses()).length) await setPauses([]);
     try {
       await activate(next.sources);
       await api.storage.local.set({[key]:next});
@@ -76,12 +78,16 @@ export function createAdBlock(api) {
       throw error;
     }
   }
+  async function deactivate() {
+    try { await activate([]); }
+    finally { if ((await pauses()).length) await setPauses([]); }
+  }
   async function execute(msg,host) {
     const valid=isHost(host);
     if (msg.action==='adsRestore') {
       // Static sets default to disabled again after an extension update.
       const saved=await preferences();
-      return activate(saved.enabled?saved.sources:[]);
+      return saved.enabled?activate(saved.sources):deactivate();
     }
     if (msg.action==='adsSet') await configure(msg.enabled,msg.sources);
     const active=await live();
@@ -108,7 +114,7 @@ export function createAdBlock(api) {
       await setPauses(sites);
     }
     return {enabled:active.length>0, sources:active.length?active:saved.sources,
-      mismatch:!same(active,expected), site:valid,
+      mismatch:!same(active,expected)||(!active.length&&!!sites.length), site:valid,
       paused:valid ? sites.find(s=>within(host,s)) || '' : '', pauses:sites.length};
   }
   // Settings are global to this installation. Two popups can overlap.

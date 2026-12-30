@@ -223,14 +223,15 @@ static void setShieldMode(int mode) {
         reply([states copy],nil);
     };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC),dispatch_get_main_queue(),finish);
-    for (NSString *key in @[@"easy",@"ru"]) {
+    NSArray<NSString *> *keys = @[@"easy",@"ru",@"privacy",@"away"];
+    for (NSString *key in keys) {
         NSString *identifier = [@"dev.clickn.shifrus." stringByAppendingString:key];
         [SFContentBlockerManager getStateOfContentBlockerWithIdentifier:identifier
             completionHandler:^(SFContentBlockerState *state, NSError *error) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (sent) return;
                     states[key] = (error || !state) ? @"unknown" : (state.enabled ? @"on" : @"off");
-                    if (states.count == 2) finish();
+                    if (states.count == keys.count) finish();
                 });
             }];
     }
