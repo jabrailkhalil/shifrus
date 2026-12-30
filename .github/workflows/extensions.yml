@@ -35,3 +35,36 @@ jobs:
           TEST_CHROME: ${{ steps.chrome.outputs.chrome-path }}
           TEST_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
         run: python -B extension/tools/browser_smoke.py ${{ matrix.browser }}
+
+  packages:
+    needs: browser
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      # Package a fresh checkout, never the instrumented browser test copies.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Package Chrome, Edge and Firefox extensions with SHA-256 checksums
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP 'browser-packages'
+          & ./extension/tools/package.ps1 -Destination $dest
+          $version = (Get-Content ./extension/src/manifest.json -Raw | ConvertFrom-Json).version
+          $checksums = foreach ($browser in 'Chrome','Firefox') {
+            $name = "Shifrus-$version-$browser.zip"
+            $hash = (Get-FileHash -LiteralPath (Join-Path $dest $name) -Algorithm SHA256).Hash
+            "$($hash.ToLowerInvariant())  $name"
+          }
+          [IO.File]::WriteAllText((Join-Path $dest 'SHA256SUMS.txt'), ($checksums -join "`n") + "`n", [Text.Encoding]::ASCII)
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shifrus-extensions-${{ steps.package.outputs.version }}
+          path: |
+            ${{ runner.temp }}/browser-packages/*.zip
+            ${{ runner.temp }}/browser-packages/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
