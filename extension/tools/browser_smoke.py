@@ -375,10 +375,12 @@ def exercise(temp, browser, server, popup):
     # Geckodriver creates a fresh profile in TMPDIR. No host browser profile,
     # public sites or remote HTTP endpoints are required for this test.
     env = dict(os.environ, TMPDIR=str(temp), MOZ_CRASHREPORTER_DISABLE="1")
+    chrome = browser == "chrome"
+    chromium_driver = os.environ["TEST_CHROMEDRIVER"] if chrome else "msedgedriver"
     if not firefox:
-        subprocess.run(["msedgedriver", "--version"], check=True)
+        subprocess.run([chromium_driver, "--version"], check=True)
     command = (["geckodriver", "--host", host, "--port", str(port)] if firefox
-               else ["msedgedriver", f"--port={port}"])
+               else [chromium_driver, f"--port={port}"])
     driver = subprocess.Popen(
         command,
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -409,14 +411,16 @@ def exercise(temp, browser, server, popup):
             "browserName": "firefox",
             "moz:firefoxOptions": {"args": ["-headless"], "prefs": prefs},
         } if firefox else {
-            "browserName": "MicrosoftEdge",
-            "ms:edgeOptions": {
+            "browserName": "chrome" if chrome else "MicrosoftEdge",
+            ("goog:chromeOptions" if chrome else "ms:edgeOptions"): {
                 "excludeSwitches": ["disable-extensions"],
                 "args": ["--headless=new", "--no-first-run", "--disable-background-networking",
                          "--proxy-server=http://127.0.0.1:9", "--disable-sync",
                          f"--load-extension={unpacked}"],
             },
         }
+        if chrome:
+            capabilities["goog:chromeOptions"]["binary"] = os.environ["TEST_CHROME"]
         info = request("POST", "/session", {"capabilities": {"alwaysMatch": capabilities}})
         session = "/session/" + info["sessionId"]
         print(browser, info["capabilities"]["browserVersion"], flush=True)
@@ -459,8 +463,8 @@ if __name__ == "__main__":
             os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"):
         sys.exit("This smoke test requires a disposable GitHub-hosted runner.")
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as folder:
-        if len(sys.argv) != 2 or sys.argv[1] not in ("firefox", "edge"):
-            sys.exit("Specify firefox or edge")
+        if len(sys.argv) != 2 or sys.argv[1] not in ("firefox", "edge", "chrome"):
+            sys.exit("Specify firefox, edge or chrome")
         for scenario in ("rules","popup"):
             directory = Path(folder) / scenario
             directory.mkdir()

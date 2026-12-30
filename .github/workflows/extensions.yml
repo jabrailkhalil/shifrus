@@ -18,9 +18,20 @@ jobs:
             os: ubuntu-latest
           - browser: edge
             os: windows-2025
+          - browser: chrome
+            os: windows-2025
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch Chrome for Testing and matching driver
+        if: matrix.browser == 'chrome'
+        id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+        with:
+          install-chromedriver: true
       - name: Verify native filtering and local state in a disposable browser
+        env:
+          TEST_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          TEST_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
         run: python -B extension/tools/browser_smoke.py ${{ matrix.browser }}
