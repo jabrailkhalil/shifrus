@@ -22,7 +22,8 @@ static BOOL gRunning = NO;
 static NSString *const activationName = @"app.shifrus.show-panel";
 
 static BOOL prefersRussian(void) {
-    return [NSLocale.preferredLanguages.firstObject hasPrefix:@"ru"];
+    NSString *language = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"AppleLanguages"].firstObject;
+    return [(language ?: NSLocale.preferredLanguages.firstObject) hasPrefix:@"ru"];
 }
 
 static void stopMainRunLoop(void) {
@@ -236,6 +237,11 @@ static void setShieldMode(int mode) {
     // document to another fragment alone would only update its hash.
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+    // The local WebView can report a language different from the per-app
+    // preference. Pass the same fixed choice used for the native title strip.
+    NSString *language = prefersRussian() ? @"window.shifrusLanguage='ru'" : @"window.shifrusLanguage='en'";
+    [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:language
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     [config.userContentController addScriptMessageHandler:self name:@"navigation"];
     NSRect frame = self.window.contentView.bounds;
     frame.size.height -= titleHeight;
@@ -392,7 +398,7 @@ static void setShieldMode(int mode) {
     ];
     NSArray *files = @[@"shifrus-smoke.png", @"shifrus-settings.png", @"shifrus-filter.png",
                         @"shifrus-search.png", @"shifrus-pair.png", @"shifrus-details.png", @"shifrus-safari.png", @"shifrus-return.png"];
-    NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return %@})()", checks[page]];
+    NSString *test=[NSString stringWithFormat:@"(()=>{const visible=id=>!!el(id)&&el(id).getBoundingClientRect().width>0;return document.documentElement.lang==='%@' && (%@)})()", prefersRussian()?@"ru":@"en", checks[page]];
     [self.web evaluateJavaScript:test completionHandler:^(id value, NSError *error) {
         BOOL atHome = page == 0 || page + 1 == files.count;
         BOOL selection = (!atHome && page > 1) || (self.strip.home.enabled && self.strip.settings.enabled &&
@@ -418,7 +424,9 @@ static void setShieldMode(int mode) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *problem) {
                 NSRect header = self.strip.bounds;
-                if (NSMaxX(self.strip.settings.frame) >= NSMinX(self.strip.home.frame) ||
+                if (!self.strip.settings.image || !self.strip.home.image ||
+                    !NSContainsRect(header,self.strip.settings.frame) ||
+                    NSMaxX(self.strip.settings.frame) >= NSMinX(self.strip.home.frame) ||
                     !NSContainsRect(header,self.strip.home.frame) ||
                     NSIntersectsRect(self.strip.frame, self.web.frame) ||
                     (self.window.styleMask & NSWindowStyleMaskTitled)) {

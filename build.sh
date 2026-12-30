@@ -37,6 +37,13 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
   <string>Shifrus</string>
   <key>CFBundleDisplayName</key>
   <string>Shifrus</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>ru</string>
+  </array>
   <key>CFBundleIdentifier</key>
   <string>dev.clickn.shifrus</string>
   <key>CFBundleVersion</key>

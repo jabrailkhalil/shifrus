@@ -76,6 +76,7 @@ const messages = {
   changed:t('Route changed. Check again.','Маршрут изменился. Повторите проверку.'),
   offline: t('Could not check the time zone. Showing the normal page time.', 'Не удалось определить пояс. Страница показывает обычное время.'),
   invalid: t('Enter a valid local date and time.', 'Укажите существующую дату и время.'),
+  calendar: t('Could not verify the date and time. Reload this tab and try again.', 'Не удалось подтвердить дату и время. Обновите вкладку и повторите попытку.'),
   permission: t('Allow the two time zone services or use manual mode.', 'Разрешите доступ к двум сервисам часовых поясов или выберите ручной режим.'),
   page: t('Open a regular website and click the extension in that tab.', 'Откройте обычный сайт и нажмите на значок расширения в этой вкладке.')
 };
@@ -315,6 +316,8 @@ async function run(action) {
     }
   }
   tools.disabled = reset.disabled = true;
+  ++checkSerial;
+  byId('zoneCheck').hidden = true;
   notice('');
   apply.textContent = t('Applying…','Применяем…');
   try {
@@ -327,6 +330,12 @@ async function run(action) {
     if (action === 'vpn') networkAllowed = true;
     render();
   } catch (e) {
+    // Rollback can clear session storage while the form is busy and its
+    // change listener is paused. Never leave the previous check visible.
+    try { await request('read'); } catch { state = null; }
+    reset.hidden = privacyOpen || !state;
+    tick();
+    verifyPageZone();
     displayMode();
     notice(e.message === 'offline' && state?.mode === 'manual'
       ? t('Time zone unavailable. Manual time is unchanged.', 'Пояс недоступен. Ручная настройка осталась в силе.')

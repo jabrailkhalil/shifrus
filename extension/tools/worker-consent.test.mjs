@@ -207,13 +207,13 @@ async function exercise(firefox) {
   assert.equal(external.length,3);
   await command('reset');
   badDate=true;
-  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'page');
+  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'calendar');
   assert.equal(session['clock:7'],undefined);
   assert.equal(vm.runInContext('Date===native',documents.get(7)),true);
   badDate=false;
   await command('zone',{zone:'Europe/Paris'});
   rejectClock=true;
-  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'page');
+  assert.equal((await command('zone',{zone:'Asia/Tokyo'})).error,'calendar');
   assert.equal(session['clock:7'],undefined);
   assert.equal(vm.runInContext('Date===native',documents.get(7)),true);
   rejectClock=false;

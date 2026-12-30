@@ -40,10 +40,14 @@ jobs:
           lipo "$bin" -verify_arch arm64 x86_64
           mkdir "$RUNNER_TEMP/panel"
           cd "$RUNNER_TEMP/panel"
+          # Exercise both localizations on disposable hosted machines.
+          if [[ "$(uname -m)" == arm64 ]]; then
+            defaults write dev.clickn.shifrus AppleLanguages -array ru en
+          fi
           "$bin" --smoke
           test -s shifrus-smoke.png
           test -s shifrus-settings.png
-          for screen in filter search pair details safari; do test -s "shifrus-$screen.png"; done
+          for screen in filter search pair details safari return; do test -s "shifrus-$screen.png"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

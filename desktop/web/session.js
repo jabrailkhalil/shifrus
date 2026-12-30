@@ -50,7 +50,7 @@ function setPanelConnectivity(next) {
   const note=old||document.createElement("p");
   note.className="sessionNotice";
   note.setAttribute("role","alert");
-  const ru=navigator.language.toLowerCase().startsWith("ru");
+  const ru=(globalThis.shifrusLanguage || navigator.language).toLowerCase().startsWith("ru");
   note.textContent=next==="closed"?(ru?
     "Нет связи с приложением. Закройте это окно и откройте Shifrus заново.":
     "This panel is disconnected. Close this window and reopen Shifrus."):(ru?

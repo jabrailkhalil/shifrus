@@ -20,7 +20,7 @@ const stopIcon = document.getElementById("stopIcon");
 const ctaLabel = document.getElementById("ctaLabel");
 const errorText = document.getElementById("errorText");
 
-const langRU = navigator.language.toLowerCase().startsWith("ru");
+const langRU = (globalThis.shifrusLanguage || navigator.language).toLowerCase().startsWith("ru");
 const onMac = document.documentElement.dataset.platform === "darwin";
 const word = (en, ru) => langRU ? ru : en;
 const osWord = (en, ru) => onMac ? word(en,ru).replaceAll("Windows","macOS") : word(en,ru);

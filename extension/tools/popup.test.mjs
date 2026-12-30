@@ -64,7 +64,14 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
       async sendMessage(message) {
         messages.push(structuredClone(message));
         if (message.action === 'desktopStatus') return {desktop,claude:'off'};
-        if (message.action === 'read') return {state:null};
+        if (message.action === 'read') return {state:session['clock:7'] ?? null};
+        if (message.action === 'zone') {
+          if (control.failMessage) {
+            delete session['clock:7'];
+            return {error:'calendar'};
+          }
+          return {state:session['clock:7']={mode:'zone',origin,zone:message.zone,offset:0}};
+        }
         if (message.action === 'vpn') return {state:{mode:'vpn',offline:true,reason:'desktop'}};
         if (control.failMessage) throw Error('worker disconnected');
         if (filterCommand) return {state:await filterCommand(message)};
@@ -128,6 +135,23 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
   };
   return {get,click,mode,messages,grants,control,writes,rules,session};
 }
+
+test('popup drops the previous calendar and badge after a failed clock change',async t=>{
+  const {get,control,messages}=await openPopup(t);
+  get('zone').value='Pacific/Kiritimati';
+  await get('form').dispatch('submit');
+  assert.match(get('detail').textContent,/Pacific\/Kiritimati/);
+  assert.equal(get('reset').hidden,false);
+  assert.equal(get('zoneCheck').hidden,false);
+  control.failMessage=true;
+  get('zone').value='Asia/Tokyo';
+  await get('form').dispatch('submit');
+  assert.equal(messages.at(-1).action,'read');
+  assert.equal(get('zoneCheck').hidden,true);
+  assert.equal(get('reset').hidden,true);
+  assert.ok(get('detail').textContent.endsWith(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  assert.match(get('status').textContent,/verify the date and time/);
+});
 
 test('Popup withdraws stale protection and requires explicit restore or clear',async t=>{
   const {get,click,mode,writes,rules,session,messages,grants} = await openPopup(t,{tabFilters:true});

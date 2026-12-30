@@ -79,7 +79,7 @@ async function write(id, operation, settings) {
   } catch {
     if (settings) await script(setPageClock,null).catch(()=>{});
     await save(id,null);
-    throw Error('page');
+    throw Error(settings?.zone ? 'calendar' : 'page');
   }
 }
 
@@ -112,7 +112,10 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
   const requireAccess = async () => {
     const ok = await api.permissions.contains(clockAccess(!!checkRoute,verify));
     if (ok && !closing && !signal.aborted) return;
-    if (previous?.mode === 'vpn') await write(id,previous,null).catch(()=>{});
+    if (previous?.mode === 'vpn') {
+      await write(id,previous,null).catch(()=>{});
+      await save(id,null);
+    }
     throw Error(ok?'offline':'permission');
   };
   try {
@@ -208,7 +211,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
     if (clockRequests.get(message.id) === message) clockRequests.delete(message.id);
   }).then(
     state => respond({state}),
-    err => respond({error:['permission','offline','invalid','filter','desktop','uncertain','changed','different'].includes(err.message) ? err.message : 'page'})
+    err => respond({error:['permission','offline','invalid','filter','desktop','uncertain','changed','different','calendar'].includes(err.message) ? err.message : 'page'})
   );
   return true;
 });
@@ -231,7 +234,7 @@ api.tabs.onUpdated.addListener((id, change) => {
     if (filter && filter !== origin) await setFilter(id, filter, false);
     if (!state) return;
     if (origin !== state.origin) return save(id,null);
-    if (state.mode==='vpn' && !state.offline) {
+    if (state.mode==='vpn' && (state.verify || !state.offline)) {
       const age = Date.now() - state.checkedAt;
       if (state.verify || !(age >= 0 && age < 60000)) return sync(id,origin,state);
       // The removal event may still be queued after a permission change.
