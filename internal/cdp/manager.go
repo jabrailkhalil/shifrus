@@ -210,6 +210,16 @@ func (m *Manager) UpdateGeo(info geo.Info) {
 	defer m.applyMu.Unlock()
 	m.mu.Lock()
 	m.revision++
+	// A temporary lookup failure must not make new tabs fall back to
+	// the device clock while open tabs still use the previous zone.
+	// Only retain clock and language settings inside this browser session.
+	if info.Timezone == "" {
+		info = geo.Info{
+			Timezone:       m.info.Timezone,
+			Locale:         m.info.Locale,
+			AcceptLanguage: m.info.AcceptLanguage,
+		}
+	}
 	m.info = info
 	if m.closed || !m.connected {
 		m.mu.Unlock()

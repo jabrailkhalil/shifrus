@@ -81,6 +81,30 @@ test('existing dates and cached formatters follow a zone change and reset with t
   assert.equal(read('show(oldDate)'),read('oldDate.toLocaleDateString("en-GB")'));
 });
 
+test('respect explicit formatter options and leave later page changes intact',()=>{
+  const {read,apply}=documentClock();
+  assert.ok(apply({zone:'Pacific/Kiritimati',offset:0}));
+  read(`let calls=0;
+    const opt={get timeZone(){calls++;return 'UTC'}, year:'numeric'};
+    const f=new Intl.DateTimeFormat('en',opt);
+    const edited=()=>17;
+    native.prototype.getDate=edited;`);
+  assert.equal(read("f.format(new Date('2026-12-31T10:00:00Z'))"),'2026');
+  assert.equal(read("calls"),1);
+  assert.ok(apply(null));
+  assert.ok(read("Date.prototype.getDate===edited && Intl.DateTimeFormat===fmt"));
+});
+
+test('disagreement between Temporal and the page calendar cannot pass verification',()=>{
+  const {read,apply}=documentClock();
+  const sample=read('('+readPageZone.toString()+')');
+  assert.ok(apply({zone:'Asia/Tokyo',offset:0}));
+  read('globalThis.Temporal={Now:{timeZoneId:()=>"Europe/Paris"}}');
+  assert.equal(sample('https://demo.test'),null);
+  assert.ok(apply(null));
+  assert.equal(read('Temporal.Now.timeZoneId()'),'Europe/Paris');
+});
+
 test('rejects invalid provider timezone identifiers and oversized documents',async t=>{
   for (const data of [{timezone:'+12:00'},{timezone:'invalid/zone'},{timezone:'UTC',extra:'x'.repeat(33000)}]) {
     const mock=t.mock.method(globalThis,'fetch',async()=>Response.json(data));

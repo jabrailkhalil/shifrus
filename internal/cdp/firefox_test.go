@@ -19,10 +19,13 @@ func TestFirefoxUnavailableDoesNotKeepCoordinates(t *testing.T) {
 	if partial[0].value != nil || partial[0].property != "coordinates" || partial[1].value != "Asia/Tokyo" {
 		t.Fatal(partial)
 	}
-	for _, item := range firefoxOverrides(geo.Info{}) {
-		if item.value != nil {
-			t.Fatal(item)
-		}
+	lost := firefoxOverrides(geo.Info{HasCoordinates: true, Lat: 52, Lon: 13})
+	if len(lost) != 1 || lost[0] != (override{"Geolocation", "coordinates", nil}) {
+		t.Fatal("outage reset the browser clock or retained the last position", lost)
+	}
+	recovered := firefoxOverrides(geo.Info{Timezone: "Pacific/Honolulu"})
+	if len(recovered) != 3 || recovered[1].value != "Pacific/Honolulu" || recovered[0].value != nil {
+		t.Fatal(recovered)
 	}
 }
 

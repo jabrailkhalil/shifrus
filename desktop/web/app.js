@@ -489,10 +489,10 @@ function locationWarning(d) {
   if (d.geoUnavailable) {
     const checked = d.lastGeoSuccess && new Date(d.lastGeoSuccess).toLocaleTimeString();
     if (d.runningBrowserId) {
-      return word("Location unavailable. The browser may still use the previous time zone.","Регион недоступен. Возможно, браузер сохранил предыдущий пояс.");
+      return word("IP sync paused. The previous time zone may be out of date.","Синхронизация по IP приостановлена. Прежний пояс может не совпадать с VPN.");
     }
     return checked
-      ? word("Location unavailable. Last checked at " + checked + ". Try again.","Регион недоступен. Последняя проверка в " + checked + ". Повторите запуск.")
+      ? word("Location unavailable. Last checked at " + checked + " local time. Try again.","Регион недоступен. Последняя проверка в " + checked + " по местному времени. Повторите запуск.")
       : word("Could not check the location. Check your connection and try again.","Регион недоступен. Проверьте подключение и повторите запуск.");
   }
   if (d.geo && !d.manualZone && d.geo.hasCoordinates === false) {

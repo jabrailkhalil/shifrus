@@ -31,6 +31,13 @@ export function readPageZone(expectedOrigin) {
   );
   const local = [date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),
     date.getMinutes(),date.getSeconds(),date.getDay()];
+  if (globalThis.Temporal?.Now) {
+    const timeZone = Temporal.Now.timeZoneId();
+    if (new Intl.DateTimeFormat('en',{timeZone}).resolvedOptions().timeZone !== zone) return null;
+    const civil = Temporal.Instant.fromEpochMilliseconds(instant).toZonedDateTimeISO(timeZone);
+    if (![civil.year,civil.month,civil.day,civil.hour,civil.minute,civil.second]
+        .every((value,i) => value === local[i])) return null;
+  }
   return {zone, instant, offset:date.getTimezoneOffset(), local, formatted};
 }
 

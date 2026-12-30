@@ -52,9 +52,12 @@ export function setPageClock(expectedOrigin, change) {
     // An implicit zone follows VPN changes, explicitly selected zones stay fixed.
     // Rebuild from resolved primitives, never re-read page-owned option getters.
     function PageFormatter(locale, options) {
-        const explicit = options?.timeZone !== undefined;
-        const wrapper = new FakeIntlDateTimeFormat(locale,options);
-        if (!explicit) {
+        if (options === null) throw new TypeError('Invalid date options');
+        const selected = options?.timeZone;
+        const input = options === undefined ? undefined :
+            Object.create(Object(options), {timeZone:{value:selected}});
+        const wrapper = new FakeIntlDateTimeFormat(locale,input);
+        if (selected === undefined) {
             let formatter = wrapper._originalObject;
             let zone = getTimezone();
             const {locale: resolved, timeZone, ...format} = formatter.resolvedOptions();
@@ -73,12 +76,23 @@ export function setPageClock(expectedOrigin, change) {
     PageFormatter.prototype.constructor = PageFormatter;
     Object.setPrototypeOf(PageFormatter,OriginalIntlDateTimeFormat);
 
+    let instantMethod;
     function restore() {
         current = null;
         updateExistingDates(false);
         if (window.Date === FakeDate) window.Date = OriginalDate;
         if (Intl.DateTimeFormat === PageFormatter) Intl.DateTimeFormat = OriginalIntlDateTimeFormat;
-        unpatchTemporal();
+        // A page may install its own polyfill after activation. Release only
+        // parts of Temporal which still belong to this session.
+        if (OriginalTemporal) {
+            const proto = OriginalTemporal.Instant.prototype;
+            if (proto.toLocaleString !== instantMethod) originalToLocaleString = null;
+            if (globalThis.Temporal === FakeTemporal) unpatchTemporal();
+            else if (originalToLocaleString) {
+                try { proto.toLocaleString = originalToLocaleString; } catch { /* frozen by page */ }
+                originalToLocaleString = null;
+            }
+        }
         if (window[slot] === update) delete window[slot];
         window.removeEventListener('pagehide', restore);
     }
@@ -95,10 +109,14 @@ export function setPageClock(expectedOrigin, change) {
                 window.Date = FakeDate;
                 Intl.DateTimeFormat = PageFormatter;
                 patchTemporal();
+                if (OriginalTemporal) instantMethod = OriginalTemporal.Instant.prototype.toLocaleString;
             }
             updateExistingDates(Boolean(spec.zone));
             current = {zone: spec.zone || null, offset: spec.offset};
             if (window.Date !== FakeDate || Intl.DateTimeFormat !== PageFormatter) throw Error('clock changed');
+            if (OriginalTemporal && (globalThis.Temporal !== FakeTemporal || !originalToLocaleString)) {
+                throw Error('temporal changed');
+            }
             return true;
         } catch {
             restore();

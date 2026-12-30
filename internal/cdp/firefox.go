@@ -114,20 +114,21 @@ type override struct {
 }
 
 func firefoxOverrides(info geo.Info) []override {
-	var zone, locale any
-	if info.Timezone != "" {
-		zone = info.Timezone
+	// A null timezone in BiDi restores the device clock. During a temporary
+	// failure clear the old position, leaving the session clock in place.
+	// The separate profile disables OS and network location providers.
+	position := override{"Geolocation", "coordinates", nil}
+	if info.Timezone == "" {
+		return []override{position}
 	}
+	var locale any
 	if info.Locale != "" {
 		locale = info.Locale
 	}
-	// A missing fix must not expose the machine's physical location or
-	// allow the last location to persist. Never grant a site permission.
-	position := override{"Geolocation", "coordinates", nil}
 	if info.HasCoordinates {
 		position = override{"Geolocation", "coordinates", map[string]any{"latitude": info.Lat, "longitude": info.Lon, "accuracy": 5000}}
 	}
-	return []override{position, {"Timezone", "timezone", zone}, {"Locale", "locale", locale}}
+	return []override{position, {"Timezone", "timezone", info.Timezone}, {"Locale", "locale", locale}}
 }
 
 func (f *Firefox) UpdateGeo(info geo.Info) {

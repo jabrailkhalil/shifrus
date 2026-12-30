@@ -86,6 +86,8 @@ The extension can independently filter a tab, clean links and change the time sh
 
 Choose a city or UTC to set a page clock without an IP lookup. **By IP** sends a request to a region provider with your permission. A split tunnel can send the website and the lookup through different exits. When the route is unclear, choose the exit city manually. Workers and some frames may retain the browser's original time.
 
+In 1.4.8 the extension checks the top document’s date, weekday, time and UTC offset. Changing zones can change the local date while preserving the same instant. Check the popup for the current tab’s status.
+
 Windows can evaluate supported local FlClash, Clash Verge and v2rayN rules. macOS checks for proxy and tunnel indicators. Neither check establishes the public IP seen by the website. Shifrus leaves VPN settings and the system clock alone.
 
 ## Updates and removal
