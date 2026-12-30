@@ -194,6 +194,16 @@ func exportExtension(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if r.Header.Get("Origin") != "http://"+r.Host || r.ContentLength != 0 {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	switch r.URL.RawQuery {
+	case "", "format=chromium", "format=firefox", "format=firefox-zip":
+	default:
+		http.Error(w, "invalid format", http.StatusBadRequest)
+		return
+	}
 	dir, err := prepareFor(browser.DataDir(), r.URL.Query().Get("format"))
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "export"})

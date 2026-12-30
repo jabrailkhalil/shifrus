@@ -47,12 +47,25 @@ func TestSetupActionAllowlist(t *testing.T) {
 	if setupBrowser(browser.Browser{Custom: true, ID: "firefox", Path: "C:/firefox.exe"}) {
 		t.Fatal("unexpected browser")
 	}
-	for _, q := range []string{"unknown", "firefox&url=test", "file:///test", "firefox", "https://example.org", "releases/evil", "extension-folder&file=other", "extension-folder=/tmp", "extension-folder%00"} {
+	for _, q := range []string{"unknown", "firefox&url=test", "file:///test", "firefox", "https://example.org", "releases/evil", "extension-folder&file=other", "extension-folder=/tmp", "extension-folder%00", "chromium-folder&file=other", "firefox-folder=/tmp", "chromium-folder%00"} {
 		r := httptest.NewRequest("POST", "/api/setup?"+q, nil)
+		r.Header.Set("Origin", "http://"+r.Host)
 		w := httptest.NewRecorder()
 		a.openSetup(w, r)
 		if w.Code != 400 {
 			t.Fatalf("unexpected action %s", q)
+		}
+	}
+	for _, origin := range []string{"", "https://example.com", "http://example.com"} {
+		r := httptest.NewRequest("POST", "/api/setup?chromium-folder", nil)
+		if origin == "http://example.com" {
+			r.ContentLength = 1
+		}
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		a.openSetup(w, r)
+		if w.Code != 400 {
+			t.Fatalf("unexpected setup request for %s", origin)
 		}
 	}
 }

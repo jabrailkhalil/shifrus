@@ -8,6 +8,6 @@ func openSetupURL(url string) bool {
 	return setupCommand(exec.Command("/usr/bin/open", url))
 }
 
-func revealFirefoxZip(path string) bool {
+func revealPreparedItem(path string) bool {
 	return setupCommand(exec.Command("/usr/bin/open", "-R", path))
 }

@@ -177,6 +177,31 @@ func TestExtensionExportRequiresTokenAndPost(t *testing.T) {
 	}
 }
 
+func TestExtensionRejectsUnexpectedExportRequests(t *testing.T) {
+	const origin = "http://127.0.0.1:49189"
+	for _, tc := range []struct {
+		origin string
+		query  string
+		size   int64
+	}{
+		{"", "format=chromium", 0},
+		{"https://example.test", "format=firefox", 0},
+		{origin, "format=firefox-zip", 7},
+		{origin, "format=foo", 0},
+		{origin, "format=chromium&format=firefox", 0},
+		{origin, "format=firefox&path=other", 0},
+	} {
+		r := httptest.NewRequest(http.MethodPost, origin+"/api/extension?"+tc.query, nil)
+		r.Header.Set("Origin", tc.origin)
+		r.ContentLength = tc.size
+		w := httptest.NewRecorder()
+		exportExtension(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("unexpected status for %+v: %d", tc, w.Code)
+		}
+	}
+}
+
 func TestFirefoxRevealAllowsFinderMetadataOnlyForZip(t *testing.T) {
 	dir := t.TempDir()
 	for _, format := range []string{"firefox-zip", "firefox"} {

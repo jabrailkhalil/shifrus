@@ -125,7 +125,7 @@ out="$(mktemp -d)"
 ls -l "$out"/*.png
 ```
 
-For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves seven WKWebView screenshots covering the shield, settings, filter, domain search, pairing page, [Safari](mac-safari.png) and expanded details.
+For the installed build, set `bin=/Applications/Shifrus.app/Contents/MacOS/shifrus`. A successful run saves eight WKWebView screenshots covering the shield, settings, filter, domain search, pairing page, [Safari](ADBLOCK.md), expanded details and return to the shield. CI also compiles both installed content blocker lists with WebKit and checks third-party and same-site requests against a loopback fixture. Enablement in Safari requires a separate check on a Mac where Safari accepts the signed app extensions.
 
 ### Windows panel
 

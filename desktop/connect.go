@@ -31,6 +31,10 @@ func (a *appState) openSetup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", 405)
 		return
 	}
+	if r.Header.Get("Origin") != "http://"+r.Host || r.ContentLength != 0 {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
 	switch r.URL.RawQuery {
 	case "firefox":
 		a.mu.RLock()
@@ -50,11 +54,19 @@ func (a *appState) openSetup(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-	case "extension-folder":
-		// Recreate or verify the embedded ZIP. No path from the request
-		// is ever opened. Selecting the archive does not install it.
-		folder, err := prepareFor(browser.DataDir(), "firefox-zip")
-		if err == nil && revealFirefoxZip(filepath.Join(folder, "Shifrus.zip")) {
+	case "extension-folder", "chromium-folder", "firefox-folder":
+		// Re-check the exact packaged files before selecting them in the
+		// native file manager. Never accept paths or filenames from the UI.
+		format := map[string]string{
+			"extension-folder": "firefox-zip",
+			"chromium-folder":  "chromium",
+			"firefox-folder":   "firefox",
+		}[r.URL.RawQuery]
+		path, err := prepareFor(browser.DataDir(), format)
+		if format == "firefox-zip" {
+			path = filepath.Join(path, "Shifrus.zip")
+		}
+		if err == nil && revealPreparedItem(path) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

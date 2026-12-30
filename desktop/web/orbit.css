@@ -480,8 +480,8 @@ body.onHome:has(#workspaceMode:not([hidden])) #controls{gap:9px}
  #privacyChoice .switchLine input{appearance:auto}
 }
 
-#debugPath{display:inline;padding:0;line-height:inherit;text-decoration:underline;text-underline-offset:2px;white-space:normal;overflow-wrap:anywhere;vertical-align:baseline;word-break:normal;font:inherit;color:#bfecdd;text-align:start;user-select:text}
-#debugPath:hover{color:white}
+#tabSetup .setupAddress{display:inline;padding:0;line-height:inherit;text-decoration:underline;text-underline-offset:2px;white-space:normal;overflow-wrap:anywhere;vertical-align:baseline;word-break:normal;font:inherit;color:#bfecdd;text-align:start;user-select:text}
+#tabSetup .setupAddress:hover{color:white}
 @media (max-height:366px){
   #privacyPage:has(#privacyChoice:not([hidden])){gap:4px;padding-top:0}
   #privacyPage #privacyChoice{gap:4px}

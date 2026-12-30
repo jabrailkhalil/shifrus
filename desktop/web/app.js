@@ -82,27 +82,32 @@ el("browse").title=word("Choose the browser executable, not its shortcut or inst
 el("forgetBrowser").textContent=word("Forget custom path","Забыть путь к EXE");
 el("forgetBrowser").title=word("Remove the saved path only. Files and profiles are kept.","Убирает сохранённый путь. Файлы и профили останутся на месте.");
 el("emptyList").textContent=onMac?word("Install Firefox, Chrome or Edge in Applications, then refresh.","Установите Firefox, Chrome или Edge в папку «Программы» и нажмите «Найти заново»."):word("No browsers found. Install Firefox, Chrome or Edge, then refresh.","Браузеры не найдены. Установите Firefox, Chrome или Edge и повторите поиск.");
-el("step1").textContent = word("Prepare the extension and copy the folder path.", "Подготовьте расширение и скопируйте путь.");
-el("step3").textContent = word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
 function setupFor(b) {
-  const family=familyOf(b);
+  const family=familyOf(b),ff=family.startsWith("firefox"),live=isLiveSetup();
   renderLinkSetup();
-  if(family.startsWith("firefox")){
-    el("setupTitle").textContent=word("Firefox extension","Расширение для Firefox");
-    if(!isLiveSetup())el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
-    if(!isLiveSetup())el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
-    el("step3").textContent=isLiveSetup()?word("Select Shifrus.zip. Leave it zipped.","Выберите Shifrus.zip без распаковки."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
+  el("setupTitle").textContent=ff?word("Firefox extension","Расширение для Firefox"):
+    b ? word("Extension for ","Расширение для ") + browserName(b) : word("Chrome or Edge extension","Расширение для Chrome или Edge");
+  if(live){
+    el("step3").textContent=word("Choose Shifrus.zip without unzipping. Open Shifrus → AdBlock.","Выберите Shifrus.zip без распаковки. Откройте Shifrus → Реклама.");
     return;
   }
-  el("step1").textContent=word("Prepare the extension and copy the folder path.","Подготовьте расширение и скопируйте путь.");
-  el("step3").textContent=word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
-  const target = family === "edge" ? "edge://extensions" : family==="chrome" || family.startsWith("chromium") ? "chrome://extensions" : "";
-  el("setupTitle").textContent = b ? word("Extension for ","Расширение для ") + browserName(b) : word("Chrome or Edge extension","Расширение для Chrome или Edge");
-  el("step2").textContent = target
-    ? word("Open " + target + ". Enable Developer mode, select Load unpacked and paste the path.",
-      "Откройте " + target + ". Включите режим разработчика, нажмите «Загрузить распакованное» и вставьте путь.")
-    : word("Open Extensions, enable Developer mode and load the unpacked folder. Tested in Chrome and Edge.",
-      "В меню расширений включите режим разработчика и загрузите папку без упаковки. Проверено в Chrome и Edge.");
+  el("step1").textContent=word("Prepare the extension and copy its folder path.","Подготовьте расширение и скопируйте путь к папке.");
+  const target=extensionPage(family),step=el("step2");
+  // Keep the address control focused across periodic status refreshes.
+  if(step.dataset.family!==family||!step.querySelector(".setupAddress")){
+    step.dataset.family=family;
+    if(target){
+      step.replaceChildren(word("Open ","Откройте "),addressButton(target),ff?
+        word(". Click Load Temporary Add-on and select manifest.json in the folder.",". Нажмите «Загрузить временное дополнение» и выберите manifest.json в папке."):
+        word(". Enable Developer mode, select Load unpacked and paste the path.",". Включите режим разработчика, нажмите «Загрузить распакованное» и вставьте путь."));
+    }else{
+      step.replaceChildren(word("If available, enable Developer mode in Extensions and load the unpacked folder.",
+        "Если доступно, включите режим разработчика в меню расширений и загрузите распакованную папку."));
+    }
+  }
+  el("step3").textContent=ff?
+    word("Open Shifrus → AdBlock. Load the add-on again after a restart.","Откройте Shifrus → Реклама. После перезапуска загрузите дополнение заново."):
+    word("Open Shifrus → AdBlock, turn on Block ads and reload the page.","В Shifrus → Реклама включите «Блокировка рекламы» и обновите страницу.");
 }
 
 pathField.setAttribute("aria-label", word("Extension folder","Папка расширения"));
@@ -204,7 +209,11 @@ prepare.addEventListener("click", async () => {
     } catch {
       pathField.focus();
       pathField.select();
-      prepare.textContent = word("Press Ctrl+C or ⌘C","Нажмите Ctrl+C или ⌘C");
+      prepare.textContent = onMac?word("Press ⌘C","Нажмите ⌘C"):word("Press Ctrl+C","Нажмите Ctrl+C");
+      if(isLiveSetup()){
+        err.replaceChildren(word("Open in Firefox ","Откройте в Firefox "),debugPath);
+        err.hidden=false;
+      }
     }
     return;
   }

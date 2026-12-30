@@ -94,29 +94,49 @@ async function openSetup(action){
 }
 const debugUrl="about:debugging#/runtime/this-firefox";
 const firefoxPickerLabel=word("Open Firefox and copy folder path","Открыть Firefox и скопировать путь");
-const debugPath=pcBtn(debugUrl,"link-button");
+function extensionPage(family){
+  if(family.startsWith("firefox"))return debugUrl;
+  if(family==="chrome"||family.startsWith("chromium"))return "chrome://extensions";
+  if(family==="edge")return "edge://extensions";
+  if(family==="brave")return "brave://extensions";
+  if(family==="opera"||family==="operagx")return "opera://extensions";
+  if(family==="vivaldi")return "vivaldi://extensions";
+  return "";
+}
+function addressButton(url){
+  const button=pcBtn(url,"link-button setupAddress");
+  button.title=word("Copy address","Скопировать адрес");
+  button.setAttribute("aria-label",button.title+" · "+url);
+  let reset;
+  button.onclick=async()=>{
+    clearTimeout(reset);
+    try{
+      await navigator.clipboard.writeText(url);
+      button.textContent=word("Address copied","Адрес скопирован");
+      reset=setTimeout(()=>{button.textContent=url},1700);
+    }catch{
+      button.textContent=url;
+      const range=document.createRange(),selection=window.getSelection();
+      range.selectNodeContents(button);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  };
+  return button;
+}
+const debugPath=addressButton(debugUrl);
 debugPath.id="debugPath";
-debugPath.title=word("Copy this Firefox address","Скопировать адрес для Firefox");
-debugPath.setAttribute("aria-label",debugPath.title+" · "+debugUrl);
-debugPath.onclick=async()=>{
-  try{
-    await navigator.clipboard.writeText(debugUrl);
-    debugPath.textContent=word("Address copied","Адрес скопирован");
-    setTimeout(()=>{debugPath.textContent=debugUrl},1700);
-  }catch{
-    const range=document.createRange(),selection=window.getSelection();
-    range.selectNodeContents(debugPath);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  }
-};
-const revealPackage=pcBtn(onMac?word("Show ZIP in Finder","Показать ZIP в Finder"):word("Show ZIP in Explorer","Показать ZIP в Проводнике"),"link-button");
+const revealPackage=pcBtn("","link-button");
 revealPackage.hidden=true;
 prepare.after(revealPackage);
 revealPackage.onclick=async()=>{
+  if(state.view!=="setup"||!pathField.value||revealPackage.hidden||revealPackage.disabled)return;
+  const action=isLiveSetup()?"extension-folder":prepare.dataset.format==="firefox"?"firefox-folder":"chromium-folder";
   revealPackage.disabled=true;
-  if(!await openSetup("extension-folder")){
-    el("exportError").textContent=word("Could not reveal the ZIP. Prepare it again.","Не удалось показать ZIP. Подготовьте его заново.");
+  el("exportError").hidden=true;
+  const path=pathField.value;
+  if(!await openSetup(action)&&state.view==="setup"&&pathField.value===path){
+    el("exportError").textContent=word("Could not verify or show the files. Check the folder before installing.","Не удалось проверить или показать файлы. Проверьте папку перед установкой.");
     el("exportError").hidden=false;
   }
   revealPackage.disabled=false;
@@ -128,13 +148,19 @@ function renderLinkSetup(){
   const zipMode=live&&!paired&&!!pathField.value;
   el("tabSetup").querySelector("ol").hidden=live&&!zipMode;
   el("linkInstalled").hidden=!live||paired||zipMode;
-  el("zipHint").hidden=!live||paired;
-  el("zipHint").textContent=zipMode?
-    word("Temporary installation lasts until Firefox restarts.","Временная установка действует до перезапуска Firefox."):
-    word("No add-on yet? The ZIP is for a temporary installation.","Дополнения ещё нет? ZIP позволит установить его временно.");
+  el("zipHint").hidden=paired||(!live&&prepare.dataset.format==="firefox");
+  el("zipHint").textContent=!live?
+    word("Already installed? Open Shifrus in Extensions. Only use these steps to try the preview.",
+         "Уже установили Shifrus? Откройте его в меню расширений. Шаги ниже нужны для тестовой версии."):
+    zipMode?
+    word("The preview lasts until Firefox restarts.","Тестовая версия действует до перезапуска Firefox."):
+    word("No add-on yet? Try the preview until Firefox restarts.","Нет дополнения? Можно попробовать тестовую версию до перезапуска Firefox.");
   prepare.hidden=paired;
   pathField.hidden=paired||!pathField.value;
-  revealPackage.hidden=!live||paired||!pathField.value;
+  revealPackage.hidden=paired||!pathField.value;
+  revealPackage.textContent=live?
+    (onMac?word("Show ZIP in Finder","Показать ZIP в Finder"):word("Show ZIP in Explorer","Показать ZIP в Проводнике")):
+    (onMac?word("Show folder in Finder","Показать папку в Finder"):word("Show folder in Explorer","Показать папку в Проводнике"));
   unlink.hidden=!live||!(linkState.registered||linkState.stale);
   if(!live){prepare.classList.remove("secondarySetup");return}
   const ready=linkState.registered&&!linkState.stale;
@@ -198,7 +224,7 @@ function renderCurrent(){
   const blocked=connected&&linkState.state==="blocked";
   title.textContent=ff?word("Keep your sign-ins","Без повторного входа"):word("In your open tabs","В открытых вкладках");
   info.textContent=ff?word("The add-on works in your current Firefox profile and keeps sign-ins.","Дополнение работает в вашем профиле Firefox и сохраняет входы на сайтах."):
-    osWord("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
+    word("The extension can block ads, filter trackers and adjust page time.","В расширении можно блокировать рекламу и трекеры, менять время на страницах.");
   status.classList.toggle("linked",ff?bridgeOn():limited(basicData?.filter));
   status.textContent=!ff?(limited(basicData?.filter)?osWord("Windows filter active","Фильтр Windows работает"):word("System filter off","Системный фильтр выключен")):
     linkState.error?bridgeError(linkState.error):

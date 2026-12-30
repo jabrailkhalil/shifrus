@@ -12,6 +12,7 @@ EXCEPTIONS = {
     "||pubads.g.doubleclick.net/ssai/": (r"pubads\.g\.doubleclick\.net/ssai/", ["script", "image", "raw"]),
     "||amazon-adsystem.com/widgets/q?": (r"amazon-adsystem\.com/widgets/q\?", ["image"]),
 }
+REQUESTS = {"script", "image", "xmlhttprequest", "ping", "sub_frame"}
 
 
 def convert(items):
@@ -23,7 +24,14 @@ def convert(items):
         # A Safari document rule could intercept a navigation. Leave documents,
         # frames, fonts and media alone. Restrict exceptions to this list.
         if rule["action"]["type"] == "allow":
-            suffix, kinds = EXCEPTIONS[c["urlFilter"]]
+            pattern = c["urlFilter"]
+            if pattern not in EXCEPTIONS or set(c) != {
+                "urlFilter", "domainType", "requestDomains", "resourceTypes"
+            } or c["requestDomains"] != [pattern[2:].split("/")[0]]:
+                raise ValueError("review changed exception")
+            suffix, kinds = EXCEPTIONS[pattern]
+            if set(c["resourceTypes"]) != ({"image"} if kinds == ["image"] else REQUESTS):
+                raise ValueError("review exception types")
             exceptions.append({"trigger": {"url-filter": ORIGIN + suffix,
                                             "load-type": ["third-party"], "resource-type": kinds},
                                "action": {"type": "ignore-previous-rules"}})
@@ -31,7 +39,7 @@ def convert(items):
         if rule["action"]["type"] != "block" or set(c) - {
             "domainType", "resourceTypes", "requestDomains", "excludedRequestDomains",
             "excludedInitiatorDomains"
-        } or set(c["resourceTypes"]) != {"script", "image", "xmlhttprequest", "ping", "sub_frame"}:
+        } or set(c["resourceTypes"]) != REQUESTS:
             raise ValueError("review changed request scope")
         for domain in c["requestDomains"]:
             if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", domain):

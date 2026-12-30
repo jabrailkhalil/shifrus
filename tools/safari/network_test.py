@@ -13,6 +13,15 @@ from package import convert
 class Fixture(BaseHTTPRequestHandler):
     seen = set()
 
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionResetError:
+            # WebKit can close a preconnected socket without sending a
+            # request. Page titles and the request matrix are checked below.
+            if getattr(self, "requestline", ""):
+                raise
+
     def log_message(self, *args):
         pass
 

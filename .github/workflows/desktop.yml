@@ -29,7 +29,9 @@ jobs:
       - name: Native tests
         run: go test -count=1 -v ./...
       - name: Build universal binary and verify both targets
-        run: bash build.sh --mac-only
+        run: |
+          python3 -B tools/safari/test_package.py
+          bash build.sh --mac-only
       - name: Install, check signature and exercise the real WKWebView
         if: runner.environment == 'github-hosted'
         run: |

@@ -14,7 +14,7 @@ func openSetupFeatures() bool {
 
 func openSetupURL(url string) bool { return openPrivacySetting(url) }
 
-func revealFirefoxZip(path string) bool {
+func revealPreparedItem(path string) bool {
 	root := filepath.Dir(filepath.Dir(browser.SystemDLL("kernel32.dll").Name))
 	return setupCommand(exec.Command(filepath.Join(root, "explorer.exe"), "/select,", path))
 }

@@ -41,7 +41,9 @@ Install manually. The Mac app uses an ad hoc signature and lacks Apple notarizat
 
 **Settings → Tracker filter → Keep until exit** leaves the rules in `hosts` while the shield is off. Turning the shield back on with the same rules avoids rewriting `hosts`. Editing the domain list or quitting may require approval again. Leave the option off to restore everything on each toggle. Shifrus never saves your password.
 
-Use **Settings → Tools → Safari** to [view guidance](docs/mac-safari.png) and open Safari. Shifrus does not read Safari history or change browser preferences. The system filter covers selected hostnames when Safari uses system name resolution. This release has no Safari extension.
+Open **Settings → Tools → Safari** to check the status of the two experimental [Safari content blockers](docs/ADBLOCK.md). Enable Shifrus · EasyList and/or Shifrus · RU AdList in **Safari → Settings → Extensions**, then reload open pages. The ad hoc test build has no Developer ID signature. Safari may not offer these items. “Unknown” means that Safari did not confirm the state. The desktop shield and these switches work independently.
+
+The blockers supply local rules to Safari and have no access to browsing history or page scripts. Shifrus does not change Safari preferences. The system filter covers selected hostnames when Safari uses system name resolution.
 
 ## Menu bar and tray
 
