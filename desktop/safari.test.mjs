@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 // Exercise the real Tools and Shield handlers. No server, Safari or system settings.
-function panel(onMac,ru=false){
+function panel(onMac,ru=false,handler){
   const nodes=new Map(), calls=[];
   function element(){
     return {
@@ -25,7 +25,8 @@ function panel(onMac,ru=false){
   const word=(en,russian)=>ru?russian:en;
   const context=vm.createContext({
     el,word,onMac,osWord:word,state:{hasBasic:true,view:"privacy",data:{}},
-    window:{addEventListener(){}},clearIsolationScreens(){},installDomainPaste(){},
+    window:{webkit:{messageHandlers:{safariBlockers:handler}},addEventListener(name,fn){this["on"+name]=fn;}},
+    clearIsolationScreens(){},installDomainPaste(){},
     document:{body:element(),createElement:element,createElementNS:element,
       activeElement:{matches:()=>false},addEventListener(){}},
     async panelFetch(path,options){
@@ -36,13 +37,58 @@ function panel(onMac,ru=false){
   });
   for(const script of ["pc.js","shield.js"])vm.runInContext(file(script),context);
   context.showPrivacy("hub");
-  return {el,calls};
+  return {el,calls,window:context.window,show:context.showPrivacy};
 }
 
 test("Safari is absent from Windows tools",()=>{
   const {el,calls}=panel(false);
   assert.equal(el("navSafari"),undefined);
   assert.equal(el("privacySafari"),undefined);
+  assert.deepEqual(calls,[]);
+});
+
+test("Safari reports the two independent states, refreshes on return and opens settings only on click",async()=>{
+  const messages=[];
+  let answer={easy:"on",ru:"off"};
+  const {el,calls,window}=panel(true,true,{async postMessage(method){
+    messages.push(method);
+    return method==="settings"?true:answer;
+  }});
+  window.onfocus();
+  assert.deepEqual(messages,[]);
+  el("navSafari").onclick();
+  await tick();
+  assert.equal(el("safari-easy").textContent,"Включён");
+  assert.equal(el("safari-ru").textContent,"Выключен");
+  await el("safariOpen").onclick();
+  answer={ru:"on"};
+  window.onfocus();
+  await tick();
+  assert.equal(el("safari-easy").textContent,"Нет данных");
+  assert.equal(el("safari-ru").textContent,"Включён");
+  assert.deepEqual(messages,["status","settings","status"]);
+  assert.deepEqual(calls,[]);
+});
+
+test("Safari discards stale state, rejects malformed flags and never treats an error as enabled",async()=>{
+  let old;
+  const queue=[new Promise(resolve=>{old=resolve}),{easy:true,ru:"off"},null];
+  const {el,calls,show}=panel(true,false,{async postMessage(){
+    const reply=queue.shift();
+    if(!reply)throw Error();
+    return reply;
+  }});
+  show("Safari");
+  show("hub");
+  show("Safari");
+  await tick();
+  old({easy:"on",ru:"on"});
+  await tick();
+  assert.equal(el("safari-easy").textContent,"Unknown");
+  assert.equal(el("safari-ru").textContent,"Off");
+  await el("safariCheck").onclick();
+  assert.equal(el("safari-ru").textContent,"Unknown");
+  assert.equal(el("safariCheck").disabled,false);
   assert.deepEqual(calls,[]);
 });
 

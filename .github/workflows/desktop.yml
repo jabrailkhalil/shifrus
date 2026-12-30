@@ -38,7 +38,9 @@ jobs:
           codesign --verify --deep --strict --all-architectures /Applications/Shifrus.app
           clang -fobjc-arc -fblocks -framework Cocoa -framework WebKit tools/safari/Verify.m -o "$RUNNER_TEMP/verify-lists"
           for key in easy ru; do
-            "$RUNNER_TEMP/verify-lists" "/Applications/Shifrus.app/Contents/PlugIns/Shifrus-$key.appex/Contents/Resources/blockerList.json"
+            rules="/Applications/Shifrus.app/Contents/PlugIns/Shifrus-$key.appex/Contents/Resources/blockerList.json"
+            "$RUNNER_TEMP/verify-lists" "$rules"
+            python3 -B tools/safari/network_test.py "$RUNNER_TEMP/verify-lists" "$rules"
           done
           bin=/Applications/Shifrus.app/Contents/MacOS/shifrus
           lipo "$bin" -verify_arch arm64 x86_64

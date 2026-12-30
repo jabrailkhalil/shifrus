@@ -55,7 +55,7 @@ const pcScreens={
   Shield:[word("Tracker filter","Фильтр трекеров"),osWord("Background protection for Windows","Фоновая защита Windows"),"m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"],
   Options:[osWord("Windows privacy","Приватность Windows"),onMac?word("Finder, Dock and saving files","Finder, Dock и сохранение файлов"):word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
-  ...(onMac?{Safari:["Safari",word("Privacy and system filtering","Приватность и системный фильтр"),"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM17 7l-3 7-7 3 3-7 7-3ZM10 10l4 4"]}:{}),
+  ...(onMac?{Safari:["Safari",word("Ad blockers and privacy","Блокировка рекламы и приватность"),"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM17 7l-3 7-7 3 3-7 7-3ZM10 10l4 4"]}:{}),
   Links:[word("App permissions","Разрешения"),word("Camera, mic and more","Камера и микрофон"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
   Net:[word("Connections","Подключения"),word("Apps using the web","Какие приложения в сети"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
   Offline:[word("Offline isolation","Без интернета"),word("Run a tool offline","Запуск в изоляции"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
@@ -79,6 +79,7 @@ function pcBtn(label,cls="sub-btn"){
   button.type="button";
   return button;
 }
+let refreshSafari=()=>{};
 if(onMac){
   const section=pcText("section","");
   section.id="privacySafari";
@@ -88,31 +89,82 @@ if(onMac){
   const review=pcBtn(pcScreens.Shield[0]);
   review.id="safariFilter";
   review.onclick=()=>showPrivacy("Shield");
-  const launch=pcBtn(word("Open Safari","Открыть Safari"));
+  const native=window.webkit?.messageHandlers?.safariBlockers;
+  const visible=()=>state.view==="privacy"&&pcScreen==="Safari";
+  const launch=pcBtn(word("Safari settings","Настройки Safari"));
   launch.id="safariOpen";
+  const check=pcBtn(word("Refresh","Обновить"),"link-button");
+  check.id="safariCheck";
+  const ads=pcText("article",""),header=pcText("div",""),guide=pcText("p","");
+  ads.className="pcStack";
+  header.append(pcText("strong",word("Block ads","Блокировка рекламы")),check);
+  ads.append(header);
+  const statuses=new Map();
+  for(const [key,name] of [["easy","EasyList"],["ru","RU AdList"]]){
+    const row=pcText("div",""),status=pcText("span","");
+    status.id="safari-"+key;
+    status.setAttribute("role","status");
+    statuses.set(key,status);
+    row.append(pcText("span",name),status);
+    ads.append(row);
+  }
+  ads.append(guide,launch);
+  section.append(ads);
+  let reading=0;
+  refreshSafari=async()=>{
+    if(!visible())return;
+    const token=++reading;
+    check.disabled=true;
+    for(const node of statuses.values()){
+      node.className="";
+      node.textContent=word("Checking…","Проверка…");
+    }
+    let response;
+    try{response=await native?.postMessage("status");}catch{}
+    if(token!==reading||!visible())return;
+    check.disabled=false;
+    let unknown=false;
+    for(const [key,node] of statuses){
+      const value=response?.[key];
+      if(value!=="on"&&value!=="off")unknown=true;
+      node.className=value==="on"?"safariEnabled":"";
+      node.textContent=value==="on"?word("On","Включён"):value==="off"?word("Off","Выключен"):word("Unknown","Нет данных");
+    }
+    guide.textContent=unknown?
+      word("Check Extensions in Safari settings. Safari may hide blockers in unsigned previews.",
+           "Проверьте «Расширения» в настройках Safari. Без подписи Apple блокировщики могут не появиться."):
+      word("Choose the Shifrus lists in Settings → Extensions. Reload open pages.",
+           "Выберите списки Shifrus в «Настройки → Расширения». Обновите открытые страницы.");
+  };
+  check.onclick=refreshSafari;
+  window.addEventListener("focus",()=>{if(!check.disabled)refreshSafari();});
   launch.onclick=async()=>{
-    if(launch.disabled||state.view!=="privacy"||pcScreen!=="Safari")return;
+    if(launch.disabled||!visible())return;
     const seq=pcRequest;
     launch.disabled=true;
     pcStatus("");
     try{
+      try{if(await native?.postMessage("settings")===true)return;}catch{}
+      if(seq!==pcRequest||!visible())return;
       const reply=await panelFetch("/api/privacy/safari",{method:"POST"});
       if(!reply.ok)throw Error();
+      if(seq===pcRequest&&visible())guide.textContent=word("In Safari, press ⌘, and select Extensions.","В Safari нажмите ⌘, и выберите «Расширения».");
     }catch{
       if(seq===pcRequest)pcStatus(word("Couldn’t open Safari. Open it from Applications.","Не удалось открыть Safari. Запустите его из папки «Программы»."));
     }finally{launch.disabled=false;}
   };
   for(const [title,description,button] of [
-    [word("Safari → Settings → Privacy","Safari → Настройки → Конфиденциальность"),
-      word("Check “Prevent cross-site tracking” in Safari. Shifrus doesn’t read or change this setting.",
-        "Проверьте, включена ли защита от перекрёстного отслеживания. Shifrus не читает и не меняет эту настройку."),launch],
+    [word("Privacy","Конфиденциальность"),
+     word("In Safari → Settings → Privacy, check “Prevent cross-site tracking”.",
+          "В настройках Safari проверьте защиту от перекрёстного отслеживания.")],
     [word("System filter","Системный фильтр"),
-      word("When enabled, Shifrus adds selected domains to the Mac’s hosts file. This can limit tracking in Safari, but it doesn’t cover every request.",
-        "При включении фильтра Shifrus добавляет выбранные домены в файл hosts на Mac. Это может ограничить отслеживание в Safari. Фильтр охватывает не все запросы."),review]
+     word("The Mac hosts filter blocks selected domains. It doesn’t cover every request.",
+          "Фильтр hosts на Mac блокирует выбранные домены. Он охватывает не все запросы."),review]
   ]){
     const group=pcText("article","");
     group.className="pcStack";
-    group.append(pcText("strong",title),pcText("p",description),button);
+    group.append(pcText("strong",title),pcText("p",description));
+    if(button)group.append(button);
     section.append(group);
   }
   el("privacyWeb").after(section);
@@ -185,6 +237,7 @@ function showPrivacy(id){
   if(id==="Options")loadOptions();
   if(id==="Choice")loadChoices();
   if(id==="Web")renderWeb();
+  if(id==="Safari")refreshSafari();
   if(id==="Links")toggleActivity(false);
   if(id==="Offline"){
     toggleSandbox(false);

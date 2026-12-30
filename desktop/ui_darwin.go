@@ -4,10 +4,11 @@ package main
 
 /*
 #cgo darwin CFLAGS: -x objective-c -fobjc-arc -fblocks
-#cgo darwin LDFLAGS: -framework Cocoa -framework WebKit -framework QuartzCore
+#cgo darwin LDFLAGS: -framework Cocoa -framework WebKit -framework QuartzCore -framework SafariServices
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
+#import <SafariServices/SafariServices.h>
 #import <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -128,7 +129,7 @@ static const CGFloat titleHeight = 52;
 }
 @end
 
-@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
+@interface AppWindowDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply>
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) ShifrusTitleStrip *strip;
 @property (nonatomic, strong) NSStatusItem *status;
@@ -198,8 +199,46 @@ static void setShieldMode(int mode) {
     self.strip.settings.state = [value isEqual:@"settings"] ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
+// Fixed identifiers only. Safari decides whether these blockers are available
+// and the user retains control of each switch in Safari Settings.
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id, NSString *))reply {
+    if (self.closing || !self.web || message.webView != self.web || !message.frameInfo.mainFrame ||
+        ![message.name isEqual:@"safariBlockers"] || ![message.body isKindOfClass:NSString.class]) {
+        reply(nil,@"Invalid panel"); return;
+    }
+    if ([message.body isEqual:@"settings"] && !self.smoke) {
+        [SFSafariApplication showPreferencesForExtensionWithIdentifier:@"dev.clickn.shifrus.easy"
+            completionHandler:^(NSError *error) {
+                dispatch_async(dispatch_get_main_queue(), ^{reply(@(error == nil),nil);});
+            }];
+        return;
+    }
+    if (![message.body isEqual:@"status"]) {reply(nil,@"Invalid action"); return;}
+    NSMutableDictionary *states = [NSMutableDictionary dictionary];
+    __block BOOL sent = NO;
+    void (^finish)(void) = ^{
+        if (sent) return;
+        sent = YES;
+        reply([states copy],nil);
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC),dispatch_get_main_queue(),finish);
+    for (NSString *key in @[@"easy",@"ru"]) {
+        NSString *identifier = [@"dev.clickn.shifrus." stringByAppendingString:key];
+        [SFContentBlockerManager getStateOfContentBlockerWithIdentifier:identifier
+            completionHandler:^(SFContentBlockerState *state, NSError *error) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (sent) return;
+                    states[key] = (error || !state) ? @"unknown" : (state.enabled ? @"on" : @"off");
+                    if (states.count == 2) finish();
+                });
+            }];
+    }
+}
+
 - (void)discardRenderer {
     [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"navigation"];
+    [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"safariBlockers" contentWorld:WKContentWorld.pageWorld];
     self.strip.settings.enabled = self.strip.home.enabled = NO;
     self.startURL = nil;
     self.web.navigationDelegate = nil;
@@ -243,6 +282,7 @@ static void setShieldMode(int mode) {
     [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:language
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     [config.userContentController addScriptMessageHandler:self name:@"navigation"];
+    [config.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"safariBlockers"];
     NSRect frame = self.window.contentView.bounds;
     frame.size.height -= titleHeight;
     WKWebView *web = [[WKWebView alloc] initWithFrame:frame configuration:config];
@@ -385,7 +425,7 @@ static void setShieldMode(int mode) {
         @"visible('shieldSearch') && !!el('shieldDomains').querySelector('mark') && !!el('matchCount').textContent",
         @"visible('linkInstalled') && visible('prepareExtension') && !visible('extensionDir') && !el('linkInstalled').disabled",
         @"visible('basicList') && !!el('basicList').querySelector('details[open]') && el('basicList').children.length>=5 && !el('basicList').textContent.includes('Windows')",
-        @"visible('safariFilter') && visible('safariOpen') && el('pcTitle').textContent==='Safari' && el('privacySafari').textContent.includes('hosts')",
+        @"visible('safariFilter') && visible('safariOpen') && visible('safariCheck') && !el('safariCheck').disabled && !!window.webkit.messageHandlers.safariBlockers && el('pcTitle').textContent==='Safari' && el('privacySafari').textContent.includes('hosts')",
         @"visible('protection') && visible('protect') && !visible('privacySafari') && clockValues(new Date('2026-12-31T10:00:00Z'),'Pacific/Kiritimati').time==='00:00:00'"
     ];
     NSArray *actions = @[

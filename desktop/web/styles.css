@@ -468,6 +468,10 @@ html:is([data-session="closed"],[data-session="offline"]) :is(main,#pcButton) { 
 #privacySafari strong {font-size:13px;font-weight:600;line-height:1.35;}
 #privacyPage #privacySafari p {font-size:12.5px;line-height:1.4;}
 #privacySafari .sub-btn {width:100%;margin-top:2px;}
+#privacySafari article>div {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;}
+#privacySafari .link-button {padding:3px 0;color:var(--accent);font-size:12px;}
+#privacySafari [role="status"] {font-size:12px;color:#b5b5bf;}
+#privacySafari [role="status"].safariEnabled {color:var(--accent);}
 @media(max-height:430px){
   #privacySafari article {padding:8px 10px;gap:5px;}
   #privacyPage #privacySafari .sub-btn {min-height:31px;padding-block:5px;}
