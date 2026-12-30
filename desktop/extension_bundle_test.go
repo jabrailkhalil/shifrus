@@ -129,7 +129,7 @@ func TestExtensionExport(t *testing.T) {
 	if again, e := prepareExtension(root); e != nil || again != path {
 		t.Fatalf("repeat %v", e)
 	}
-	for _, name := range []string{"worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"} {
+	for _, name := range []string{"adblock.js", "ad-counts.js", "ads-easy.json", "ads-ru.json", "NOTICE-Ads.txt", "worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"} {
 		if info, e := os.Stat(filepath.Join(path, name)); e != nil || info.Size() < 24 {
 			t.Fatalf("missing %s", name)
 		}

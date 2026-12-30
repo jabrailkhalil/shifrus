@@ -84,7 +84,7 @@ function fixture(behavior = 'allow_all', control = available) {
 test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.8');
+  assert.equal(firefox.version,'1.4.9');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);
@@ -224,7 +224,7 @@ test('After Quit the popup shows Connect and only clicking it replaces the old p
   // The host can still be closing its port while the popup is opened.
   const nodes=new Map();
   const getElementById=id=>{
-    if(!nodes.has(id)) nodes.set(id,{hidden:true,dataset:{},add(){},setAttribute(){},addEventListener(){}});
+    if(!nodes.has(id)) nodes.set(id,{hidden:true,dataset:{},classList:{toggle(){}},add(){},setAttribute(){},addEventListener(){}});
     return nodes.get(id);
   };
   api.runtime.getBrowserInfo=()=>({});

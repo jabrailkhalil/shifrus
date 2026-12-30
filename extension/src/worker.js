@@ -3,6 +3,12 @@ import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js'
 import {setPageClock} from './clock.js';
 import {origins, networkZone, checkedZone, clockAccess, readPageZone, matchesPageZone} from './region.js';
 import {startFirefoxBridge} from './firefox-bridge.js';
+import {createAdBlock} from './adblock.js';
+
+const adBlock=createAdBlock(api);
+api.runtime.onInstalled.addListener(event=>{
+  if (event?.reason==='update') return adBlock({action:'adsRestore'}).catch(()=>{});
+});
 
 const key = id => 'clock:' + id;
 const get = async id => (await api.storage.session.get(key(id)))[key(id)];
@@ -190,8 +196,16 @@ async function command(message) {
 }
 
 api.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html') ||
-      !Number.isInteger(message?.id)) return;
+  if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html')) return;
+  if (['adsRead','adsSet','adsSite','adsClear'].includes(message?.action)) {
+    adBlock(message,async()=>{
+      if (!Number.isInteger(message.id) || !message.origin) return null;
+      const actual=await currentOrigin(message.id,true).catch(()=>null);
+      return actual && actual===message.origin ? new URL(actual).hostname : null;
+    }).then(state=>respond({state}),()=>respond({error:'ads'}));
+    return true;
+  }
+  if (!Number.isInteger(message?.id)) return;
   if (['reset','manual','zone','vpn'].includes(message.action)) {
     clockRequests.delete(message.id);
     lookups.get(message.id)?.controller.abort();

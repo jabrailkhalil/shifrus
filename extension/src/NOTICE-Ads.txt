@@ -1,0 +1,17 @@
+ads-easy.json derives from EasyList, The EasyList authors (https://easylist.to/).
+Source https://github.com/easylist/easylist/tree/6e72c014258108854b489587a11cc54b990d42c3/easylist
+Files easylist_adservers.txt, easylist_thirdparty.txt and easylist_allowlist.txt
+The adapted data is licensed under CC BY-SA 3.0 Unported.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+ads-ru.json derives from RU AdList, Akuma (DemonSat), denis-ovs, Radik245,
+Lain_13, dimisa and the contributors credited in advblock.txt.
+Source https://github.com/easylist/ruadlist/tree/fa9118f6f3f43159b23fb022698b4ab231e2f32c/advblock
+Files adservers.txt and whitelist.txt
+The adapted data is licensed under CC BY 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+
+Shifrus selected domain rules, removed duplicates and unsafe scopes, narrowed
+resource types to third-party subrequests, expanded certain exceptions for
+compatibility, and converted each list separately to declarative JSON.
+These are partial offline derivatives. No endorsement is implied.

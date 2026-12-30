@@ -5,7 +5,7 @@ import {domains} from './domains.js';
 export const claudeRuleID = 1_000_001;
 const origin = 'claude.ai';
 const rule = {
-  id:claudeRuleID, priority:1, action:{type:'block'},
+  id:claudeRuleID, priority:4, action:{type:'block'},
   condition:{
     initiatorDomains:[origin], domainType:'thirdParty', requestDomains:domains,
     resourceTypes:['script','image','ping','xmlhttprequest'],

@@ -89,7 +89,10 @@ test('A legacy no-argument rule reader still checks the exact ID',async()=>{
   };
   rules.set(1,{id:1,action:{type:'block'},condition:{tabIds:[19]}});
   assert.equal(await set(true),'on');
+  assert.equal(rules.get(claudeRuleID).priority,4);
   delete rules.get(claudeRuleID).priority;
+  assert.equal(await set(true),'blocked');
+  rules.get(claudeRuleID).priority=4;
   assert.equal(await set(true),'on');
   assert.equal(await set(false),'off');
   assert.deepEqual([...rules.keys()],[1]);

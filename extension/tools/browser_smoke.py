@@ -27,11 +27,52 @@ import {domains} from './domains.js';
 import {setFilter, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
 import {readPageZone, matchesPageZone} from './region.js';
+import {createAdBlock} from './adblock.js';
 const api = globalThis.browser ?? globalThis.chrome;
 const dnr = api.declarativeNetRequest;
 const set = claudeFilter(api);
 const states = [];
 let phase = 'start';
+
+async function checkAds() {
+  const command = createAdBlock(api);
+  const host = async()=> 'news.example';
+  const query = (action,opts={})=>command({action,...opts},host);
+  const configure = (enabled,sources=['easy','ru'])=>query('adsSet',{enabled,sources});
+  const {id:tabId} = await api.tabs.getCurrent();
+  async function check(url, type, expected, initiator='https://news.example') {
+    const result = await dnr.testMatchOutcome({url:'https://'+url, type, initiator, tabId});
+    const sets = result.matchedRules.map(r=>r.rulesetId);
+    if (expected ? !sets.includes(expected) : sets.some(s=>s==='easy'||s==='ru')) throw Error();
+  }
+  phase='ads-default';
+  if ((await query('adsRead')).enabled) throw Error();
+  phase='ads-enable';
+  if (!(await configure(true)).enabled) throw Error();
+  phase='ads-easy';
+  await check('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js','script','easy');
+  phase='ads-ru';
+  await check('ads.adfox.ru/banner','image','ru');
+  phase='ads-compat';
+  await check('ads.adfox.ru/banner','image',null,'https://mos.ru');
+  await check('ads.adfox.ru/','main_frame',null);
+  await check('ads.adfox.ru/file','image',null,'https://www.adfox.ru');
+  await check('js.stripe.com/v3','script',null);
+  phase='ads-pause';
+  if (!(await query('adsSite',{pause:true})).paused) throw Error();
+  await check('ads.adfox.ru/banner','image','_session');
+  await check('ads.adfox.ru/banner','image','ru','https://other.example');
+  phase='ads-resume';
+  await query('adsSite',{pause:false,parent:'news.example'});
+  await check('ads.adfox.ru/banner','image','ru');
+  phase='ads-select';
+  await configure(true,['easy']);
+  await check('ads.adfox.ru/banner','image',null);
+  phase='ads-disable';
+  await configure(false);
+  if ((await dnr.getEnabledRulesets()).length) throw Error();
+  await expectRules(false);
+}
 
 function checkClock() {
   // Use only our disposable test page. No VPN lookup or site access.
@@ -123,6 +164,7 @@ try {
   await step(true,'on');
   await step(false,'off');
   await checkTabFilter();
+  await checkAds();
   checkClock();
   await checkRegions();
   document.title = 'Shifrus DNR PASS ' + states.join('/');
@@ -138,8 +180,13 @@ def build_extension(directory, firefox=True):
     shutil.copytree(ROOT / "src", directory)
     if firefox:
         shutil.copyfile(ROOT / "firefox/manifest.json", directory / "manifest.json")
-    # Keep the distribution manifest and permissions. Replace only the copy's
-    # entry point so no native-messaging watchdog competes with the DNR test.
+    # Only the disposable fixture may simulate requests. Never ship this
+    # permission. No advertising or measurement endpoint is contacted.
+    mf = directory / "manifest.json"
+    manifest = json.loads(mf.read_text(encoding="utf-8"))
+    assert "declarativeNetRequestFeedback" not in manifest["permissions"]
+    manifest["permissions"].append("declarativeNetRequestFeedback")
+    mf.write_text(json.dumps(manifest),encoding="utf-8")
     (directory / "worker.js").write_text(
         "const api = globalThis.browser ?? globalThis.chrome;\n"
         "api.tabs.create({url:api.runtime.getURL('smoke.html')});\n",
@@ -233,6 +280,7 @@ def exercise(temp, browser, server):
         else:
             raise RuntimeError("WebDriver did not start")
         prefs = {
+            "extensions.dnr.feedback": True,
             "network.proxy.type": 1,
             "network.proxy.socks": host, "network.proxy.socks_port": 9,
             "network.proxy.socks_remote_dns": True, "network.proxy.no_proxies_on": host,
@@ -265,7 +313,7 @@ def exercise(temp, browser, server):
         while time.monotonic() < deadline:
             server.handle_request()
             if server.result == PASS_TITLE:
-                print(PASS_TITLE, "with tab filter cleanup and no region host grants")
+                print(PASS_TITLE, "with EasyList, RU AdList, exceptions, pause, clock and tab cleanup")
                 return
             if server.result.startswith(FAIL_TITLE):
                 raise RuntimeError(server.result[:100])

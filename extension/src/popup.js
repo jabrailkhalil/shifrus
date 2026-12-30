@@ -1,5 +1,6 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
 import {cleanLink} from './clean-link.js';
+import {counts} from './ad-counts.js';
 import {clockAccess, readPageZone, matchesPageZone} from './region.js';
 
 const byId = id => document.getElementById(id);
@@ -104,7 +105,7 @@ let id, origin, state, timer, networkAllowed = false;
 let privacyOpen = false, loading = false;
 byId('views').setAttribute('aria-label',t('Sections','Разделы'));
 timeView.textContent = t('Time','Время');
-privacyView.textContent = api.runtime.getBrowserInfo ? t('Tab protection','Защита вкладки') : t('Privacy','Защита');
+privacyView.textContent = t('Tab privacy','Защита вкладки');
 byId('shieldLabel').textContent = t('Third-party trackers','Сторонние трекеры');
 byId('hint').textContent = t('Filter requests to ad and analytics domains on the AdAway list.', 'Блокировать запросы к рекламным и аналитическим доменам из списка AdAway.');
 byId('aliasLabel').textContent = t('Tracking subdomains','Трекеры на поддоменах');
@@ -206,15 +207,87 @@ byId('clearFilters').addEventListener('click',()=>privacy('clear'));
 shield.addEventListener('change',()=>privacy('filter'));
 alias.addEventListener('change',()=>privacy('filter'));
 refresh.addEventListener('click',()=>privacy('stats'));
-function selectView(on) {
-  privacyOpen = on;
-  if (!on) verifyPageZone();
-  byId('timePanel').hidden = on;
+const adsView=byId('adsView'), master=byId('adEnabled'), site=byId('adSite');
+const lists={easy:byId('adEasy'),ru:byId('adRu')};
+const retry=byId('adRetry'), clearPauses=byId('adClear');
+let ads,changingAds=false;
+adsView.textContent=t('AdBlock','Реклама');
+byId('adTitle').textContent=t('Block ads','Блокировка рекламы');
+byId('adSources').textContent=t('Sources','Источники');
+byId('easyNote').textContent=t('International','Международный');
+byId('ruNote').textContent=t('Russian-language sites','Русскоязычные сайты');
+for (const name of Object.keys(lists)) byId(name+'Size').textContent=counts[name].toLocaleString(ru?'ru':'en');
+retry.textContent=t('Refresh','Обновить');
+byId('adHelp').textContent=t('Local domain lists. Filters third-party requests. Reload the page after changes. Tab protection works separately.',
+  'Локальные списки доменов. Фильтруются сторонние запросы. После изменений обновите страницу. Защита вкладки работает отдельно.');
+function drawAds() {
+  const ready=!!ads && !changingAds;
+  const active=ready && ads.enabled && !ads.mismatch && !ads.paused;
+  master.checked=!!ads?.enabled;
+  master.disabled=!ready;
+  adsView.classList.toggle('enabled',!!active);
+  byId('adCard').dataset.state=active?'active':'idle';
+  byId('adStatus').textContent=changingAds ? t('Checking browser rules…','Проверяем правила браузера…')
+    : !ads || ads.mismatch ? t('Settings could not be confirmed.','Не удалось подтвердить настройки.')
+    : !ads.enabled ? t('Turn on for all sites in this browser.','Включить на всех сайтах этого браузера.')
+    : ads.paused ? t('Paused until browser restart for ','До перезапуска браузера на паузе для ')+ads.paused+t(' and subdomains.',' и поддоменов.')
+    : t('On for all sites except paused domains.','Включена на всех сайтах с учётом пауз.');
+  site.hidden=!ads?.site || !ads.enabled;
+  site.disabled=clearPauses.disabled=!ready;
+  site.textContent=ads?.paused?t('Resume here','Возобновить здесь'):t('Pause on this site','Пауза для этого сайта');
+  for (const [name,input] of Object.entries(lists)) {
+    input.checked=!!ads?.sources.includes(name);
+    input.disabled=!ready;
+  }
+  clearPauses.hidden=!ads?.pauses;
+  clearPauses.textContent=t('Clear all pauses','Снять все паузы')+' ('+(ads?.pauses || 0)+')';
+  retry.hidden=changingAds || (!!ads && !ads.mismatch && byId('adError').hidden);
+}
+async function updateAds(action='adsRead',extra={}) {
+  if (changingAds) return;
+  changingAds=true;
+  const error=byId('adError');
+  error.hidden=true;
+  drawAds();
+  async function send(command,fields) {
+    const reply=await api.runtime.sendMessage({id,origin,action:command,...fields});
+    if (reply?.error || typeof reply?.state?.enabled!=='boolean'||!Array.isArray(reply.state.sources)) throw Error('ads');
+    return reply.state;
+  }
+  try { ads=await send(action,extra); }
+  catch {
+    ads=null;
+    if (action!=='adsRead') try { ads=await send('adsRead'); } catch {}
+    error.textContent=t('Check the browser rules and try again.','Не удалось выполнить действие. Проверьте правила и повторите попытку.');
+    error.hidden=false;
+  } finally { changingAds=false; drawAds(); }
+}
+master.addEventListener('change',()=>updateAds('adsSet',{enabled:master.checked,sources:ads.sources}));
+for(const input of Object.values(lists)) input.addEventListener('change',()=>{
+  const sources=Object.keys(lists).filter(s=>lists[s].checked);
+  if (!sources.length) {
+    drawAds();
+    byId('adError').textContent=t('Keep one source or switch off AdBlock.','Оставьте один источник или выключите блокировку.');
+    byId('adError').hidden=false;
+    return;
+  }
+  updateAds('adsSet',{enabled:ads.enabled,sources});
+});
+site.addEventListener('click',()=>updateAds('adsSite',{pause:!ads.paused,parent:ads.paused}));
+clearPauses.addEventListener('click',()=>updateAds('adsClear'));
+retry.addEventListener('click',()=>updateAds());
+function selectView(on,showAds=false) {
+  privacyOpen = on || showAds;
+  if (!privacyOpen) verifyPageZone();
+  byId('adsPanel').hidden=!showAds;
+  adsView.setAttribute('aria-pressed',String(showAds));
+  if (showAds) updateAds();
+  byId('timePanel').hidden = privacyOpen;
   byId('protection').hidden = !on;
-  reset.hidden = on || !state;
-  timeView.setAttribute('aria-pressed',String(!on));
+  reset.hidden = privacyOpen || !state;
+  timeView.setAttribute('aria-pressed',String(!privacyOpen));
   privacyView.setAttribute('aria-pressed',String(on));
-  notice(!on && state?.offline ? messages[state.reason] || messages.offline : '');
+  notice(!privacyOpen && state?.offline ? messages[state.reason] || messages.offline : '');
   if (on) {
     privacy('stats');
     copy.disabled = true;
@@ -224,12 +297,16 @@ function selectView(on) {
 byId('views').addEventListener('keydown', event => {
   if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
   event.preventDefault();
-  const next = event.key === 'Home' ? false : event.key === 'End' ? true : !privacyOpen;
-  selectView(next);
-  (next ? privacyView : timeView).focus();
+  const tabs=[timeView,privacyView,adsView].filter(tab=>!tab.hidden);
+  const i=tabs.indexOf(event.target);
+  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+    (i+tabs.length+(event.key==='ArrowRight'?1:-1))%tabs.length;
+  tabs[next].click();
+  tabs[next].focus();
 });
 timeView.addEventListener('click',()=>selectView(false));
 privacyView.addEventListener('click',()=>selectView(true));
+adsView.addEventListener('click',()=>selectView(false,true));
 function notice(message) {
   byId('status').textContent = message || '';
   byId('status').hidden = !message;
@@ -383,7 +460,9 @@ try {
   byId('views').hidden = false;
 } catch {
   byId('host').textContent = 'Shifrus';
-  form.hidden = true;
-  notice(messages.page);
-  tick();
+  // Global settings remain accessible on internal pages without page access.
+  id=origin=undefined;
+  form.hidden=timeView.hidden=privacyView.hidden=true;
+  byId('views').hidden=false;
+  selectView(false,true);
 }

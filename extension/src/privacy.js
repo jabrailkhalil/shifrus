@@ -10,7 +10,7 @@ export const filterOrigin = async id => (await get(id))?.origin;
 const types = ['script','image','ping','xmlhttprequest'];
 
 function tabRule(tab, host, id, domainType, requestDomains) {
-  return {id, priority:1, action:{type:'block'}, condition:{
+  return {id, priority:4, action:{type:'block'}, condition:{
     tabIds:[tab], initiatorDomains:[host], domainType, requestDomains, resourceTypes:types
   }};
 }
