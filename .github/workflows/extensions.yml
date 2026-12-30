@@ -2,7 +2,7 @@ name: Shifrus browser checks
 on:
   push:
     branches: [macos]
-    paths: ['extension/**', '.github/workflows/extensions.yml']
+    paths: ['extension/**', '.gitattributes', '.github/workflows/extensions.yml']
   workflow_dispatch:
 permissions:
   contents: read
