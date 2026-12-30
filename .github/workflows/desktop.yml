@@ -2,7 +2,7 @@ name: Shifrus desktop
 on:
   push:
     branches: [macos]
-    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/src/**', 'extension/firefox/**', 'extension/*.go', 'extension/tools/*.mjs', 'build.sh', 'tools/SignPreview.ps1', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'internal/**', 'go.*', 'extension/src/**', 'extension/firefox/**', 'extension/*.go', 'extension/tools/*.mjs', 'build.sh', 'tools/safari/**', 'tools/SignPreview.ps1', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,7 +35,11 @@ jobs:
         run: |
           test ! -e /Applications/Shifrus.app
           ditto -x -k dist/Shifrus-macos-universal.zip /Applications
-          codesign --verify --strict /Applications/Shifrus.app
+          codesign --verify --deep --strict --all-architectures /Applications/Shifrus.app
+          clang -fobjc-arc -fblocks -framework Cocoa -framework WebKit tools/safari/Verify.m -o "$RUNNER_TEMP/verify-lists"
+          for key in easy ru; do
+            "$RUNNER_TEMP/verify-lists" "/Applications/Shifrus.app/Contents/PlugIns/Shifrus-$key.appex/Contents/Resources/blockerList.json"
+          done
           bin=/Applications/Shifrus.app/Contents/MacOS/shifrus
           lipo "$bin" -verify_arch arm64 x86_64
           mkdir "$RUNNER_TEMP/panel"

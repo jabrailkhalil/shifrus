@@ -71,10 +71,12 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
+echo "Building Safari content blockers..."
+bash tools/safari/build.sh "$APP_DIR" "$stage" "$VERSION"
 echo "Signing macOS app bundle..."
 plutil -lint "$APP_DIR/Contents/Info.plist"
 codesign --force --sign - --identifier dev.clickn.shifrus "$APP_DIR"
-codesign --verify --strict "$APP_DIR"
+codesign --verify --deep --strict --all-architectures "$APP_DIR"
 ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$stage/Shifrus-macos-universal.zip"
 if [[ -e dist/Shifrus.app ]]; then mv dist/Shifrus.app "$stage/previous.app"; fi
 mv "$APP_DIR" dist/Shifrus.app
