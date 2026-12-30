@@ -86,6 +86,7 @@ jobs:
       - name: Native Windows tests and extension compatibility
         env:
           SHIFRUS_TEST_HOSTCOPY: 1
+          SHIFRUS_TEST_CONTAINER: 1
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
         run: |
@@ -93,6 +94,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem desktop/web/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
           node --test desktop/*.test.mjs extension/tools/*.test.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node extension/tools/calendar-matrix.mjs
       - name: Package and test the Windows panel in an empty profile
         run: |
           go build -trimpath -ldflags "-s -w -X main.appVersion=$env:VERSION -H=windowsgui" -o dist/Shifrus.exe ./desktop

@@ -180,15 +180,43 @@ test('split routes never contact a direct source or reuse an earlier VPN result'
   assert.deepEqual(clockAccess(true,true).data_collection,['locationInfo','browsingActivity']);
   assert.equal(clockAccess(false,true).data_collection,undefined);
 });
-test('IP provider fallbacks respect per-route consent and omit credentials',async t=>{
-  const seen=[];
+test('only an unchanged route with an allowed source may supply the clock',async()=>{
+  const statuses=['match','service','unknown','different','blocked'];
+  const {signal}=new AbortController();
+  for (const before of statuses) for (const mask of [0,1,2,3]) for (const after of statuses) {
+    let checks=0,queries=0;
+    const check=async()=>({status:checks++ ? after : before,stamp:'test',mask});
+    const allowed=mask>0 && ['match','service'].includes(before);
+    const outcome=await checkedZone(signal,'clock.test',check,async()=>{queries++;return 'Europe/Paris'}).catch(()=>null);
+    assert.equal(queries,Number(allowed));
+    assert.equal(checks,allowed?2:1);
+    assert.equal(outcome?.zone??null,allowed&&before===after?'Europe/Paris':null);
+  }
+});
+test('IP provider fallbacks respect route consent and send no cookies, referrer or site data',async t=>{
+  const providers=['https://get.geojs.io/v1/ip/geo.json','https://ipwho.is/?fields=success,timezone'];
+  const invalid=['{"timezone":"Local"}','{"timezone":"../UTC"}','{}','[]','null','"Europe/Paris"',
+    '{"timezone":"Europe/Paris"}{}',new Uint8Array([0xff]),"x".repeat(32769),'{"success":false,"timezone":"Europe/Paris"}'];
+  let success,malformed,seen;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
-    seen.push(new URL(url).hostname);
-    assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
-    return {ok:false};
+    seen.push({url,options});
+    return new Response(success & (1<<providers.indexOf(url)) ? '{"timezone":"Europe/Paris"}' : malformed);
   });
-  await assert.rejects(networkZone(undefined,2));assert.deepEqual(seen,['ipwho.is']);
-  await assert.rejects(networkZone(undefined,1));assert.deepEqual(seen,['ipwho.is','get.geojs.io']);
+  for (const mask of [0,1,2,3]) for (success of [0,1,2,3]) for (malformed of invalid) {
+    seen=[];
+    const zone=await networkZone(undefined,mask).catch(()=>null);
+    assert.equal(zone,success&mask?'Europe/Paris':null);
+    const expected=providers.filter((_,i)=>(mask&(1<<i)) && !(i && (mask&success&1)));
+    assert.deepEqual(seen.map(call=>call.url),expected);
+    // Test outside the mock so a failed assertion cannot be caught as a normal fallback.
+    for (const {options} of seen) {
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.redirect,'error');
+      assert.equal(options.referrerPolicy,'no-referrer');
+      assert.equal(options.cache,'no-store');
+      assert.ok(!options.headers && !options.body);
+    }
+  }
 });
 
 test('Pausing a tab retains only its origin and switches, and resume counts from a new interval',async t=>{
