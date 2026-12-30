@@ -31,7 +31,7 @@ class Rules(unittest.TestCase):
 
     def test_sources(self):
         for name, count, exceptions in [("easy", 52712, 2), ("ru", 7531, 0),
-                                        ("privacy", 6439, 2), ("away", 4167, 0)]:
+                                        ("privacy", 6437, 2), ("away", 4167, 0)]:
             source = json.loads((SRC / f"ads-{name}.json").read_text(encoding="utf-8"))
             rules = convert(source)
             self.assertEqual(len(rules), count + exceptions)

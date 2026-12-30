@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAdBlock} from '../src/adblock.js';
 import {counts} from '../src/ad-counts.js';
+import {sharedSuffix} from '../src/site-scope.js';
 import {claudeFilter,claudeRuleID} from '../src/claude-filter.js';
 
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
@@ -47,6 +48,7 @@ test('all bundled rules are narrow third-party filters with reviewed compatibili
       for (const host of c.requestDomains) {
         assert.match(host,/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
         assert.ok(!domains.has(host));
+        assert.equal(sharedSuffix(host),false,'Shared domain in '+source+': '+host);
         domains.add(host);
       }
     }
@@ -149,7 +151,7 @@ test('switches persist across updates and partial browser activation is never co
 test('public and private suffixes cannot pause unrelated tenants, including after an update',async()=>{
   const {command,configure,rules}=fixture();
   await configure(true);
-  for (const suffix of ['co.uk','github.io','blogspot.com','appspot.com','tenant.ck','kawasaki.jp','a.kawasaki.jp']) {
+  for (const suffix of ['co.uk','github.io','blogspot.com','appspot.com','tenant.ck','kawasaki.jp','a.kawasaki.jp','0emm.com','elastx.net']) {
     const status=await command('adsRead',{},suffix);
     assert.equal(status.site,false,suffix);
     assert.equal(status.shared,true,suffix);
