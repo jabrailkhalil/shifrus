@@ -1,7 +1,7 @@
 """CI only. Exercise the shipped clock and DNR modules in temporary test extensions."""
 
 import http.client
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 import json
 import os
@@ -34,6 +34,20 @@ const set = claudeFilter(api);
 const states = [];
 let phase = 'start';
 
+// Two loopback names act as unrelated sites. The test server counts the
+// actual scripts it receives, including a control on every page load.
+async function loadFixture(step) {
+  phase='loopback-'+step;
+  const {id}=await api.tabs.create({url:fixtureURL+step,active:false});
+  try {
+    for (let n=0;n<100;n++) {
+      await new Promise(resolve=>setTimeout(resolve,50));
+      if ((await api.tabs.get(id)).status==='complete') return;
+    }
+    throw Error();
+  } finally { await api.tabs.remove(id); }
+}
+
 async function checkAds() {
   const command = createAdBlock(api);
   const host = async()=> 'news.example';
@@ -47,8 +61,10 @@ async function checkAds() {
   }
   phase='ads-default';
   if ((await query('adsRead')).enabled) throw Error();
+  await loadFixture('before');
   phase='ads-enable';
   if (!(await configure(true)).enabled) throw Error();
+  await loadFixture('enabled');
   phase='ads-easy';
   await check('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js','script','easy');
   phase='ads-ru';
@@ -62,6 +78,14 @@ async function checkAds() {
   if (!(await query('adsSite',{pause:true})).paused) throw Error();
   await check('ads.adfox.ru/banner','image','_session');
   await check('ads.adfox.ru/banner','image','ru','https://other.example');
+  // An explicit tracker setting must still win over an advertising pause.
+  phase='ads-independent';
+  await setFilter(tabId,'https://news.example',true);
+  const [blocking] = (await dnr.getSessionRules()).filter(r=>r.action.type==='block');
+  const result = await dnr.testMatchOutcome({url:'https://'+domains[0]+'/pixel.png',
+    type:'image',initiator:'https://news.example',tabId});
+  if (!result.matchedRules.some(r=>r.ruleId===blocking.id && r.rulesetId==='_session')) throw Error();
+  await setFilter(tabId,'https://news.example',false);
   phase='ads-resume';
   await query('adsSite',{pause:false,parent:'news.example'});
   await check('ads.adfox.ru/banner','image','ru');
@@ -70,6 +94,7 @@ async function checkAds() {
   await check('ads.adfox.ru/banner','image',null);
   phase='ads-disable';
   await configure(false);
+  await loadFixture('after');
   if ((await dnr.getEnabledRulesets()).length) throw Error();
   await expectRules(false);
 }
@@ -207,7 +232,30 @@ class Result(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith(self.server.prefix):
-            self.server.result = unquote(self.path[len(self.server.prefix):])
+            action = unquote(self.path[len(self.server.prefix):])
+            if action.startswith('page/'):
+                step = action.split('/')[1]
+                if step not in ('before','enabled','after'):
+                    self.send_error(404)
+                    return
+                ad = f'http://127.0.0.1:{self.server.server_port}{self.server.prefix}ad/{step}'
+                html = (f'<script src="{ad}"></script>'
+                        f'<script src="{self.server.prefix}control/{step}"></script>')
+                self.send_response(200)
+                self.send_header("Content-Type","text/html")
+                self.send_header("Cache-Control","no-store")
+                self.end_headers()
+                self.wfile.write(html.encode())
+                return
+            if action.startswith(('ad/','control/')):
+                self.server.hits.append(action)
+                self.send_response(200)
+                self.send_header("Content-Type","application/javascript")
+                self.send_header("Cache-Control","no-store")
+                self.end_headers()
+                self.wfile.write(b'void 0;')
+                return
+            self.server.result = action
         self.send_response(204)
         self.end_headers()
 
@@ -215,9 +263,10 @@ class Result(BaseHTTPRequestHandler):
 def run(temp, browser):
     # WebDriver does not need access to privileged extension pages. The
     # fixture navigates to a one-time loopback address with its test result.
-    with HTTPServer(("127.0.0.1", 0), Result) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), Result) as server:
         server.prefix = "/" + secrets.token_urlsafe(24) + "/"
         server.result = ""
+        server.hits = []
         server.timeout = 1
         exercise(temp, browser, server)
 
@@ -226,6 +275,14 @@ def exercise(temp, browser, server):
     firefox = browser == "firefox"
     unpacked = build_extension(temp / "extension", firefox=firefox)
     endpoint = f"http://127.0.0.1:{server.server_port}{server.prefix}"
+    # Extend one block rule in this copy only. Neither production snapshot
+    # contains IP literals or a localhost entry.
+    rules_file = unpacked / "ads-easy.json"
+    rules = json.loads(rules_file.read_text(encoding="utf-8"))
+    rules[0]["condition"]["requestDomains"].append("127.0.0.1")
+    rules_file.write_text(json.dumps(rules),encoding="utf-8")
+    target = f"http://localhost:{server.server_port}{server.prefix}page/"
+    (unpacked / "smoke.js").write_text(f"const fixtureURL={json.dumps(target)};\n"+SCENARIO,encoding="utf-8")
     with (unpacked / "smoke.js").open("a", encoding="utf-8") as script:
         script.write(f"\nlocation.replace({json.dumps(endpoint)} + encodeURIComponent(document.title));\n")
     if firefox:
@@ -283,7 +340,7 @@ def exercise(temp, browser, server):
             "extensions.dnr.feedback": True,
             "network.proxy.type": 1,
             "network.proxy.socks": host, "network.proxy.socks_port": 9,
-            "network.proxy.socks_remote_dns": True, "network.proxy.no_proxies_on": host,
+            "network.proxy.socks_remote_dns": True, "network.proxy.no_proxies_on": host+",localhost",
             "network.dns.disablePrefetch": True, "network.trr.mode": 5,
             "network.captive-portal-service.enabled": False,
             "network.connectivity-service.enabled": False,
@@ -313,6 +370,10 @@ def exercise(temp, browser, server):
         while time.monotonic() < deadline:
             server.handle_request()
             if server.result == PASS_TITLE:
+                want = ['control/before','control/enabled','control/after','ad/before','ad/after']
+                if sorted(server.hits) != sorted(want):
+                    raise RuntimeError(f"Unexpected loopback requests {server.hits}")
+                print("Verified actual HTTP script requests: controls 3/3, ad allowed/blocked/allowed.")
                 print(PASS_TITLE, "with EasyList, RU AdList, exceptions, pause, clock and tab cleanup")
                 return
             if server.result.startswith(FAIL_TITLE):
