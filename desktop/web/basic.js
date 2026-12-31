@@ -124,11 +124,14 @@ function basicRows(d){
     rows.append(row);
   }
   const enabled=limited(d.filter);
-  const filterStatus=d.filter==="unavailable"?optionStatus.unavailable:
+  const filterStatus=d.pending?word("Pending · ","В очереди · ")+d.pending:
+    d.filter==="unavailable"?optionStatus.unavailable:
     d.alwaysOn&&enabled?word("Independent","Отдельно"):
     enabled?word("On","Включён"):word("Off","Выключен");
   const count=enabled&&d.domains&&d.filter==="reversible"?" · "+d.domains:"";
-  add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.filter==="empty"?
+  add(word("Tracker filter","Фильтр трекеров")+count,filterStatus,d.pending?
+    word("Rules awaiting approval","Ждут применения")+" · "+d.pending:
+    d.filter==="empty"?
     word("Select categories in Settings.","Категории можно выбрать в настройках."):
     d.filter==="unavailable"?word("Could not check the Windows filter.","Не удаётся проверить фильтр Windows."):
     word("Tracker domains for this PC","Домены для блокировки на всём ПК")+" · "+d.domains,enabled);
@@ -152,7 +155,7 @@ function basicRows(d){
     word("Sites can still see your IP.","Сайты по-прежнему видят ваш IP.");
   el("undoBasic").hidden=!d.enabled;
   el("applyBasic").hidden=d.enabled&&!d.canApply;
-  el("applyBasic").textContent=d.enabled?finishSetup:word("Turn on protection","Включить защиту");
+  el("applyBasic").textContent=d.pending?syncFilterText:d.enabled?finishSetup:word("Turn on protection","Включить защиту");
   el("undoBasic").textContent=word("Turn off protection","Выключить защиту");
 }
 
@@ -160,12 +163,13 @@ function basicText(title,description,button,extra=""){
   el("basicTitle").textContent=title;
   const copy=el("basicDescription");
   copy.textContent=description;
-  if(description===connectPrompt){
-    const action=pcBtn(connectPrompt,"link-button");
-    action.id="connectFromShield";
-    copy.textContent=description.slice(0,-connectPrompt.length);
-    action.title=word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows");
-    action.onclick=openFirefoxSetup;
+  if(description===connectPrompt||description===syncFilterText){
+    const sync=description===syncFilterText;
+    const action=pcBtn(description,"link-button");
+    action.id=sync?"syncFilter":"connectFromShield";
+    copy.textContent="";
+    action.title=sync?word("Apply pending Windows rules","Применить ожидающие правила Windows"):word("Prepare the add-on for this Windows account","Подготовить дополнение для текущей учётной записи Windows");
+    action.onclick=sync?()=>updateBasic("sync"):openFirefoxSetup;
     copy.append(action);
   }
   el("powerLabel").textContent=button;
@@ -175,6 +179,7 @@ function basicText(title,description,button,extra=""){
   el("basicDetails").hidden=!extra;
 }
 
+const syncFilterText=word("Update filter","Обновить фильтр");
 const connectPrompt=word("Connect Firefox","Подключить Firefox");
 function firefoxFeatures(d){
   if(!linkState.registered&&!linkState.connected&&!state.data?.browsers?.some(isFirefox))return [];
@@ -184,7 +189,7 @@ function basicStatus(d){
   const info=word("Protection details","Что работает");
   if(!d.enabled){
     const off=limited(d.filter)?word("Tracker filter still on","Фильтр работает отдельно"):"";
-    return [word("Protection off","Защита выключена"),off,turnOn,info];
+    return [word("Protection off","Защита выключена"),d.pending?syncFilterText:off,turnOn,info];
   }
   const features=firefoxFeatures(d);
   const pending=features.some(key=>linkState[key]!=="on");
@@ -193,7 +198,7 @@ function basicStatus(d){
   let detail="";
   if(pendingWindows){
     title=word("Partial protection","Частичная защита");
-    detail=word("See details","Проверьте подробности");
+    detail=d.pending?syncFilterText:word("See details","Проверьте подробности");
   }else if(features.length&&(!linkState.connected||pending)){
     title=word("Windows protection","Защита Windows");
     detail=!linkState.connected?connectPrompt:features.some(key=>linkState[key]==="blocked")?
@@ -258,8 +263,8 @@ async function updateBasic(action){
     el("protection").classList.add("checking");
     const undo=action==="undo";
     if(writing)el("protection").classList.add(undo?"emptying":"filling");
-    const prompt=writing&&!basicData.alwaysOn&&(undo?limited(basicData.filter):basicData.filter==="available");
-    const progress=undo?word("Turning off…","Выключаем…"):writing?word("Turning on…","Включаем…"):word("Checking…","Проверяем…");
+    const prompt=action==="sync"||writing&&!basicData.alwaysOn&&(undo?limited(basicData.filter):basicData.filter==="available");
+    const progress=action==="sync"?word("Updating…","Обновляем…"):undo?word("Turning off…","Выключаем…"):writing?word("Turning on…","Включаем…"):word("Checking…","Проверяем…");
     const message=prompt?word("Windows may ask you to approve the filter change.","Windows может запросить разрешение на изменение фильтра."):
       word("Checking Windows settings.","Проверяем настройки Windows.");
     basicText(word("Protection","Защита"),prompt?message:"",progress);
@@ -293,7 +298,7 @@ el("protect").onclick=event=>{
 };
 el("protect").onkeydown=e=>{if(e.repeat&&["Enter"," "].includes(e.key))e.preventDefault()};
 el("undoBasic").onclick=()=>updateBasic("undo");
-el("applyBasic").onclick=()=>updateBasic("apply");
+el("applyBasic").onclick=()=>updateBasic(basicData?.pending?"sync":"apply");
 window.addEventListener("focus",()=>{
   if(Date.now()-lastCheck>1500&&!state.busy&&document.visibilityState==="visible")updateBasic("status");
 });

@@ -43,10 +43,15 @@ type changeHistory struct {
 	QuickFilter string          `json:"quickFilter,omitempty"`
 	// No mode means a pre-switch installation. An absent/null selection uses
 	// the defaults, while [] records an explicit choice to block no domains.
-	Mode      string   `json:"mode,omitempty"`
-	AlwaysOn  bool     `json:"alwaysOn,omitempty"`
-	Selection []string `json:"selection"`
-	Excluded  []string `json:"excluded,omitempty"`
+	Mode     string `json:"mode,omitempty"`
+	AlwaysOn bool   `json:"alwaysOn,omitempty"`
+	// An explicit subset never grows. Base is the digest of the non-Shifrus
+	// bytes at activation, used to distinguish a reset from a replacement.
+	FilterPinned  bool     `json:"filterPinned,omitempty"`
+	FilterCatalog int      `json:"filterCatalog,omitempty"`
+	FilterBase    string   `json:"filterBase,omitempty"`
+	Selection     []string `json:"selection"`
+	Excluded      []string `json:"excluded,omitempty"`
 }
 
 // Exclusions are opt-outs: an older history file includes every feature.
@@ -142,6 +147,10 @@ func (c *controls) load() (changeHistory, error) {
 		}
 	}
 	if loaded.QuickFilter != "" && len(loaded.QuickFilter) != 64 {
+		return h, os.ErrInvalid
+	}
+	if loaded.FilterCatalog != 0 && (loaded.FilterCatalog < len(loaded.Selection) || loaded.FilterCatalog > historyLimit) ||
+		loaded.FilterBase != "" && len(loaded.FilterBase) != 64 {
 		return h, os.ErrInvalid
 	}
 	if loaded.Mode != "" && loaded.Mode != "on" && loaded.Mode != "off" {

@@ -409,8 +409,8 @@ body.onHome:has(#routeLabel:not([hidden])) #privateIntro svg{display:none}
 #privacyPage #privacyChoice{gap:7px}
 #privacyChoice #choiceTip{line-height:1.35;font-size:12.5px}
 #privacyPage:has(#privacyChoice:not([hidden])){gap:8px}
-#connectFromShield{display:inline;padding:0 3px;color:#b8e4d7;vertical-align:baseline;font-size:inherit;line-height:inherit;text-underline-offset:3px}
-#connectFromShield:hover{color:white;text-decoration:underline}
+:is(#connectFromShield,#syncFilter){display:inline;padding:0 3px;color:#b8e4d7;vertical-align:baseline;font-size:inherit;line-height:inherit;text-underline-offset:3px}
+:is(#connectFromShield,#syncFilter):hover{color:white;text-decoration:underline}
 #tabSetup:has(#bridgeNote.linked) #disconnectFirefox{margin-top:5px}
 #clockPanel:has(#privateIntro:not([hidden])) .hero{padding-top:0}
 body.onHome:has(#workspaceMode:not([hidden])) #clockPanel:has(#privateIntro:not([hidden])){min-height:80px}

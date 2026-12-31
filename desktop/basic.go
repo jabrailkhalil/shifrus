@@ -31,7 +31,7 @@ func (q basicRequest) valid() bool {
 		return false
 	}
 	switch q.Action {
-	case "apply", "undo", "always", "linked":
+	case "apply", "undo", "always", "linked", "sync":
 		return q.Excluded == nil
 	case "configure":
 		_, valid := orderedExclusions(q.Excluded)
@@ -47,6 +47,7 @@ type basicView struct {
 	AlwaysOn bool     `json:"alwaysOn"`
 	Partial  bool     `json:"partial"`
 	Filter   string   `json:"filter,omitempty"`
+	Pending  int      `json:"pending,omitempty"`
 	Domains  int      `json:"domains"`
 	Items    []toggle `json:"items,omitempty"`
 	Excluded []string `json:"excluded"`
@@ -157,7 +158,11 @@ func (b *basicProtection) inspect() protectionState {
 	s.file, s.readErr = b.shield.read()
 	s.inspectFilter()
 	v := &s.view
-	v.CanApply = v.Filter == "available"
+	if sync := s.filterSync(); len(sync) > 0 {
+		v.Pending = len(sync) - len(s.file.view.Active)
+		v.Partial = true
+	}
+	v.CanApply = v.Filter == "available" || v.Pending > 0
 	for _, spec := range preferences {
 		item := b.controls.inspect(spec, h)
 		if item.Status == "reversible" && !h.Quick[item.ID] {
@@ -196,6 +201,12 @@ func (b *basicProtection) inspect() protectionState {
 // On refusal, restore the previous choice so an unrelated future block can
 // never be mistaken for our own. A status read never writes anything.
 func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, next changeHistory, editor bool) string {
+	return b.saveFilterWith(ctx, s, next, editor, b.shield.apply)
+}
+
+type filterWriter func(revision, mask string) error
+
+func (b *basicProtection) saveFilterWith(ctx context.Context, s protectionState, next changeHistory, editor bool, write filterWriter) string {
 	if ctx.Err() != nil {
 		return "changed"
 	}
@@ -233,10 +244,13 @@ func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, nex
 		}
 	}
 	next.QuickFilter = ""
+	next.FilterBase = ""
 	if len(wanted) > 0 {
 		next.QuickFilter = selectedDigest(wanted)
+		next.FilterBase = shieldDigest(s.file.user)
 		if next.Selection == nil {
 			next.Selection = wanted
+			next.FilterCatalog = len(shieldRules)
 		}
 	}
 	if selectedDigest(wanted) == selectedDigest(active) {
@@ -267,7 +281,7 @@ func (b *basicProtection) saveFilter(ctx context.Context, s protectionState, nex
 	if b.controls.save(staged) != nil {
 		return "history"
 	}
-	err = b.shield.apply(s.file.view.Revision, mask)
+	err = write(s.file.view.Revision, mask)
 	current, readErr := b.shield.read()
 	if err != nil || readErr != nil || current.view.Revision != shieldDigest(expected) {
 		if (readErr == nil || err != nil) && b.controls.save(s.history) != nil {
@@ -396,6 +410,18 @@ func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
 	}
 	next := s.history
 	switch req.Action {
+	case "sync":
+		next.Selection = s.filterSync()
+		if len(next.Selection) == 0 {
+			v.Error = "changed"
+			return v
+		}
+		reason := b.syncFilter(ctx, s, next.Selection, b.shield.apply)
+		current := b.inspect().view
+		if current.Error == "" {
+			current.Error = reason
+		}
+		return current
 	case "configure":
 		next.Excluded, _ = orderedExclusions(req.Excluded)
 		reason := b.configure(s, next)
@@ -406,6 +432,10 @@ func (b *basicProtection) run(ctx context.Context, req basicRequest) basicView {
 		return current
 	case "apply":
 		next.Mode = "on"
+		if !next.AlwaysOn && len(s.file.view.Active) == 0 && s.readErr == nil && automaticCatalog(next) > 0 {
+			next.Selection = updatedSelection(s.file, next)
+			next.FilterCatalog = len(shieldRules)
+		}
 	case "undo":
 		next.Mode = "off"
 	case "always", "linked":

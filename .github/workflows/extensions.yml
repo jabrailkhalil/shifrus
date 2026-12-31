@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   browser:
+    needs: packages
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -33,11 +34,16 @@ jobs:
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
         with:
           install-chromedriver: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Shifrus-extensions-${{ needs.packages.outputs.version }}
+          path: packages
       - name: Verify native filtering and local state in a disposable browser
         env:
           TEST_CHROME: ${{ steps.chrome.outputs.chrome-path }}
           TEST_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
-        run: python -B extension/tools/browser_smoke.py ${{ matrix.browser }}
+        run: |
+          python -B extension/engine/smoke.py packages ${{ matrix.browser }}
 
 
   packages:
@@ -67,16 +73,20 @@ jobs:
           node --test (Get-ChildItem extension/tools/*.test.mjs).FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s extension/release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s extension/engine
       - name: Build, reproduce and hash the exact submission archives
         id: package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $dest = Join-Path $env:RUNNER_TEMP 'browser-packages'
-          & ./extension/tools/package.ps1 -Destination $dest
+          $cache = Join-Path $env:RUNNER_TEMP 'engine-inputs'
+          python -B extension/engine/assemble.py $dest --cache $cache --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = (Get-Content ./extension/src/manifest.json -Raw | ConvertFrom-Json).version
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "extensions-v$version" }
-          python -B extension/release/review_source.py $dest
+          python -B extension/release/engine_source.py $dest $cache
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B extension/release/submit.py verify $dest $tag
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

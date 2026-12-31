@@ -107,6 +107,8 @@ func (s *shieldService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	next := before.history
 	next.Selection = req.Selected
+	next.FilterCatalog = len(shieldRules)
+	next.FilterPinned = selectedDigest(req.Selected) != selectedDigest(availableSelection(before.file, nil))
 	if len(req.Selected) == 0 {
 		next.Selection = []string{}
 		next.AlwaysOn = false

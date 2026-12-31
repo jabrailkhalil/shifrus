@@ -262,11 +262,12 @@ versionCheck.onclick=async()=>{
 setupAction("features","features",word("Open Windows Features","Открыть компоненты Windows"));
 setupAction("modelChoice","claude",word("Privacy settings on claude.ai","Приватность на claude.ai"));
 el("modelTip").textContent=word("To opt out of model training on a personal account, turn off model improvement in Claude.","В личном аккаунте Claude можно отключить использование чатов для улучшения моделей.");
-el("scopeLimit").textContent=word("Windows filters listed analytics domains. Claude's own servers stay reachable for chats and may also receive diagnostics.","Windows блокирует домены из списка. Серверы Claude доступны для чатов и могут принимать диагностику.");
-el("appFilter").textContent=word("Review app analytics rules","Проверить правила аналитики");
+
+el("appFilter").textContent=word("Manage the PC filter","Настроить фильтр для всего ПК");
 el("appFilter").onclick=()=>showPrivacy("Shield");
 async function showAppScope(){
   const seq=pcRequest, status=el("scopeStatus");
+  el("scopeLimit").textContent="";
   status.textContent=word("Reading local rules…","Проверяем правила…");
   try{
     const reply=await fetch("/api/privacy/shield",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"status"})});
@@ -276,8 +277,12 @@ async function showAppScope(){
     const apps=result.rules.filter(rule=>rule.group==="app");
     const active=new Set(result.active||[]);
     const count=apps.filter(rule=>active.has(rule.host)).length;
-    status.textContent=word("Active analytics rules","Активные правила аналитики")+" · "+count+" / "+apps.length;
-    el("scopeLimit").textContent=word("The filter covers listed third parties only. Claude’s own servers remain available for chat and diagnostics.","Фильтр ограничивает стороннюю аналитику. Чат и диагностика могут идти через общие серверы Claude.");
+    status.textContent=word("App analytics rules","Правила для приложений")+" · "+count+" / "+apps.length;
+    el("scopeLimit").textContent=count?
+      word("Windows blocks listed third-party trackers in the background. Claude can still send diagnostics to its chat servers.",
+        "Windows блокирует трекеры из списка. Claude может отправлять диагностику на серверы чата."):
+      word("No app analytics rules are active. Choose App analytics in the filter, then turn on the shield.",
+        "Для приложений нет активных правил. Выберите «Аналитика приложений» в фильтре и включите щит.");
   }catch{if(seq===pcRequest)status.textContent=word("Could not read rules","Правила недоступны")}
 }
 function renderWeb(){

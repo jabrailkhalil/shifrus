@@ -55,6 +55,7 @@ func TestSeparateBrowserManifests(t *testing.T) {
 		}
 		var mf struct {
 			Background struct {
+				Page    string
 				Scripts []string
 				Worker  string `json:"service_worker"`
 			}
@@ -63,7 +64,11 @@ func TestSeparateBrowserManifests(t *testing.T) {
 		if json.Unmarshal(b, &mf) != nil || !bundleVersion.MatchString(mf.Version) {
 			t.Fatal("manifest mismatch")
 		}
-		if (flavor == "firefox") != (len(mf.Background.Scripts) == 1) || (flavor == "chromium") != (mf.Background.Worker == "worker.js") {
+		if browserRelease != nil {
+			if flavor == "firefox" && mf.Background.Page != "background.html" || flavor == "chromium" && mf.Background.Worker != "combined.js" {
+				t.Fatal(mf)
+			}
+		} else if (flavor == "firefox") != (len(mf.Background.Scripts) == 1) || (flavor == "chromium") != (mf.Background.Worker == "worker.js") {
 			t.Fatal(mf)
 		}
 	}

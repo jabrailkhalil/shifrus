@@ -76,6 +76,14 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	mux.Handle("/api/privacy/shield", gate.guard(shield))
 	mux.Handle("/api/privacy/audit", gate.guard(http.HandlerFunc(shield.audit)))
 	mux.Handle("/api/privacy/basic", gate.guard(basic))
+	var workers sync.WaitGroup
+	if app.basicAvailable {
+		keeper := &filterKeeper{gate: gate, basic: basic, write: func(revision, mask string) error {
+			// Never invoke the UAC helper from the tray timer.
+			return rewriteHosts(systemHosts(), revision, mask)
+		}}
+		workers.Go(func() { keeper.run(ctx) })
+	}
 	stopBrowser := beginFirefoxSession()
 	app.quitProtection = func(ctx context.Context) bool {
 		if !gate.finish(ctx, basic, confirmExitFailure) {
@@ -88,6 +96,7 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	return func() {
 		stopBrowser()
 		cancel()
+		workers.Wait()
 		tools.mu.Lock()
 		done := tools.done
 		tools.mu.Unlock()

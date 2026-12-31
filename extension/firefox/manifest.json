@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shifrus",
   "description": "Block third-party ads with optional local lists, filter trackers in a tab, clean links and adjust page time.",
-  "version": "1.4.10",
+  "version": "1.5.0",
   "permissions": [
     "activeTab",
     "scripting",

@@ -13,3 +13,7 @@ extension/src/NOTICE-Ads.txt text eol=lf
 *.icns binary
 *.syso binary
 *.dat binary
+*.py text eol=lf
+extension/engine/*.css text eol=lf
+extension/src/LICENSE-*.txt text eol=crlf
+extension/src/NOTICE-AdAway.txt text eol=crlf

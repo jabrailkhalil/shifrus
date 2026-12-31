@@ -20,7 +20,7 @@ func TestRuleScope(t *testing.T) {
 		if !validEndpoint(r.Host) || !strings.Contains(" measurement app ads ", " "+r.Group+" ") {
 			t.Fatal(r)
 		}
-		for _, suffix := range []string{"claude.ai", "claude.com", "anthropic.com", "anthropic.net", "microsoft.com", "windows.com", "windowsupdate.com", "github.com", "cloudflare.com", "apple.com", "openai.com", "chatgpt.com", "accounts.google.com", "login.live.com", "localhost", "local", "example", "invalid"} {
+		for _, suffix := range []string{"claude.ai", "claude.com", "anthropic.com", "anthropic.net", "claudeusercontent.com", "anthropicusercontent.com", "claudemcpcontent.com", "microsoft.com", "windows.com", "windowsupdate.com", "github.com", "cloudflare.com", "hcaptcha.com", "storage.googleapis.com", "login.microsoftonline.com", "apple.com", "openai.com", "chatgpt.com", "accounts.google.com", "login.live.com", "localhost", "local", "example", "invalid"} {
 			if r.Host == suffix || strings.HasSuffix(r.Host, "."+suffix) {
 				t.Fatal("unexpected service", r.Host)
 			}

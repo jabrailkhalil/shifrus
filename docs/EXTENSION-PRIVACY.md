@@ -2,6 +2,16 @@
 
 Mozilla Firefox and Chromium browsers
 
+## Version 1.5.0
+
+The extension includes a modified uBlock Origin engine on Firefox and uBlock Origin Lite on Chromium. It can read and change data on all sites to match requests, hide ads and apply local filtering rules, including when the popup is closed. Filtering is active by default. An upgrade can require confirmation of additional permissions. Use the uBlock panel to pause filtering for a site and its dashboard to manage lists and exceptions. The extension can operate without the Windows app. Removing or quitting the Windows app does not turn off the independent engine.
+
+Matching happens in your browser. The engine can store filter subscriptions, local settings, site exceptions, user rules and counters. The Firefox logger can show the URLs of requests while you use it. Shifrus has no account, analytics endpoint or remote log collector. Filter updates, manual subscriptions and list downloads contact the hosts of those lists. They receive your IP and ordinary request metadata. Firefox uses the engine’s asset updater. Chromium includes compiled rules and can refresh imported subscriptions. Review the owner and URL before adding a custom list. Browser stores separately handle package updates.
+
+The tab clock, link cleaner and optional Firefox connection retain the choices described below. IP checks start only after a clock action. The engine already has broad host access, so turning off time checks stops the checks without withdrawing that access. Disable or remove the extension in the browser to revoke it. On Firefox, optional data permissions remain separate. A website can still receive information via its own servers.
+
+## Earlier versions
+
 This policy covers versions **1.4.7** and **1.4.10**. Store review and rollout can differ by browser. Check the installed version in your extension settings.
 
 Shifrus helps you control tracking on the tab you choose. It does not have a Shifrus account, a developer analytics service or an advertising SDK. We do not sell data, use it for advertising or send browsing history to the developers.

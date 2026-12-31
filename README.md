@@ -41,6 +41,12 @@ You can also use the **extension on its own**. Set a time zone for one tab, filt
 | Keep filtering while the shield is off | Select **Keep until exit** in the tracker filter. Exiting still restores the original file entries. |
 | Disable automatic launch | Turn off **Start in tray with Windows** in Settings. Automatic launch starts the controller. After an explicit exit the shield remains off until you turn it on again. |
 
+### Background filtering on Windows
+
+Turn on the shield once. The Windows hosts file blocks selected names for all users, including when the panel is closed. No extension, traffic capture, proxy or new Windows service is needed for these rules. The tray checks the block at startup and every two minutes. It can restore a missing block only when the rest of the file still matches the recorded original. It leaves edited blocks and external aliases alone. If Windows needs approval, select **Update filter** on the home screen. The background check never asks for elevation.
+
+New reviewed entries ship with the desktop build. A complete default selection follows additions. A custom subset stays fixed. Legacy profiles with the original 139 domains keep the ten previously absent domains excluded. To review them, open **Settings → Tracker filter → Domains and exceptions**. **Exit** in the tray undoes the active rules.
+
 ### What each component does
 
 | Feature | Windows app | Extension only | Firefox + Windows |
@@ -52,9 +58,11 @@ You can also use the **extension on its own**. Set a time zone for one tab, filt
 | Follow the desktop switch for Firefox tracking and cookie controls | — | — | ✓ |
 | Compare supported split-routing rules for the current Firefox tab | — | — | ✓ |
 
-## Browser extension 1.4.10
+## Browser extension 1.5.0
 
-Choose any of four local ad filters, pause filtering for a site and check the active rules. The filters start off. [Chrome Web Store](https://chromewebstore.google.com/detail/shifrus/bllofjgnkodcglcldieibopcniglngma) and Firefox review updates independently. [Download the browser archives](https://github.com/jabrailkhalil/shifrus/releases/tag/extensions-v1.4.10) or see [how releases work](docs/STORES.md#tagged-store-releases).
+Open **uBlock** to pause a site, manage filter lists or inspect settings. Firefox uses the full uBlock Origin engine. Chrome and Edge use uBlock Origin Lite in Complete mode on new profiles. Filtering starts immediately. The browser may ask you to approve access to all sites. Review the [privacy policy](docs/EXTENSION-PRIVACY.md) and [engine details](extension/engine/README.md). The browser code is distributed under [GPLv3](extension/LICENSE). These independent builds are modified by clickn.dev.
+
+[Manual downloads and source](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.5.0) · [Chrome Web Store](https://chromewebstore.google.com/detail/shifrus/bllofjgnkodcglcldieibopcniglngma) · Store versions may lag behind GitHub during review.
 
 ## Connect Firefox
 
@@ -64,7 +72,7 @@ Use your current profile to stay signed in. The helper connects only after you c
 2. In Firefox, select **Load Temporary Add-on**. In the file picker, paste the path into **File name** and press **Enter**.
 3. Select **Shifrus.zip** in that folder. Keep the ZIP intact. Return to the app to check the connection.
 
-If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [browser release](https://github.com/jabrailkhalil/shifrus/releases/tag/extensions-v1.4.10) directly in the file picker.
+If the setup page did not open, enter `about:debugging#/runtime/this-firefox` in Firefox. You can also select the **Firefox ZIP** from the [browser release](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.5.0) directly in the file picker.
 
 **After a browser restart** Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). Select the ZIP again to reconnect. Permanent installation requires a [Mozilla-signed package](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/). If only Shifrus was restarted, clicking its extension icon can re-establish the connection.
 
@@ -111,11 +119,11 @@ The extension checks the main page’s time zone. Background workers and some fr
 
 | Tool | Purpose and limits |
 | --- | --- |
-| Tracker filter | 149 exact domains across three categories. Existing selections survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
+| Tracker filter | 163 exact domains in three categories, including 38 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
 | Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
 | Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
 | Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
-| Claude Desktop | See which third-party analytics rules are active and open account privacy settings. The desktop client can still read system information and communicate with its own servers. The Firefox rule for claude.ai covers the website only. |
+| Claude Desktop | Windows blocks selected third-party analytics hosts for clients using the system resolver. The count is the number of active rules, not observed requests. Claude can still read local information and send diagnostics through its own servers. The Firefox rule for claude.ai covers the website only. |
 | Offline tools | Run compatible portable programs in an AppContainer or prepare a Windows Sandbox configuration. These tools are optional. |
 
 For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
@@ -135,8 +143,12 @@ Use Go 1.25 or newer, Node.js 24 and PowerShell 7. The Go dependencies, local do
 go test ./...
 go vet ./...
 node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
-go build -trimpath -ldflags "-s -w -X main.appVersion=1.4.7 -H=windowsgui" -o Shifrus.exe ./desktop
-./extension/tools/package.ps1 -Destination ./dist
+pwsh -File extension/tools/package.ps1 -Destination ./dist
+New-Item -ItemType Directory -Force desktop/bundles
+Copy-Item dist/Shifrus-1.5.0-Firefox.zip desktop/bundles/Firefox.zip
+Copy-Item dist/Shifrus-1.5.0-Chrome.zip desktop/bundles/Chrome.zip
+go test -tags=engines ./desktop
+go build -tags=engines -trimpath -ldflags "-s -w -X main.appVersion=1.5.0 -H=windowsgui" -o Shifrus.exe ./desktop
 ```
 
 The Windows x64 panel uses WebView2 when available. It releases the hidden view after six idle seconds if no edit is pending. A browser window is available as a fallback. The [macOS build script](build.sh) is separate. The published Windows package and its system integrations were tested on Windows x64. Cross-compilation alone does not verify behavior on other platforms.

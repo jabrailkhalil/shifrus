@@ -38,7 +38,7 @@ func checkBundledManifest(data []byte, firefox bool) (string, error) {
 			Gecko struct{ ID string }
 		} `json:"browser_specific_settings"`
 	}
-	if json.Unmarshal(data, &m) != nil || m.Manifest != 3 || m.Name != "Shifrus" ||
+	if json.Unmarshal(data, &m) != nil || (m.Manifest != 3 && !(firefox && m.Manifest == 2 && slices.Contains(m.Permissions, "webRequestBlocking"))) || m.Name != "Shifrus" ||
 		len(m.Version) > 32 || !bundleVersion.MatchString(m.Version) ||
 		slices.Contains(m.Permissions, "nativeMessaging") != firefox ||
 		firefox && (m.Browser.Gecko.ID != firefoxExtension || !slices.Contains(m.Permissions, "privacy")) {
@@ -93,14 +93,6 @@ func prepareFor(root, format string) (string, error) {
 	if firefox {
 		target = "firefox"
 	}
-	manifest, err := tabExtension.ReadFile(bundlePath("manifest.json", target))
-	if err != nil {
-		return "", err
-	}
-	version, err := checkBundledManifest(manifest, firefox)
-	if err != nil {
-		return "", err
-	}
 	exportLock.Lock()
 	defer exportLock.Unlock()
 	if err := os.MkdirAll(root, 0700); err != nil {
@@ -109,45 +101,53 @@ func prepareFor(root, format string) (string, error) {
 	if st, e := os.Lstat(root); e != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 		return "", os.ErrInvalid
 	}
-	entries, err := tabExtension.ReadDir("src")
-	if err != nil {
-		return "", err
+	var version string
+	var names []string
+	var read func(string) ([]byte, error)
+	if browserRelease != nil {
+		var err error
+		version, names, read, err = releasePayload(target, format)
+		if err != nil {
+			return "", err
+		}
+	} else {
+		manifest, err := tabExtension.ReadFile(bundlePath("manifest.json", target))
+		if err != nil {
+			return "", err
+		}
+		version, err = checkBundledManifest(manifest, firefox)
+		if err != nil {
+			return "", err
+		}
+		entries, err := tabExtension.ReadDir("src")
+		if err != nil {
+			return "", err
+		}
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		read = func(name string) ([]byte, error) { return tabExtension.ReadFile(bundlePath(name, format)) }
+		if format == "firefox-zip" {
+			payload, err := firefoxPickerZip(names)
+			if err != nil {
+				return "", err
+			}
+			names = []string{"Shifrus.zip"}
+			read = func(string) ([]byte, error) { return payload, nil }
+		}
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	read := func(name string) ([]byte, error) { return tabExtension.ReadFile(bundlePath(name, format)) }
 	folder := "extension-" + version
 	if format == "firefox" {
 		folder = "extension-firefox-" + version
 	} else if format == "firefox-zip" {
 		folder = "Firefox-" + version
-		payload, err := firefoxPickerZip(names)
-		if err != nil {
-			return "", err
-		}
-		names = []string{"Shifrus.zip"}
-		read = func(string) ([]byte, error) { return payload, nil }
 	}
 	dst := filepath.Join(root, folder)
 	if info, e := os.Lstat(dst); e == nil {
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return "", os.ErrExist
 		}
-		onDisk, err := os.ReadDir(dst)
-		// Revealing the archive in Finder can add this local metadata file.
-		// Only the ZIP is loaded. Keep unpacked extension folders strict.
-		if err == nil && format == "firefox-zip" && len(onDisk) == 2 {
-			// ReadDir.Type is only a hint on some file systems. Verify the
-			// actual entry without following aliases before allowing it.
-			if onDisk[0].Name() == ".DS_Store" && onDisk[1].Name() == "Shifrus.zip" {
-				if st, e := os.Lstat(filepath.Join(dst, ".DS_Store")); e == nil && st.Mode().IsRegular() {
-					onDisk = onDisk[1:]
-				}
-			}
-		}
-		if err != nil || len(onDisk) != len(names) {
+		if err := validateExport(dst, names, format == "firefox-zip"); err != nil {
 			return "", os.ErrExist
 		}
 		for _, name := range names {
@@ -177,6 +177,9 @@ func prepareFor(root, format string) (string, error) {
 	for _, name := range names {
 		data, err := read(name)
 		if err != nil {
+			return "", err
+		}
+		if err = os.MkdirAll(filepath.Dir(filepath.Join(stage, name)), 0700); err != nil {
 			return "", err
 		}
 		if err = os.WriteFile(filepath.Join(stage, name), data, 0600); err != nil {

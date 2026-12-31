@@ -78,21 +78,29 @@ func TestFirefoxFolderHasOneReadyToLoadZip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _ := tabExtension.ReadDir("src")
-	if len(entries) != len(r.File) {
-		t.Fatal("missing ZIP members")
-	}
-	for i, part := range r.File {
-		if part.Name != entries[i].Name() {
-			t.Fatal("unexpected file or subdirectory", part.Name)
+	if browserRelease != nil {
+		want, err := fs.ReadFile(browserRelease, "bundles/Firefox.zip")
+		got, e := os.ReadFile(filename)
+		if err != nil || e != nil || !bytes.Equal(want, got) {
+			t.Fatal("Firefox release archive changed during export")
 		}
-		data, err := fs.ReadFile(r, part.Name)
-		if err != nil {
-			t.Fatal(err)
+	} else {
+		entries, _ := tabExtension.ReadDir("src")
+		if len(entries) != len(r.File) {
+			t.Fatal("missing ZIP members")
 		}
-		expected, err := tabExtension.ReadFile(bundlePath(part.Name, "firefox"))
-		if err != nil || !bytes.Equal(expected, data) {
-			t.Fatal("wrong Firefox payload", part.Name)
+		for i, part := range r.File {
+			if part.Name != entries[i].Name() {
+				t.Fatal("unexpected file or subdirectory", part.Name)
+			}
+			data, err := fs.ReadFile(r, part.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected, err := tabExtension.ReadFile(bundlePath(part.Name, "firefox"))
+			if err != nil || !bytes.Equal(expected, data) {
+				t.Fatal("wrong Firefox payload", part.Name)
+			}
 		}
 	}
 	if err = r.Close(); err != nil {
@@ -129,7 +137,11 @@ func TestExtensionExport(t *testing.T) {
 	if again, e := prepareExtension(root); e != nil || again != path {
 		t.Fatalf("repeat %v", e)
 	}
-	for _, name := range []string{"adblock.js", "ad-counts.js", "site-scope.js", "ads-easy.json", "ads-ru.json", "ads-privacy.json", "ads-away.json", "NOTICE-Ads.txt", "worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"} {
+	required := []string{"adblock.js", "ad-counts.js", "site-scope.js", "ads-easy.json", "ads-ru.json", "ads-privacy.json", "ads-away.json", "NOTICE-Ads.txt", "worker.js", "firefox-bridge.js", "claude-filter.js", "clock.js", "region.js", "privacy.js", "domains.js", "clean-link.js", "link-rules.js", "site-index.js", "aliases.dat", "LICENSE-AdGuard.txt", "LICENSE-Link-Wash.txt", "LICENSE-Time-Travel.txt", "NOTICE-AdAway.txt", "popup.html", "popup.css", "popup.js", "icon.png"}
+	if browserRelease != nil {
+		required = []string{"combined.js", "js/background.js", "firefox-bridge.js", "worker.js", "dashboard.html", "blocker.html", "manifest.json", "SHIFRUS-NOTICE.txt"}
+	}
+	for _, name := range required {
 		if info, e := os.Stat(filepath.Join(path, name)); e != nil || info.Size() < 24 {
 			t.Fatalf("missing %s", name)
 		}

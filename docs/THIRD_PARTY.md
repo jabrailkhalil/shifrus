@@ -86,3 +86,27 @@ go vet ./...
 - [Privacy Badger](https://github.com/EFForg/privacybadger) и [DuckDuckGo Privacy Configuration](https://github.com/duckduckgo/privacy-configuration) помогли сравнить подходы к исключениям и совместимости сайтов. В Shifrus есть пауза для выбранной вкладки.
 - [Global Privacy Control](https://github.com/w3c/gpc) используется через [штатную настройку Firefox](https://support.mozilla.org/en-US/kb/global-privacy-control).
 - В [обзоре системной защиты](PRIVACY.md) описаны Portmaster, simplewall, Fort Firewall и AdGuard Home. В сборку не входят код этих проектов, сетевые драйверы и сторонние службы.
+
+## Дополнения системного фильтра Windows
+
+Адреса ниже взяты из открытых спецификаций приёмников событий. Shifrus использует точные имена хостов. Библиотеки поставщиков в приложение не встроены.
+
+| Назначение | Документация |
+| --- | --- |
+| События приложений и записи сеансов | [Amplitude Events](https://amplitude.com/docs/apis), [Amplitude Session Replay](https://amplitude.com/docs/sdks/session-replay/browser/instrument-and-configure), [Segment EU](https://www.twilio.com/docs/segment/guides/regional-segment), [Fullstory](https://help.fullstory.com/hc/en-us/articles/360020624454-Can-I-use-Content-Security-Policy-CSP-with-Fullstory) |
+| Игровая аналитика | [Unity](https://docs.unity.com/en-us/analytics/rest-api/record-event-rest-api), [GameAnalytics](https://docs.gameanalytics.com/event-tracking-and-integrations/sdks-and-collection-api/api/setup/) |
+| Метрики и события веб-интерфейсов | [New Relic](https://docs.newrelic.com/docs/browser/new-relic-browser/getting-started/compatibility-requirements-browser-monitoring/), [Clarity](https://learn.microsoft.com/clarity/setup-and-installation/clarity-setup), [Clarity, дополнительный адрес](https://learn.microsoft.com/en-my/answers/questions/5497256/request-to-confirm-legitimacy-and-use-of-clarity-u) |
+
+Для проверки совместимости учтены [сетевые требования Claude Desktop на сторонних платформах](https://claude.com/docs/third-party/claude-desktop/firewall). Общие серверы чата, авторизации и обновлений исключены из списка блокировки. По домену невозможно отделить диагностику от основного трафика, если у них общий адрес.
+
+## Расширения 1.5.0
+
+Код расширений Shifrus и объединённые сборки распространяются на условиях [GNU GPLv3](../extension/LICENSE). Списки фильтров, библиотеки и шрифты сохраняют свои уведомления и лицензии. Настольная программа экспортирует отдельные архивы только по команде пользователя.
+
+| Компонент | Автор и исходный код |
+| --- | --- |
+| Firefox | Raymond Hill и участники [uBlock Origin 1.78.2](https://github.com/gorhill/uBlock/tree/1.78.2) |
+| Chrome и Edge | Raymond Hill и участники [uBlock Origin Lite 2026.1228.1533](https://github.com/uBlockOrigin/uBOL-home/tree/2026.1228.1533) и [базовый модуль](https://github.com/gorhill/uBlock/tree/7603773c4f6b9fa08850618275adb841941ecbeb) |
+| Списки | [uAssets](https://github.com/uBlockOrigin/uAssets) и авторы подключённых списков |
+
+[Изменения и воспроизведение сборки](../extension/engine/README.md). В версии 1.5.0 прежние четыре статических набора рекламы заменены встроенными движками. Старые схемы описаны для предыдущих выпусков.

@@ -206,3 +206,69 @@ func TestRollbackAfterHostWriteFailure(t *testing.T) {
 		})
 	}
 }
+
+// Exercise the same writer as the tray with real file locking and the user's
+// selection, but only on a disposable copy. No system path is ever writable.
+func TestKeeperOnLocalCopy(t *testing.T) {
+	if os.Getenv("SHIFRUS_TEST_HOSTCOPY") != "1" {
+		t.Skip("requires an active filter, reads only the local installation")
+	}
+	h, err := newControls().load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, original, err := openHosts(systemHosts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	live.Close()
+	source, err := shieldParse(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.switchEnabled() || len(source.view.Active) == 0 || h.QuickFilter != selectedDigest(source.view.Active) {
+		t.Skip("no active owned block")
+	}
+	b, f := fixtureBasic(t)
+	if err := b.controls.save(h); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if !fileMatches(systemHosts(), original) {
+			t.Fatal("live file changed")
+		}
+	}()
+	b.shield.read = func() (shieldFile, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return shieldFile{}, err
+		}
+		return shieldParse(data)
+	}
+	writer := func(rev, mask string) error { return rewriteHosts(path, rev, mask) }
+	before := stepBasic(b, "status", basicView{})
+	k := &filterKeeper{gate: &exitGate{}, basic: b, write: writer}
+	if result := k.check(t.Context()); result != "" {
+		t.Fatal(result)
+	}
+	out, err := b.shield.read()
+	if err != nil || len(out.view.Active) != len(source.view.Active)+before.Pending || !bytes.Equal(out.user, source.user) || f.prompts+f.writes != 0 {
+		t.Fatal("native upgrade mismatch", err)
+	}
+	if after := stepBasic(b, "status", basicView{}); after.Pending != 0 {
+		t.Fatal("pending after migration")
+	}
+	t.Logf("old=%d added=%d total=%d", len(source.view.Active), before.Pending, len(out.view.Active))
+	// Users' preferences are never involved in the filter-only rollback.
+	prev, err := shieldMask(source.view.Active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writer(out.view.Revision, prev); err != nil || !fileMatches(path, original) {
+		t.Fatal("restore original on temporary file", err)
+	}
+}

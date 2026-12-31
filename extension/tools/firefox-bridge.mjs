@@ -81,10 +81,10 @@ function fixture(behavior = 'allow_all', control = available) {
   return {api,cookies,tracking,peers,local,session,alarms,manual,rules,updates};
 }
 
-test('Firefox adds only the desktop and privacy permissions, never cookies or host access',()=>{
+test('The Firefox adapter before engine integration adds only the desktop and privacy permissions, never cookies or host access',()=>{
   const read = path => JSON.parse(readFileSync(new URL('../'+path+'/manifest.json',import.meta.url)));
   const firefox = read('firefox'), chromium = read('src');
-  assert.equal(firefox.version,'1.4.10');
+  assert.equal(firefox.version,'1.5.0');
   assert.equal(firefox.browser_specific_settings.gecko.id,sender.id);
   assert.deepEqual(firefox.permissions, [...chromium.permissions,'privacy','nativeMessaging']);
   assert.deepEqual(firefox.optional_host_permissions,chromium.optional_host_permissions);

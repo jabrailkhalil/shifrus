@@ -160,4 +160,20 @@ var shieldRules = []shieldRule{
 	{"browser-intake-ap1-datadoghq.com", "app"},
 	{"browser-intake-ap2-datadoghq.com", "app"},
 	{"browser-intake-uk1-datadoghq.com", "app"},
+	// Application event collectors and session replay uploads. No shared
+	// API gateways, product sites, auth providers or remote configuration.
+	{"api.eu.amplitude.com", "app"},
+	{"api-sr.amplitude.com", "app"},
+	{"api-sr.eu.amplitude.com", "app"},
+	{"events.eu1.segmentapis.com", "app"},
+	{"rs.fullstory.com", "app"},
+	{"rs.eu1.fullstory.com", "app"},
+	{"collect.analytics.unity3d.com", "app"},
+	{"api.gameanalytics.com", "app"},
+	{"bam.nr-data.net", "app"},
+	{"bam-cell.nr-data.net", "app"},
+	{"bam.eu01.nr-data.net", "app"},
+	{"bam.jp.nr-data.net", "app"},
+	{"www.clarity.ms", "measurement"},
+	{"d.clarity.ms", "measurement"},
 }

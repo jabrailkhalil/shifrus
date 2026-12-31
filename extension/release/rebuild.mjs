@@ -13,6 +13,11 @@ const run=(tool,...args)=>execFileSync(process.execPath,['extension/tools/build-
 run('clock','inputs/time-travel','--verified-snapshot');
 run('domains','inputs/ads/away.txt');
 run('privacy','inputs/package/dist/index.cjs.min.js','inputs/cname.txt','inputs/rules.js');
+if (process.argv.includes('--integrated')) {
+  const license='extension/src/LICENSE-Time-Travel.txt';
+  writeFileSync(license,readFileSync(license,'utf8').replace(/\r?\n/g,'\r\n'));
+  process.exit(0);
+}
 run('ads','inputs/ads');
 const files=read('firefox-file-hashes.json');
 mkdirSync('dist',{recursive:true});

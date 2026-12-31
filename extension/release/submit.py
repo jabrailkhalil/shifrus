@@ -50,18 +50,27 @@ def verify(folder, tag):
         path = folder / f'Shifrus-{version}-{browser}.zip'
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
-            check(len(set(names)) == len(names) and all(re.fullmatch(r'[\w.-]+', n) for n in names),
+            integrated = numbers(version) >= numbers('1.5.0')
+            check(len(set(n.casefold() for n in names)) == len(names) and
+                  all(all(x not in ('', '.', '..') and not x.endswith(('.', ' ')) for x in n.split('/'))
+                      and not any(c in n for c in '\\:*?"<>|') and not any(ord(c)<32 for c in n)
+                      and (integrated or '/' not in n) for n in names),
                   'Unexpected ZIP paths')
             manifest = json.loads(archive.read('manifest.json'))
             check(manifest['version'] == version and manifest['name'] == 'Shifrus'
-                  and manifest['manifest_version'] == 3, 'Manifest/tag mismatch')
+                  and manifest['manifest_version'] == (2 if integrated and browser == 'Firefox' else 3), 'Manifest/tag mismatch')
+            if integrated:
+                check({'SHIFRUS-NOTICE.txt','LICENSE.txt','dashboard.html','worker.js'} <= set(names)
+                      and ('background.html' if browser=='Firefox' else 'combined.js') in names
+                      and '<all_urls>' in manifest.get('host_permissions',manifest['permissions'])
+                      and 'update_url' not in manifest, 'Missing engine or invalid distribution')
             gecko = manifest.get('browser_specific_settings', {}).get('gecko', {}).get('id')
             check(gecko == (FIREFOX_ID if browser == 'Firefox' else None), 'Incorrect browser ID')
             check(('nativeMessaging' in manifest['permissions']) == (browser == 'Firefox'),
                   'Incorrect native messaging permissions')
-            if browser == 'Firefox':
+            if browser == 'Firefox' or integrated:
                 with zipfile.ZipFile(folder / f'Shifrus-{version}-Mozilla-source.zip') as source:
-                    check(json.loads(source.read('firefox-file-hashes.json')) ==
+                    check(json.loads(source.read(browser.lower()+'-file-hashes.json')) ==
                           {n: hashlib.sha256(archive.read(n)).hexdigest() for n in names},
                           'Mozilla sources do not match this extension')
     return version
