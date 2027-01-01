@@ -5,6 +5,7 @@ import {setImmediate as tick} from 'node:timers/promises';
 import {firefoxSettings, startFirefoxBridge} from '../src/firefox-bridge.js';
 import {claudeFilter, claudeRuleID} from '../src/claude-filter.js';
 import {domains} from '../src/domains.js';
+import {createBrowserShield,shieldRuleID} from '../src/browser-shield.js';
 
 const target = 'reject_trackers_and_partition_foreign';
 const available = 'controllable_by_this_extension';
@@ -101,6 +102,102 @@ test('Firefox applies two private layers, preserves lifetime and restores after 
   assert.deepEqual(cookies.current,{behavior:'reject_trackers',nonPersistentCookies:true});
   assert.equal(tracking.current,'private_browsing');
   assert.deepEqual(local,{});
+});
+
+test('One browser click survives restart and releases only the changes it owns',async()=>{
+  for (const original of [false,true]) {
+    const {api,rules,local,cookies,tracking,manual}=fixture();
+    const native=api.privacy.websites.resistFingerprinting=setting(original);
+    const start=()=>createBrowserShield(api,firefoxSettings(api));
+    const shield=start();
+    assert.deepEqual(await shield.set(true),{local:true,desktop:false,active:true,ok:true});
+    assert.equal(native.current,true);
+    assert.equal(tracking.current,'always');
+    assert.equal(cookies.current.behavior,target);
+    assert.equal(local.shifrusBrowserShield,true);
+    rules.delete(shieldRuleID);
+    assert.equal((await shield.status()).ok,false);
+    assert.ok(!rules.has(shieldRuleID),'status must not silently repair a lost rule');
+    const restarted=start();
+    assert.equal(await restarted.restore(),'on');
+    assert.deepEqual(await restarted.fingerprint('native',false),{active:true,locked:true,covered:true});
+    assert.deepEqual(await restarted.set(false),{local:false,desktop:false,active:false,ok:true});
+    assert.equal(native.current,original);
+    assert.equal(native.clears,Number(!original));
+    assert.equal(cookies.current.behavior,'allow_all');
+    assert.equal(tracking.current,'private_browsing');
+    assert.deepEqual([...rules.values()],[manual]);
+    assert.deepEqual(local,{});
+  }
+});
+
+test('The desktop and the browser can each keep the shield active independently',async()=>{
+  const {api,peers,cookies,rules}=fixture();
+  const native=api.privacy.websites.resistFingerprinting=setting(false);
+  const shield=createBrowserShield(api,firefoxSettings(api));
+  startFirefoxBridge(api,undefined,shield);
+  await tick();
+  const peer=peers[0];
+  const pulse=async enabled=>{
+    peer.onMessage.send({enabled,claude:false});
+    await tick();
+    assert.equal(peer.replies.at(-1).state,enabled?'on':'off');
+  };
+  await shield.set(true);
+  await pulse(true);
+  await shield.set(false);
+  assert.deepEqual(await shield.status(),{local:false,desktop:true,active:true,ok:true});
+  await shield.set(true);
+  await pulse(false);
+  await pulse(true);
+  peer.onDisconnect.send();
+  await tick();
+  assert.deepEqual(await shield.status(),{local:true,desktop:false,active:true,ok:true});
+  assert.equal(cookies.writes.length,1);
+  assert.equal(native.clears,0);
+  await shield.set(false);
+  assert.equal(native.clears,1);
+  assert.ok(!rules.has(shieldRuleID));
+});
+
+test('Browser shield leaves manually enabled resistance and script filter on',async()=>{
+  const {api}=fixture();
+  const native=api.privacy.websites.resistFingerprinting=setting(false);
+  const shield=createBrowserShield(api,firefoxSettings(api));
+  await shield.fingerprint('native',true);
+  await shield.fingerprint('scripts',true);
+  await shield.set(true);
+  await shield.set(false);
+  assert.equal(native.clears,0);
+  assert.equal((await shield.fingerprint('native')).active,true);
+  assert.equal((await shield.fingerprint('scripts')).active,true);
+});
+
+test('An unconfirmed Firefox setting rolls back fresh changes and preserves managed controls',async()=>{
+  const {api,cookies,tracking,rules}=fixture();
+  const native=api.privacy.websites.resistFingerprinting=setting(false,other);
+  const shield=createBrowserShield(api,firefoxSettings(api));
+  assert.equal((await shield.set(true)).ok,false);
+  assert.ok(!rules.has(shieldRuleID));
+  assert.equal(cookies.current.behavior,'allow_all');
+  assert.equal(tracking.current,'private_browsing');
+  assert.equal(native.writes.length+native.clears,0);
+  assert.equal((await shield.set(false)).ok,true);
+});
+
+test('A failed restore can be retried and a colliding rule is never removed',async()=>{
+  const {api,rules,cookies,manual}=fixture();
+  const shield=createBrowserShield(api,firefoxSettings(api));
+  await shield.set(true);
+  const clear=cookies.clear;
+  cookies.clear=async()=>{throw Error('busy');};
+  assert.equal((await shield.set(false)).ok,false);
+  cookies.clear=clear;
+  assert.equal((await shield.set(false)).ok,true);
+  rules.set(shieldRuleID,{...manual,id:shieldRuleID});
+  await assert.rejects(shield.set(true),/conflict/);
+  await assert.rejects(shield.set(false),/conflict/);
+  assert.ok(rules.has(shieldRuleID));
 });
 
 test('Firefox preserves strong controls and does not change settings owned by another extension',async()=>{
@@ -344,10 +441,15 @@ test('Claude rule uses the local tracker list and never matches first-party requ
   assert.equal(action.type,'block');
   assert.deepEqual(c.initiatorDomains,['claude.ai']);
   assert.equal(c.domainType,'thirdParty');
-  assert.deepEqual(c.requestDomains,domains);
+  const sift = 's-cdn.anthropic.com';
+  assert.deepEqual(c.requestDomains,[...domains,sift]);
+  assert.ok(!c.excludedRequestDomains.some(d=>d===sift || sift.endsWith('.'+d)));
+  for (const service of ['anthropic.com','api.anthropic.com','auth.anthropic.com','console.anthropic.com']) {
+    assert.ok(!c.requestDomains.some(d=>d===service || service.endsWith('.'+d)));
+  }
   assert.deepEqual(c.resourceTypes,['script','image','ping','xmlhttprequest']);
   assert.equal(c.tabIds,undefined);
-  for (const host of ['claude.ai','claude.com','anthropic.com','claudeusercontent.com',
+  for (const host of ['claude.ai','claude.com','claudeusercontent.com',
                      'accounts.google.com','challenges.cloudflare.com','stripe.com']) {
     assert.ok(c.excludedRequestDomains.includes(host));
   }
@@ -369,11 +471,12 @@ test('Independent switches report confirmed states and a disconnect only removes
     assert.deepEqual(peer.replies.at(-1),{state, claude:filter});
     assert.deepEqual(await api.runtime.onMessage.send({action:'desktopStatus'},sender),{desktop:state,claude:filter});
     assert.equal(rules.has(claudeRuleID),claude);
+    assert.equal(rules.has(shieldRuleID),enabled);
     assert.equal(cookies.level,enabled ? owner : available);
   }
   peer.onDisconnect.send();
   await tick();
-  assert.equal(updates.length,4);
+  assert.equal(updates.length,6);
   assert.deepEqual([...rules.values()],[manual]);
   assert.deepEqual(session,{desktopShield:'offline',desktopClaude:'off'});
 });
@@ -392,7 +495,10 @@ test('An unavailable Claude filter and a Firefox settings conflict are reported 
   cookies.level = available;
   const dnr = api.declarativeNetRequest;
   const original = dnr.updateSessionRules;
-  dnr.updateSessionRules = async()=>{ throw Error('unavailable'); };
+  dnr.updateSessionRules = async change=>{
+    if (change.addRules.some(r=>r.id===claudeRuleID)) throw Error('unavailable');
+    return original(change);
+  };
   peer.onMessage.send({enabled:true,claude:true});
   await tick();
   assert.deepEqual(peer.replies.at(-1),{state:'on',claude:'blocked'});
@@ -454,5 +560,113 @@ test('clock consent transmits one bare name locally and keeps ACK independent',a
   const lost=route('test.example');
   peer.onDisconnect.send();
   assert.equal(await lost,null);
+  await tick();
+});
+
+test('Chromium pairs only after consent, acknowledges the shield and releases it on revocation',async()=>{
+  const {api,peers,rules,manual}=fixture();
+  let allowed=false;
+  api.runtime.getManifest=()=>({optional_permissions:['nativeMessaging']});
+  api.permissions={onRemoved:event(),contains:async grant=>{
+    assert.deepEqual(grant,{permissions:['nativeMessaging']});
+    return allowed;
+  }};
+  startFirefoxBridge(api,undefined,createBrowserShield(api,null));
+  const send=action=>new Promise(resolve=>{
+    assert.equal(api.runtime.onMessage.send({action},sender,resolve),true);
+  });
+  assert.equal((await send('desktopStatus')).desktop,'offline');
+  assert.equal(peers.length,0);
+  allowed=true;
+  await send('desktopReconnect');
+  const [peer]=peers;
+  peer.onMessage.send({enabled:true,claude:true});
+  assert.equal((await send('desktopStatus')).desktop,'on');
+  assert.deepEqual(peer.replies,[{state:'on',claude:'on'}]);
+  assert.ok(rules.has(shieldRuleID)&&rules.has(claudeRuleID));
+  allowed=false;
+  api.permissions.onRemoved.send({permissions:['nativeMessaging']});
+  assert.equal((await send('desktopStatus')).desktop,'offline');
+  assert.ok(peer.closed);
+  assert.deepEqual([...rules.values()],[manual]);
+});
+
+test('Mac reconnects after a browser-first startup and stops retries on explicit removal',async()=>{
+  const first=fixture();
+  first.api.runtime.getPlatformInfo=async()=>({os:'mac'});
+  startFirefoxBridge(first.api);
+  await tick();
+  first.peers[0].onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.equal(first.local.shifrusMacPaired,true);
+  first.peers[0].onDisconnect.send();
+  await tick();
+  const {api,peers,local,alarms,session}=fixture();
+  api.runtime.getPlatformInfo=first.api.runtime.getPlatformInfo;
+  local.shifrusMacPaired=first.local.shifrusMacPaired;
+  startFirefoxBridge(api);
+  await tick();
+  peers[0].onDisconnect.send();
+  await tick();
+  assert.equal(alarms.get('shifrus-native-retry').delayInMinutes,1);
+  api.alarms.onAlarm.send({name:'shifrus-native-retry'});
+  await tick();
+  peers[1].onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.equal(session.desktopShield,'on');
+  peers[1].onMessage.send({enabled:false,claude:false,removed:true});
+  await tick();
+  assert.equal(local.shifrusMacPaired,false);
+  assert.equal(session.desktopShield,'offline');
+  assert.deepEqual(peers[1].replies.at(-1),{state:'off',claude:'off'});
+  peers[1].onDisconnect.send();
+  await tick();
+  api.runtime.onStartup.send();
+  await tick();
+  assert.equal(peers.length,2);
+  assert.equal(alarms.size,0);
+  await api.runtime.onMessage.send({action:'desktopReconnect'},sender);
+  assert.equal(peers.length,3);
+  peers[2].onDisconnect.send();
+  await tick();
+});
+
+test('Standalone Mac Firefox has no repeating native alarm',async()=>{
+  const {api,peers,alarms}=fixture();
+  api.runtime.getPlatformInfo=async()=>({os:'mac'});
+  startFirefoxBridge(api);
+  await tick();
+  peers[0].onDisconnect.send();
+  await tick();
+  assert.equal(alarms.size,0);
+});
+
+test('Mac panel exit pauses clocks until a new local handshake succeeds',async()=>{
+  const {api,peers,alarms,session}=fixture();
+  api.runtime.getPlatformInfo=async()=>({os:'mac'});
+  let pauses=0,starts=0;
+  startFirefoxBridge(api,async()=>{pauses++},undefined,()=>{starts++});
+  await tick();
+  peers[0].onMessage.send({enabled:true,claude:true});
+  await tick();
+  peers[0].onMessage.send({enabled:false,claude:false,quit:true});
+  await tick();
+  peers[0].onDisconnect.send();
+  await tick();
+  assert.equal(pauses,1);
+  assert.equal(session.desktopShield,'offline');
+  assert.equal(alarms.size,1);
+  api.alarms.onAlarm.send({name:'shifrus-native-retry'});
+  await tick();
+  peers[1].onDisconnect.send();
+  await tick();
+  assert.equal(starts,1);
+  api.alarms.onAlarm.send({name:'shifrus-native-retry'});
+  await tick();
+  peers[2].onMessage.send({enabled:true,claude:true});
+  await tick();
+  assert.equal(starts,2);
+  assert.equal(session.desktopShield,'on');
+  peers[2].onDisconnect.send();
   await tick();
 });

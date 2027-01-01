@@ -91,10 +91,12 @@ function setupFor(b) {
     if(!isLiveSetup())el("step1").textContent=word("Prepare the extension. Copy its folder path.","Подготовьте расширение и скопируйте путь.");
     if(!isLiveSetup())el("step2").textContent=word("Open about:debugging#/runtime/this-firefox, click Load Temporary Add-on and select manifest.json in the folder.","В about:debugging#/runtime/this-firefox нажмите «Загрузить временное дополнение» и выберите manifest.json в этой папке.");
     el("step3").textContent=isLiveSetup()?word("Select Shifrus.zip. Leave it zipped.","Выберите Shifrus.zip без распаковки."):word("Click Shifrus in the tab. Load it again after restarting Firefox.","В нужной вкладке нажмите Shifrus. После перезапуска Firefox загрузите дополнение заново.");
+    if(state.data?.macBridge)el("step3").textContent=word("Connect below and click Connect in the extension. Reload temporary add-ons after restarting Firefox.","Подключите Firefox кнопкой ниже и нажмите «Подключить» в расширении. После перезапуска Firefox загрузите временное дополнение заново.");
     return;
   }
   el("step1").textContent=word("Prepare the extension and copy the folder path.","Подготовьте расширение и скопируйте путь.");
   el("step3").textContent=word("On the page, click Shifrus in Extensions. Choose Time or Privacy.", "На нужной вкладке нажмите Shifrus в меню расширений. Выберите «Время» или «Защита».");
+  if(chromiumFamily())el("step3").textContent=word("Connect the browser below and click Connect in Shifrus. For VPN time open Time.","Подключите браузер кнопкой ниже. В расширении нажмите «Подключить». Время по VPN включается в разделе «Время».");
   const target = family === "edge" ? "edge://extensions" : family==="chrome" || family.startsWith("chromium") ? "chrome://extensions" : "";
   el("setupTitle").textContent = b ? word("Extension for ","Расширение для ") + browserName(b) : word("Chrome or Edge extension","Расширение для Chrome или Edge");
   el("step2").textContent = target
@@ -606,10 +608,12 @@ async function fetchState() {
     state.data = data;
     if(first){
       state.hasBasic=Boolean(data.basicAvailable);
+      if(data.macBridge)el("tabLabel").textContent=word("Connect browser","Подключить браузер");
       if(state.hasBasic&&!data.runningBrowserId)state.view="start";
     }
     render();
     if(first && state.view==="start")updateBasic("status");
+    if(first||state.view==="details"||state.view==="home"||state.view==="start")refreshChromium();
     if(state.hasBasic&&(first||isLiveSetup()||linkState.registered||usingCurrent()&&state.view==="home"))refreshConnection();
   } catch {
   } finally {

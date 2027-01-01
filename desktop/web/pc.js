@@ -25,6 +25,8 @@ const pcScreens={
   Options:[word("Windows privacy","Приватность Windows"),word("Personalization and activity","Реклама, подсказки, языки и запуски"),"M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2 M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   Web:[word("Claude in your browser","Claude в браузере"),word("Separate profile, no desktop client","Открыть в отдельном профиле"),"M3 5h18v14H3zM3 9h18M6 7h.1M9 7h.1M9 14h6m-2-2 2 2-2 2"],
   Links:[word("App permissions","Разрешения"),word("Camera, mic and more","Камера и микрофон"),"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"],
+  Review:[word("Check a file","Проверить файл"),word("Signature, Defender and VirusTotal","Подпись, Defender и VirusTotal"),"M14 2H5v20h11M14 2v6h6l-6-6M20 8v3M8 8h2M9 16a4 4 0 1 0 8 0 4 4 0 1 0-8 0m7 3 4 3"],
+  Startup:[word("Startup changes","Изменения автозагрузки"),word("New and changed entries","Новые и изменённые записи"),"M12 2v10m-6-7a9 9 0 1 0 12 0"],
   Net:[word("Connections","Подключения"),word("Apps using the web","Какие приложения в сети"),"M3 13h4l3-7 4 12 3-7h4M4 4h16M4 21h16"],
   Offline:[word("Offline isolation","Без интернета"),word("Run a tool offline","Запуск в изоляции"),"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"]
 };
@@ -81,6 +83,7 @@ function pcStatus(text){
   el("pcStatus").hidden=!text;
 }
 function closePrivacy(){
+  leaveReview();
   leaveShield();
   clearIsolationScreens();
   clearPCResults();
@@ -110,6 +113,8 @@ function showPrivacy(id){
   for(const key of Object.keys(pcScreens))el("privacy"+key).hidden=key!==id;
   el("privacyPage").scrollTop=0;
   if(id==="Shield"||(id==="hub"&&!state.hasBasic))loadShield();
+  if(id==="Review")enterReview();
+  if(id==="Net")readWatch();
   if(id==="Options")loadOptions();
   if(id==="Choice")loadChoices();
   if(id==="Web")renderWeb();
@@ -278,11 +283,12 @@ async function showAppScope(){
     const active=new Set(result.active||[]);
     const count=apps.filter(rule=>active.has(rule.host)).length;
     status.textContent=word("App analytics rules","Правила для приложений")+" · "+count+" / "+apps.length;
-    el("scopeLimit").textContent=count?
-      word("Windows blocks listed third-party trackers in the background. Claude can still send diagnostics to its chat servers.",
-        "Windows блокирует трекеры из списка. Claude может отправлять диагностику на серверы чата."):
-      word("No app analytics rules are active. Choose App analytics in the filter, then turn on the shield.",
-        "Для приложений нет активных правил. Выберите «Аналитика приложений» в фильтре и включите щит.");
+    const sift="s-cdn.anthropic.com";
+    el("scopeLimit").textContent=active.has(sift)?
+      word("The Windows hosts rule for Sift is active. Claude can still send diagnostics to its own servers.",
+        "Правило для Sift активно в hosts Windows. Claude по-прежнему может отправлять диагностику на свои серверы."):
+      word("The Windows rule for Sift is off. Select "+sift+" under App analytics and turn on the shield.",
+        "Правило Windows для Sift выключено. Выберите "+sift+" в разделе «Аналитика приложений» и включите щит.");
   }catch{if(seq===pcRequest)status.textContent=word("Could not read rules","Правила недоступны")}
 }
 function renderWeb(){
@@ -420,15 +426,21 @@ el("checkTCP").addEventListener("click",async()=>{
   btn.disabled=true;
   btn.textContent=word("Checking…","Проверяем…");
   try{
-    const reply=await fetch("/api/privacy/connections",{method:"POST",headers:apiHeaders(),cache:"no-store"});
+    const reply=await fetch("/api/privacy/observe",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action:"connections"}),cache:"no-store"});
     if(!reply.ok)throw Error();
     const data=await reply.json();
     if(seq!==pcRequest)return;
+    renderWatch(data);
     for(const entry of data.apps){
       const row=document.createElement("li"),name=document.createElement("bdi"),num=document.createElement("span");
       name.textContent=entry.name||word("Name unavailable","Имя недоступно");
       num.textContent=String(entry.count);
       row.append(name,num);
+      if(entry.token){
+        const inspect=pcBtn(word("Check file","Проверить"),"link-button");
+        inspect.onclick=()=>{showPrivacy("Review");selectReviewFile("inspectApp",{token:entry.token})};
+        row.append(inspect);
+      }
       list.append(row);
     }
     list.hidden=!data.apps.length;

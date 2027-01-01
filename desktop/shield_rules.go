@@ -176,4 +176,9 @@ var shieldRules = []shieldRule{
 	{"bam.jp.nr-data.net", "app"},
 	{"www.clarity.ms", "measurement"},
 	{"d.clarity.ms", "measurement"},
+	// Dedicated Sift script and beacon host. Keep Anthropic's other services reachable.
+	{"s-cdn.anthropic.com", "app"},
+	{"cdn.siftscience.com", "app"},
+	{"openfpcdn.io", "app"},
+	{"fpjscdn.net", "app"},
 }

@@ -20,32 +20,11 @@ const (
 	firefoxRegPath = `Software\Mozilla\NativeMessagingHosts\` + firefoxHostName
 )
 
-type firefoxManifest struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Type        string   `json:"type"`
-	Path        string   `json:"path"`
-	Allowed     []string `json:"allowed_extensions"`
-}
-
-func firefoxBytes(exe string) []byte {
-	data, _ := json.Marshal(firefoxManifest{firefoxHostName, "Shifrus Firefox bridge", "stdio", exe, []string{firefoxExtension}})
-	return data
-}
-
 type firefoxBridge struct {
-	mu            sync.Mutex
-	root          syscall.Handle
-	manifest, exe string
-	generation    int64
-}
-type firefoxStatus struct {
-	Registered bool   `json:"registered"`
-	Connected  bool   `json:"connected"`
-	State      string `json:"state"`
-	Claude     string `json:"claude"`
-	Stale      bool   `json:"stale,omitempty"`
-	Error      string `json:"error,omitempty"`
+	mu                    sync.Mutex
+	root                  syscall.Handle
+	manifest, exe, family string
+	generation            int64
 }
 
 func newFirefoxBridge() *firefoxBridge {
@@ -56,6 +35,31 @@ func newFirefoxBridge() *firefoxBridge {
 	}
 	b.exe, _ = os.Executable()
 	return b
+}
+
+func newChromiumBridge(family string) *firefoxBridge {
+	b := newFirefoxBridge()
+	b.family = family
+	if b.manifest != "" {
+		b.manifest = filepath.Join(filepath.Dir(filepath.Dir(b.manifest)), family, firefoxHostName+".json")
+	}
+	return b
+}
+func (b *firefoxBridge) regPath() string {
+	switch b.family {
+	case "chrome":
+		return `Software\Google\Chrome\NativeMessagingHosts\` + firefoxHostName
+	case "edge":
+		return `Software\Microsoft\Edge\NativeMessagingHosts\` + firefoxHostName
+	}
+	return firefoxRegPath
+}
+func (b *firefoxBridge) manifestBytes(exe string) []byte {
+	family := b.family
+	if family == "" {
+		family = "firefox"
+	}
+	return nativeManifest(family, exe)
 }
 
 func localWindowsPath(path string) bool {
@@ -87,7 +91,7 @@ func (b *firefoxBridge) owner() (string, error) {
 	defer f.Close()
 	var m firefoxManifest
 	data, err := io.ReadAll(io.LimitReader(f, 128<<10))
-	if err != nil || json.Unmarshal(data, &m) != nil || !localWindowsPath(m.Path) || !strings.EqualFold(filepath.Ext(m.Path), ".exe") || !bytes.Equal(data, firefoxBytes(m.Path)) {
+	if err != nil || json.Unmarshal(data, &m) != nil || !localWindowsPath(m.Path) || !strings.EqualFold(filepath.Ext(m.Path), ".exe") || !bytes.Equal(data, b.manifestBytes(m.Path)) {
 		return "", os.ErrInvalid
 	}
 	return m.Path, nil
@@ -96,7 +100,7 @@ func (b *firefoxBridge) owner() (string, error) {
 // Require a single REG_SZ default value and no subkeys. Do not follow a
 // registry link in place of our key and never recursively delete a key.
 func (b *firefoxBridge) registeredKey() (bool, error) {
-	n := syscall.StringToUTF16Ptr(firefoxRegPath)
+	n := syscall.StringToUTF16Ptr(b.regPath())
 	var key syscall.Handle
 	err := syscall.RegOpenKeyEx(b.root, n, 8, syscall.KEY_QUERY_VALUE|syscall.KEY_WOW64_32KEY, &key) // REG_OPTION_OPEN_LINK
 	if errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) || errors.Is(err, syscall.ERROR_PATH_NOT_FOUND) {
@@ -133,7 +137,7 @@ func (b *firefoxBridge) registeredKey() (bool, error) {
 }
 
 func (b *firefoxBridge) deleteKey() error {
-	n := syscall.StringToUTF16Ptr(firefoxRegPath)
+	n := syscall.StringToUTF16Ptr(b.regPath())
 	code, _, _ := registryLib.NewProc("RegDeleteKeyExW").Call(uintptr(b.root), uintptr(unsafe.Pointer(n)), syscall.KEY_WOW64_32KEY, 0)
 	if code != 0 {
 		return syscall.Errno(code)
@@ -142,7 +146,7 @@ func (b *firefoxBridge) deleteKey() error {
 }
 
 func (b *firefoxBridge) createKey() error {
-	n := syscall.StringToUTF16Ptr(firefoxRegPath)
+	n := syscall.StringToUTF16Ptr(b.regPath())
 	path, err := syscall.UTF16FromString(b.manifest)
 	if err != nil {
 		return err
@@ -176,7 +180,7 @@ func (b *firefoxBridge) writeManifest(before string) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = f.Write(firefoxBytes(b.exe))
+	_, err = f.Write(b.manifestBytes(b.exe))
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
@@ -269,23 +273,5 @@ func (b *firefoxBridge) current() bool {
 }
 
 func (b *firefoxBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
-		return
-	}
-	if r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Content-Type") != "application/json" {
-		http.Error(w, "forbidden", 403)
-		return
-	}
-	action := firefoxField(http.MaxBytesReader(w, r.Body, 128), "action")
-	if action != "register" && action != "remove" && action != "status" {
-		writeJSON(w, 400, firefoxStatus{Error: "invalid"})
-		return
-	}
-	result := b.action(action)
-	code := 200
-	if result.Error != "" {
-		code = 409
-	}
-	writeJSON(w, code, result)
+	serveBridgeAction(w, r, b.action)
 }

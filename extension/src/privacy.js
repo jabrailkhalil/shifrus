@@ -1,7 +1,6 @@
 const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
-import {domains} from './domains.js';
 import {targets} from './site-index.js';
-import {claudeRuleID, matchesRule, readSessionRules} from './claude-filter.js';
+import {claudeRuleID, externalDomains, matchesRule, readSessionRules} from './claude-filter.js';
 
 const dnr = api.declarativeNetRequest;
 const key = id => 'filter:' + id;
@@ -36,7 +35,7 @@ async function verified(id, state, aliasesFor = targets) {
       const live = actual.find(r=>r.id === ruleID);
       if (!live) continue;
       const external = layer === 'external';
-      const list = external ? domains : await aliasesFor(host);
+      const list = external ? externalDomains(host) : await aliasesFor(host);
       if (list.length && matchesRule(live,tabRule(id,host,ruleID,external?'thirdParty':'firstParty',list))) {
         result[layer] = true;
         result.ids.push(ruleID);
@@ -82,7 +81,7 @@ async function replace(id, origin, external, aliases, paused) {
     if (tracked.includes(entry.id)) old.push(entry);
     else if (lost) {
       const kind = entry.condition.domainType;
-      const list = kind === 'thirdParty' ? domains : (aliasesForCleanup ??= await targets(host));
+      const list = kind === 'thirdParty' ? externalDomains(host) : (aliasesForCleanup ??= await targets(host));
       if (list.length && matchesRule(entry,tabRule(id,host,entry.id,kind,list))) old.push(entry);
     }
   }
@@ -93,7 +92,7 @@ async function replace(id, origin, external, aliases, paused) {
     while (next === claudeRuleID || used.has(next)) next++;
     rules.push(tabRule(id,host,next++,domainType,requestDomains));
   }
-  if (external) block('thirdParty', domains);
+  if (external) block('thirdParty', externalDomains(host));
   if (aliases) block('firstParty', extra);
   // Pausing ends the counting interval. Keep only the site and switches
   // needed to resume, and start a fresh interval when rules are reinstalled.

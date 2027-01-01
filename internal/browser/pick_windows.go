@@ -44,6 +44,13 @@ func Pick(owner uintptr, ru bool) (string, error) {
 	return pickExecutable(owner, title, filter, "chrome.exe;msedge.exe;browser.exe;brave.exe;vivaldi.exe;opera.exe;chromium.exe;firefox.exe")
 }
 
+func PickReviewFile(owner uintptr, ru bool) (string, error) {
+	if ru {
+		return pickExecutable(owner, "Выберите файл для проверки", "Все файлы", "*.*")
+	}
+	return pickExecutable(owner, "Choose a file to check", "All files", "*.*")
+}
+
 func PickPortable(owner uintptr, ru bool) (string, error) {
 	title, filter := "Select a trusted standalone program", "Windows executables"
 	if ru {

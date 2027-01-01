@@ -2,21 +2,40 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-rm -rf dist
 mkdir -p dist
-
 VERSION="${VERSION:-1.4.7}"
-LDFLAGS="-s -w -X main.appVersion=${VERSION}"
+APP_FLAGS=""
+MAC_TAGS=""
+if [[ "${1:-}" == "--mac-preview" ]]; then
+  # Only the combined Chromium build has nativeMessaging and the preview ID.
+  # Use a private staging tree so a preview cannot replace release bundles.
+  OUT="$PWD/dist/mac-preview"
+  mkdir -p "$OUT"
+  STAGE="$(mktemp -d)"
+  trap 'rm -rf -- "$STAGE"' EXIT
+  cp -R go.mod go.sum desktop internal extension vendor "$STAGE/"
+  cd "$STAGE"
+  mkdir -p dist desktop/bundles
+  VERSION="$(python3 -c 'import json;print(json.load(open("extension/src/manifest.json"))["version"])')"
+  python3 -B extension/engine/assemble.py "$OUT" --cache "$OUT/cache" --locked --preview
+  for browser in Chrome Firefox; do
+    cp "$OUT/Shifrus-$VERSION-$browser.zip" "desktop/bundles/$browser.zip"
+  done
+  MAC_TAGS="engines"
+  APP_FLAGS="-X main.chromiumID=edmgceaffmincpdaagnbffejblepknlo"
+  go test -tags=engines ./desktop
+fi
+LDFLAGS="-s -w -X main.appVersion=${VERSION} ${APP_FLAGS}"
 
 echo "Building macOS arm64 (native WKWebView)..."
-CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-arm64 ./desktop
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -tags="$MAC_TAGS" -ldflags="${LDFLAGS}" -o dist/shifrus-macos-arm64 ./desktop
 
 echo "Building macOS amd64 (native WKWebView)..."
-if CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 ./desktop 2>/dev/null; then
+if CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -tags="$MAC_TAGS" -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 ./desktop 2>/dev/null; then
   HAS_UNIVERSAL=1
 else
   echo "Cross-arch CGO unavailable, falling back to CGO_ENABLED=0 for macOS amd64..."
-  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 ./desktop
+  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags="$MAC_TAGS" -ldflags="${LDFLAGS}" -o dist/shifrus-macos-amd64 ./desktop
   HAS_UNIVERSAL=0
 fi
 
@@ -75,6 +94,13 @@ xattr -cr "${APP_DIR}" || true
 
 if command -v ditto >/dev/null 2>&1; then
   ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" dist/Shifrus-macos-universal.zip
+fi
+
+if [[ "${1:-}" == "--mac-preview" ]]; then
+  ditto "$APP_DIR" "$OUT/Shifrus.app"
+  ditto -c -k --sequesterRsrc --keepParent "$OUT/Shifrus.app" "$OUT/Shifrus-macos-preview.zip"
+  echo "Local preview at $OUT"
+  exit 0
 fi
 
 echo "Building Windows amd64..."

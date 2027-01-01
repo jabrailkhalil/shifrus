@@ -24,12 +24,15 @@ function openFirefoxSetup(){
 }
 function bridgeError(code){
   if(code==="conflict")return word("Another registration is using this name. Nothing was overwritten.","Имя занято другой программой. Её настройки сохранены.");
+  if(code==="unavailable")return word("Close other copies of Shifrus and reopen the app.","Закройте другие копии Шифруса и откройте приложение снова.");
+  if(state.data?.macBridge&&code==="unsupported")return word("Move Shifrus to Applications and reopen it.","Переместите Шифрус в «Программы» и откройте снова.");
+  if(state.data?.macBridge&&code==="write")return word("Could not save the connection. Check folder permissions.","Не удалось сохранить подключение. Проверьте права на папку.");
   if(code==="write")return word("Windows could not save the connection. Check access and try again.","Windows не удалось сохранить подключение. Проверьте права и повторите.");
   if(code==="unsupported")return word("Connecting is available on Windows.","Подключение доступно в Windows.");
   return errors.network;
 }
-async function requestLink(action){
-  const res=await fetch("/api/firefox",{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action})});
+async function requestLink(action,family="firefox"){
+  const res=await fetch("/api/"+family,{method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),body:JSON.stringify({action})});
   const data=await readJSONSafe(res);
   if(!res.ok||data.error||typeof data.registered!=="boolean")throw new Error(data.error||"network");
   return data;
@@ -99,7 +102,70 @@ debugPath.onclick=async()=>{
     selection.addRange(range);
   }
 };
+const chromiumLinks={};
+let chromiumBusy=false, chromiumSequence=0;
+function publishChromium(family,result){
+  if(JSON.stringify(result)===JSON.stringify(chromiumLinks[family]))return;
+  chromiumLinks[family]=result;
+  if(basicData&&!basicWriting&&["start","details"].includes(state.view))showBasic(basicData);
+  if(state.view==="home")renderCurrent();
+}
+async function refreshChromium(){
+  if(!state.hasBasic||chromiumBusy||document.visibilityState==="hidden"||state.view==="setup")return;
+  const serial=++chromiumSequence;
+  await Promise.all(["chrome","edge"].map(async family=>{
+    const result=await requestLink("status",family).catch(()=>({error:"network"}));
+    if(serial===chromiumSequence)publishChromium(family,result);
+  }));
+}
+function chromiumFamily(){
+  const family=familyOf(selectedBrowser());
+  if(state.view!=="setup"||isLiveSetup())return "";
+  if(state.data?.macBridge&&family==="firefox")return family;
+  return (state.hasBasic||state.data?.macBridge)&&["chrome","edge"].includes(family)?family:"";
+}
+async function chromiumLink(action="status"){
+  const family=chromiumFamily(), button=el("chromiumLink"), note=el("chromiumNote");
+  note.hidden=!family;
+  button.hidden=!family||!button.onclick;
+  if(!family){++chromiumSequence;return}
+  if(chromiumBusy)return;
+  if(button.dataset.family!==family){
+    button.dataset.family=family;
+    button.hidden=true;
+    button.onclick=null;
+    note.textContent="";
+  }
+  const serial=++chromiumSequence;
+  const name={chrome:"Chrome",edge:"Edge",firefox:"Firefox"}[family];
+  const mac=state.data?.macBridge;
+  if(action!=="status"){chromiumBusy=true;button.disabled=true}
+  try{
+    const result=await requestLink(action,family);
+    if(serial!==chromiumSequence||family!==chromiumFamily())return;
+    publishChromium(family,result);
+    const connected=result.connected, ready=result.registered;
+    button.hidden=false;
+    button.textContent=ready?word("Disconnect ","Отключить ")+name:result.stale?
+      word("Update connection","Обновить связь"):mac?word("Connect and enable shield","Подключить и включить щит"):word("Connect ","Подключить ")+name;
+    button.onclick=()=>{if(family===chromiumFamily())chromiumLink(ready?"remove":"register")};
+    note.classList.toggle("linked",connected&&result.state!=="blocked"&&result.claude!=="blocked");
+    note.textContent=connected?name+(result.state==="blocked"||result.claude==="blocked"?
+      word(" · check extension settings"," · проверьте настройки расширения"):
+      result.state==="on"?word(" · shield active"," · щит включён"):word(" · connected"," · подключён")):
+      ready?word("Open Shifrus in the browser and click Connect.","Откройте расширение Shifrus и нажмите «Подключить»."):
+      mac?word("Connect this browser to apply the shield and claude.ai filter while Shifrus is open.","Пока Шифрус открыт, в подключённом браузере действуют щит и фильтр для claude.ai."):
+      word("Sync the shield with this Windows account.","Синхронизируйте щит с этой учётной записью Windows.");
+  }catch(e){
+    if(serial===chromiumSequence&&family===chromiumFamily()){
+      note.classList.remove('linked');
+      note.textContent=bridgeError(e.message);
+      button.hidden=true;
+    }
+  }finally{if(action!=="status"){chromiumBusy=false;button.disabled=false}}
+}
 function renderLinkSetup(){
+  chromiumLink();
   const live=isLiveSetup(),note=el("bridgeNote"),unlink=el("disconnectFirefox");
   const paired=live&&linkState.connected&&!linkState.stale;
   note.hidden=!live;
@@ -148,17 +214,24 @@ function renderCurrent(){
   const blocked=connected&&linkState.state==="blocked";
   title.textContent=ff?word("Keep your sign-ins","Без повторного входа"):word("In your open tabs","В открытых вкладках");
   info.textContent=ff?word("The add-on works in your current Firefox profile and keeps sign-ins.","Дополнение работает в вашем профиле Firefox и сохраняет входы на сайтах."):
-    word("The Windows filter applies here too. Use the extension for individual tabs.","Фильтр Windows работает и здесь. Для отдельных вкладок есть расширение.");
+    word("Connect the extension to sync the shield. Set VPN time in the extension.","Подключите расширение для синхронизации щита. Время по VPN включается в расширении.");
   status.classList.toggle("linked",ff?bridgeOn():limited(basicData?.filter));
   status.textContent=!ff?(limited(basicData?.filter)?word("Windows filter active","Фильтр Windows работает"):word("System filter off","Фильтр Windows выключен")):
     linkState.error?bridgeError(linkState.error):
     !enabled?word("Excluded in protection options","Отключено в составе защиты"):
     blocked?word("Firefox settings are managed elsewhere","Настройки Firefox недоступны для изменения"):
-    bridgeOn()?word("Cookie protection active","Защита cookie работает"):
+    bridgeOn()?word("Firefox protection active","Защита Firefox работает"):
     connected?(basicData?.enabled?word("Waiting for Firefox","Ждём ответ Firefox"):word("Connected · Turn on the shield","Подключено · Включите щит")):
     linkState.stale?word("Update the app location","Обновите путь к Shifrus"):
     linkState.registered?word("Open Shifrus in Firefox to reconnect","Для связи откройте Shifrus в Firefox"):
     word("Firefox add-on required","Требуется дополнение Firefox");
+  const browserLink=chromiumLinks[familyOf(b)];
+  if(!ff&&browserLink?.registered){
+    status.classList.toggle("linked",!!browserLink.connected&&browserLink.state==="on");
+    status.textContent=!browserLink.connected?word("Open Shifrus in your browser","Откройте Shifrus в браузере"):
+      browserLink.state==="blocked"?word("Check extension settings","Проверьте настройки расширения"):
+      browserLink.state==="on"?word("Browser shield active","Щит браузера включён"):word("Connected · Browser shield off","Подключено · Щит браузера выключен");
+  }
   const choose=ff&&!enabled;
   const shield=connected&&enabled&&!blocked;
   action.textContent=choose?word("Protection options","Состав защиты"):shield?word("Go to protection","Перейти к защите"):
@@ -204,8 +277,8 @@ async function loginAction(action){
 loginSwitch.onchange=()=>loginAction(loginSwitch.checked?"enable":"disable");
 let choiceSeq=0,choiceData=null;
 const controlsToFollow={
-  browser:[word("Block tracking cookies","Блокировать cookie трекеров"),word("Firefox keeps the cookies needed to sign in.","В Firefox останутся cookie для входа на сайты.")],
-  claude:[word("Filter trackers on Claude","Фильтр при открытии Claude"),word("Block known third-party trackers on claude.ai in Firefox.","Блокировать известные сторонние трекеры на claude.ai в Firefox.")],
+  browser:[word("Browser shield","Щит браузера"),word("Filter trackers in linked browsers. Firefox also limits cookies and fingerprinting.","Фильтровать трекеры в подключённых браузерах. В Firefox также ограничить cookie и сбор отпечатка.")],
+  claude:[word("Filter trackers on Claude","Фильтр при открытии Claude"),word("Block known third-party trackers on claude.ai in linked browsers.","Блокировать известные сторонние трекеры на claude.ai в подключённых браузерах.")],
   ads:[word("Hide advertising ID","Скрыть рекламный ID"),word("Limit ad personalization in Windows apps.","Ограничить подбор рекламы в приложениях Windows.")],
   offers:[word("Limit personalized tips","Ограничить подбор советов"),word("Keep diagnostics out of suggestions.","Не использовать данные диагностики для советов Windows.")],
   language:[word("Hide language list","Скрыть список языков"),word("Hide preferred languages from sites that use the Windows setting.","Скрыть языки от сайтов, которые используют этот параметр Windows.")],
@@ -245,7 +318,7 @@ for(const [id,[title,description]] of Object.entries(controlsToFollow)){
 function choiceSummary(){
   if(!choiceData||state.busy)return;
   const label=el("choiceTip");
-  const installed=linkState.connected||linkState.registered||state.data?.browsers?.some(isFirefox);
+  const installed=linkState.connected||linkState.registered||state.data?.browsers?.some(cookieCapable);
   for(const key of ["browser","claude"])followControls[key].parentElement.hidden=!installed;
   const wants=firefoxFeatures(choiceData);
   const connect=wants.length&&!linkState.connected;

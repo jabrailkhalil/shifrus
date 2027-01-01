@@ -68,6 +68,13 @@ func connectionOwner(pid uint32) string {
 	return syscall.UTF16ToString(buffer[:size])
 }
 func snapshotConnections() (connectionSummary, error) {
+	counts, partial, err := tcpCounts()
+	if err != nil {
+		return connectionSummary{}, err
+	}
+	return connectionSummary{Apps: groupConnections(counts, connectionOwner), Partial: partial}, nil
+}
+func tcpCounts() (map[uint32]int, bool, error) {
 	counts := map[uint32]int{}
 	missed := 0
 	for _, af := range []uintptr{syscall.AF_INET, syscall.AF_INET6} {
@@ -77,9 +84,9 @@ func snapshotConnections() (connectionSummary, error) {
 		}
 	}
 	if missed == 2 {
-		return connectionSummary{}, errors.New("no TCP table")
+		return nil, true, errors.New("no TCP table")
 	}
-	return connectionSummary{Apps: groupConnections(counts, connectionOwner), Partial: missed == 1}, nil
+	return counts, missed == 1, nil
 }
 
 func openPrivacySetting(uri string) bool {

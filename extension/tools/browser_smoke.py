@@ -211,7 +211,8 @@ async function expectRules(enabled) {
   if (rules.length !== Number(enabled)) throw Error();
   if (enabled && (rule.id !== claudeRuleID || rule.action.type !== 'block' ||
       rule.condition.initiatorDomains?.join() !== 'claude.ai' ||
-      rule.condition.requestDomains?.length !== domains.length)) throw Error();
+      rule.condition.requestDomains?.length !== domains.length + 1 ||
+      !rule.condition.requestDomains.includes('s-cdn.anthropic.com'))) throw Error();
 }
 async function step(enabled, expected) {
   phase = 'step-' + (states.length + 1) + '-expect-' + expected;
@@ -220,6 +221,22 @@ async function step(enabled, expected) {
   phase += '-got-' + actual;
   if (actual !== expected) throw Error();
   await expectRules(expected === 'on');
+}
+async function checkClaudeRequests() {
+  phase = 'claude-sift';
+  const {id:tabId} = await api.tabs.getCurrent();
+  // Simulate matching inside the browser. No requests leave the test profile.
+  async function check(url,type,expected,initiator='https://claude.ai') {
+    const result = await dnr.testMatchOutcome({url:'https://'+url,type,initiator,tabId});
+    const hit = result.matchedRules.some(r=>r.ruleId===claudeRuleID && r.rulesetId==='_session');
+    if (hit !== expected) throw Error();
+  }
+  await check('s-cdn.anthropic.com/s.js','script',true);
+  await check('s-cdn.anthropic.com/images/test.gif','image',true);
+  await check('s-cdn.anthropic.com/s.js','script',false,'https://other.example');
+  await check('api.anthropic.com/','xmlhttprequest',false);
+  await check('auth.anthropic.com/','script',false);
+  await check('claude.ai/','xmlhttprequest',false);
 }
 async function checkTabFilter() {
   phase = 'current-tab';
@@ -253,6 +270,7 @@ try {
   await expectRules(false);
   await step(true,'on');
   await step(true,'on');
+  await checkClaudeRequests();
   phase = 'external-removal';
   await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
   await expectRules(false);

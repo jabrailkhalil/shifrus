@@ -227,9 +227,69 @@
           <ul id="historyList" hidden></ul>
         </div>
       </section>
+      <section id="privacyReview" class="pcStack" hidden>
+        <button id="reviewPick" type="button"><strong></strong><small></small></button>
+        <p id="reviewInfo" role="status"></p>
+        <button class="link-button" id="reviewCancel" type="button" hidden></button>
+        <section id="fileCard" class="pcStack" hidden>
+          <div class="reviewBox">
+            <strong id="fileLabel" dir="auto"></strong>
+            <p id="fileSize"></p>
+            <p id="fileSignature"></p>
+            <button id="fileHash" type="button"></button>
+          </div>
+          <details id="defenderBox">
+            <summary id="scanTitle"></summary>
+            <p id="amsiInfo"></p>
+            <button type="button" class="sub-btn" id="fileAmsi"></button>
+            <p id="defenderInfo"></p>
+            <button type="button" class="sub-btn" id="fileDefender"></button>
+            <p id="scanResult" role="status"></p>
+          </details>
+          <div class="reviewBox pcStack">
+            <strong>VirusTotal</strong>
+            <p id="vtInfo"></p>
+            <button type="button" class="sub-btn" id="fileLookup" hidden></button>
+            <button type="button" class="sub-btn" id="fileReport"></button>
+            <p id="fileResult" role="status" hidden></p>
+          </div>
+          <button type="button" class="link-button" id="fileClear"></button>
+        </section>
+        <details id="keyBox">
+          <summary id="keyTitle"></summary>
+          <p id="keyHelp"></p>
+          <button class="link-button" type="button" id="keyRegister"></button>
+          <button class="link-button" type="button" id="keyAccount"></button>
+          <input id="vtKey" type="password" placeholder="VirusTotal API key" autocomplete="off" spellcheck="false" aria-label="VirusTotal API key">
+          <label><input type="checkbox" id="keyRemember"><span id="keyRememberText"></span></label>
+          <div class="catalog-actions">
+            <button class="sub-btn" type="button" id="keySave"></button>
+            <button class="sub-btn" type="button" id="keyForget" hidden></button>
+          </div>
+          <p id="keyState" role="status"></p>
+        </details>
+        <section class="reviewBox" id="reviewHealth">
+          <strong id="healthTitle"></strong>
+          <div id="healthList" role="status"></div>
+          <div class="catalog-actions">
+            <button class="link-button" type="button" id="healthOpen"></button>
+            <button class="link-button" type="button" id="healthRefresh"></button>
+          </div>
+        </section>
+      </section>
+      <section id="privacyStartup" class="pcStack" hidden>
+        <p id="runHelp"></p>
+        <button class="sub-btn" id="runCheck" type="button"></button>
+        <p id="runStatus" role="status"></p>
+        <div id="runList"></div>
+        <button class="link-button" id="runReset" type="button" hidden></button>
+        <button class="link-button" id="runWindows" type="button"></button>
+      </section>
       <section id="privacyNet" class="pcStack" hidden>
         <button type="button" class="sub-btn" id="netRoutes"></button>
         <p id="pcHelp"></p>
+        <button class="sub-btn" id="netWatch" type="button" disabled></button>
+        <p id="netRecent" role="status"></p>
         <div class="catalog-actions" id="pcTools">
           <button type="button" class="sub-btn" id="checkTCP" aria-describedby="pcHelp"></button>
           <button type="button" class="sub-btn" id="clearTCP" hidden></button>
@@ -249,6 +309,8 @@
       </ol>
       <input type="text" id="extensionDir" readonly hidden>
       <button class="cta-btn" type="button" id="prepareExtension"></button>
+      <p id="chromiumNote" role="status" hidden></p>
+      <button id="chromiumLink" class="link-button" type="button" hidden></button>
       <button id="disconnectFirefox" class="link-button" type="button" hidden></button>
       <p class="error-text" id="exportError" role="status" hidden></p>
     </section>
@@ -318,6 +380,7 @@
   </main>
   <script src="/app.js"></script>
   <script src="/pc.js"></script>
+  <script src="/review.js"></script>
   <script src="/isolation.js"></script>
   <script src="/shield.js"></script>
   <script src="/routes.js"></script>

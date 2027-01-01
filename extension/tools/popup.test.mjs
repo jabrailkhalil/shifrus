@@ -41,7 +41,7 @@ function popupDOM() {
   return get;
 }
 
-async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',granted=false}={}) {
+async function openPopup(t,{os,firefox=false,tabFilters=false,desktop='offline',granted=false}={}) {
   const get = popupDOM(), messages = [], grants = [], external = [];
   const id = 7, origin = 'https://www.microsoft.com';
   const tab = {id,active:true,url:origin+'/private-path?opaque-query#fragment'};
@@ -59,12 +59,19 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
   t.mock.method(globalThis,'setInterval',()=>0);
   t.mock.method(globalThis,'clearInterval',()=>{});
   let filterCommand;
+  let profile=false;
   const api = {
     i18n:{getUILanguage:()=>firefox?'ru':'en'},
     runtime:{
       getURL:name=>base+name,
       async sendMessage(message) {
         messages.push(structuredClone(message));
+        if (message.action==='shieldStatus'||message.action==='shieldSet') {
+          if (control.failMessage) throw Error('unavailable');
+          if (message.action==='shieldSet') profile=message.enabled;
+          return {state:{local:profile,desktop:desktop==='on',active:profile||desktop==='on',ok:true}};
+        }
+        if (message.action==='fingerprint') return {state:{active:profile,locked:profile,covered:profile}};
         if(message.action==='stopNetworkClock'){
           if(control.failMessage)return {error:'permission'};
           granted=false;
@@ -132,6 +139,10 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
     api.runtime.getBrowserInfo = async()=>({name:'Firefox'});
     api.runtime.getPlatformInfo = async()=>({os:'mac'});
   }
+  if(os){
+    api.runtime.getPlatformInfo=async()=>({os});
+    api.runtime.getManifest=()=>({optional_permissions:['nativeMessaging']});
+  }
   const name = firefox?'browser':'chrome';
   globalThis[name] = api;
   globalThis.document = {documentElement:{},getElementById:get};
@@ -178,6 +189,34 @@ test('copy is rechecked on click and a selected fallback link is forgotten on le
   await click('adsView');
   assert.equal(field.value,'');
   assert.equal(field.hidden,true);
+});
+
+test('The first screen toggles the profile in one click without a page address or new grants',async t=>{
+  const {get,click,messages,grants,control}=await openPopup(t);
+  const mode=()=>get('quickPanel').dataset.mode;
+  assert.equal(mode(),'off');
+  await click('quickShield');
+  assert.equal(mode(),'on');
+  assert.equal(get('quickShield').getAttribute('aria-pressed'),'true');
+  control.failMessage=true;
+  await click('quickShield');
+  assert.equal(mode(),'error');
+  assert.equal(get('quickShield').getAttribute('aria-pressed'),'mixed');
+  control.failMessage=false;
+  await click('quickShield');
+  assert.equal(mode(),'on');
+  await click('quickShield');
+  assert.equal(mode(),'off');
+  assert.deepEqual(messages.filter(m=>m.action==='shieldSet'),[true,false,false].map(enabled=>({action:'shieldSet',enabled})));
+  assert.deepEqual(grants,[]);
+});
+
+test('The popup explains a desktop-only shield and does not let a tab release it',async t=>{
+  const {get}=await openPopup(t,{firefox:true,desktop:'on'});
+  assert.equal(get('quickPanel').dataset.mode,'on');
+  assert.ok(get('quickShield').disabled);
+  assert.match(get('quickHint').textContent,/Шифрус/);
+  assert.doesNotMatch(get('quickHint').textContent,/Windows/);
 });
 
 test('revocation needs a click but no page details, stays retryable after a failure',async t=>{
@@ -349,7 +388,7 @@ test('Firefox on macOS shows route comparison only for IP time and asks on expli
   route.checked = true;
   await route.dispatch('change');
   assert.deepEqual(grants,[]);
-  assert.deepEqual(messages.map(m=>m.action),['desktopStatus','read','privacy']);
+  assert.deepEqual(messages.map(m=>m.action),['desktopStatus','shieldStatus','read','privacy']);
   assert.deepEqual(messages[0],{action:'desktopStatus'});
   await get('form').dispatch('submit');
   assert.deepEqual(grants,[{origins:['https://get.geojs.io/*','https://ipwho.is/*'],
@@ -377,3 +416,11 @@ test('Firefox on macOS shows route comparison only for IP time and asks on expli
   assert.deepEqual(grants[2].origins,['https://get.geojs.io/*','https://ipwho.is/*']);
   assert.equal(messages.filter(m=>m.action==='vpn').length,2);
 });
+
+for(const os of ['mac','win','linux']){
+  test('Chromium desktop link availability on '+os,async t=>{
+    const {get,grants}=await openPopup(t,{os});
+    assert.equal(get('desktopShield').hidden,os==='linux');
+    assert.deepEqual(grants,[]);
+  });
+}

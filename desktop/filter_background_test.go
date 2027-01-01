@@ -213,6 +213,34 @@ func TestBackgroundRespectsExitAndEditorLocks(t *testing.T) {
 	}
 }
 
+func TestFingerprintSelectionAfter150(t *testing.T) {
+	const previous = 163
+	for _, pinned := range []bool{false, true} {
+		k, _ := legacyFilter(t, previous)
+		b := k.basic
+		h, err := b.controls.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.FilterCatalog, h.FilterPinned = previous, pinned
+		if err := b.controls.save(h); err != nil {
+			t.Fatal(err)
+		}
+		if result := k.check(t.Context()); result != "" {
+			t.Fatal(result)
+		}
+		got, err := b.shield.read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, host := range []string{"s-cdn.anthropic.com", "cdn.siftscience.com", "openfpcdn.io", "fpjscdn.net"} {
+			if slices.Contains(got.view.Active, host) == pinned {
+				t.Fatalf("unexpected rule for %s after upgrade, pinned=%t", host, pinned)
+			}
+		}
+	}
+}
+
 func TestClaudeServiceNamesNotBlocked(t *testing.T) {
 	f, _ := shieldParse([]byte("# stock hosts\r\n"))
 	data, err := f.render(allShieldNames())
@@ -224,7 +252,7 @@ func TestClaudeServiceNamesNotBlocked(t *testing.T) {
 			t.Fatal("essential service blocked", host)
 		}
 	}
-	for _, host := range []string{"api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
+	for _, host := range []string{"s-cdn.anthropic.com", "api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
 		for _, prefix := range []string{"0.0.0.0 ", ":: "} {
 			if bytes.Count(data, []byte(prefix+host+"\r\n")) != 1 {
 				t.Fatal("collector not covered", host)

@@ -63,6 +63,16 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	settings := newControls()
 	shield := &shieldService{read: readSystemShield, apply: requestSystemShield, controls: settings}
 	gate := &exitGate{}
+	review := newFileReview(func(ru bool) (string, error) {
+		app.mu.RLock()
+		panel := app.uiCmd
+		app.mu.RUnlock()
+		return browser.PickReviewFile(panelWindow(panel), ru)
+	})
+	mux.Handle("/api/privacy/review", review)
+	mux.Handle("/api/privacy/observe", review.monitor)
+	workersDone := make(chan struct{})
+	go func() { defer close(workersDone); review.monitor.run(ctx) }()
 	login := loginForCurrentUser()
 	if app.basicAvailable && !app.startInTray {
 		login.run("first")
@@ -71,6 +81,9 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 	basic := &basicProtection{settings, shield}
 	firefox := newFirefoxBridge()
 	mux.Handle("/api/firefox", gate.guard(firefox))
+	chrome, edge := newChromiumBridge("chrome"), newChromiumBridge("edge")
+	mux.Handle("/api/chrome", gate.guard(chrome))
+	mux.Handle("/api/edge", gate.guard(edge))
 	mux.Handle("/api/setup", gate.guard(http.HandlerFunc(app.openSetup)))
 	mux.Handle("/api/privacy/controls", gate.guard(settings))
 	mux.Handle("/api/privacy/shield", gate.guard(shield))
@@ -90,13 +103,18 @@ func registerPrivacyTools(ctx context.Context, mux *http.ServeMux, app *appState
 			return false
 		}
 		stopBrowser()
-		firefox.waitForRelease()
+		var release sync.WaitGroup
+		for _, bridge := range []*firefoxBridge{firefox, chrome, edge} {
+			release.Go(bridge.waitForRelease)
+		}
+		release.Wait()
 		return true
 	}
 	return func() {
 		stopBrowser()
 		cancel()
 		workers.Wait()
+		<-workersDone
 		tools.mu.Lock()
 		done := tools.done
 		tools.mu.Unlock()

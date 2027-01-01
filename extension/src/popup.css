@@ -19,6 +19,20 @@ button:hover:not(:disabled) { filter: brightness(1.055); }
 button:focus-visible, #when:focus-visible, .modes label:has(:focus-visible) span { outline: 2px solid #65a2fb; outline-offset: 2px; }
 #reset { padding: 4px 7px; color: var(--muted); font-size: 13px; background: transparent; }
 #reset:hover { color: var(--ink); background: var(--well); }
+#quickPanel { position:relative; margin-top:12px; background:var(--well); border:1px solid var(--line); border-radius:14px; }
+#quickShield { width:100%; display:flex; gap:9px; align-items:center; background:transparent; color:var(--ink); padding:11px 12px 8px; font:600 14px/1.35 "Segoe UI",sans-serif; text-align:left; }
+#quickShield::after { content:""; position:absolute; inset:0; border-radius:14px; }
+#quickShield:hover:not(:disabled)::after { background:color-mix(in srgb,var(--ink) 4%,transparent); }
+#quickHint { margin:0; padding:0 12px 11px; font-size:12.5px; line-height:1.38; }
+#quickSwitch { flex:none; width:34px; height:20px; padding:3px; margin-left:auto; border-radius:16px; background:var(--muted); }
+#quickSwitch::after { content:""; display:block; width:14px; height:14px; border-radius:50%; background:var(--bg); }
+#quickPanel:not([data-mode=on]) #quickCheck { visibility:hidden; }
+#quickPanel[data-mode=on] { --green:#38ae7b; border-color:color-mix(in srgb,var(--green) 60%,var(--well)); background:color-mix(in srgb,var(--green) 8%,var(--well)); }
+#quickPanel[data-mode=on] svg { color:var(--green); }
+#quickPanel[data-mode=on] #quickSwitch { background:var(--green); }
+#quickPanel[data-mode=on] #quickSwitch::after { transform:translateX(14px); }
+#quickPanel[data-mode=error] #quickHint { color:var(--warn); }
+#quickPanel[data-mode=error] #quickSwitch { visibility:hidden; }
 #clock { font-size: 44px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; text-align:center; margin-top: 16px; }
 #detail { color: var(--muted); min-height: 19px; font-size: 13px; text-align:center; margin-bottom: 22px; overflow-wrap: anywhere; }
 #detail:has(+ #zoneCheck:not([hidden])) { margin-bottom: 4px; }
@@ -91,6 +105,14 @@ button:disabled, .filter:has(input:disabled), .filter input:disabled { cursor:de
 .choice p { margin-inline-start:27px; }
 .scope-row { display:flex; gap:8px; align-items:center; margin:2px 0 13px; }
 #scope { margin:0; }
+#fingerprint { border-top:1px solid var(--line); }
+#fingerprint summary { padding:12px 0; cursor:pointer; font:550 14px/1.4 "Segoe UI",sans-serif; }
+#fingerprint:has(input:checked:not(:indeterminate)) #fpScope::before { content:""; display:inline-block; width:7px; height:7px; background:#38ae7b; border-radius:50%; margin-inline-end:5px; vertical-align:1px; }
+#fpScope { float:right; font-size:12px; font-weight:400; color:var(--muted); }
+#fingerprint summary:focus-visible { outline:2px solid #65a2fb; }
+#fingerprint .choice { border:0; padding:0 0 12px; }
+#fingerprint [role=status] { color:var(--ink); }
+#fingerprint [data-error=true] { color:var(--warn); }
 #sharing { padding-top:14px; border-top:1px solid var(--line); }
 #copyLink:disabled { background:var(--well); color:var(--muted); }
 #copyHint { margin-top:8px; text-align:center; }
@@ -112,3 +134,17 @@ body:has(#desktopShield:not([hidden])) { padding-block:12px; }
 @media (forced-colors:active) { #desktopRetry {border-color:ButtonText} }
 
 #routeChoice,#repeatChoice{margin-top:12px;font-size:13px;font-weight:500;gap:8px}
+
+#vpnPanel { margin:10px 0 14px; padding:11px 12px; background:var(--well); border:1px solid var(--line); border-radius:12px; }
+#vpnPanel .filter { font-size:14px; gap:8px; margin:0 }
+#vpnHint { margin:6px 0 0; line-height:1.4; font-size:12px }
+#vpnPanel div { display:flex; align-items:center; font-size:12px; gap:6px }
+#vpnRefresh { margin:7px 0 0 auto; font-size:12px; padding:5px 9px; background:var(--raised); border:1px solid var(--line); border-radius:8px }
+#vpnStatus[data-error=true] { color:var(--warn) }
+
+#networkTest{border:1px solid var(--line);border-radius:11px;padding:10px 11px;font-size:13px;margin:0 0 14px}
+#networkTest summary{cursor:pointer;font-weight:550}
+#testNotice,#testReport{margin:8px 0 0;line-height:1.45;font-size:12px}
+#testNow{margin-top:9px;padding:8px 10px;background:var(--raised);width:100%}
+#testReport{white-space:pre-line;overflow-wrap:anywhere;user-select:text}
+#testReport[data-warn=true]{color:var(--warn)}

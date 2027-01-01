@@ -2,7 +2,9 @@ const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : g
 import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
 import {setPageClock} from './clock.js';
 import {origins, networkZone, checkedZone, clockAccess, clockGrants, hasClockGrants, readPageZone, matchesPageZone} from './region.js';
-import {startFirefoxBridge} from './firefox-bridge.js';
+import {startFirefoxBridge,firefoxSettings} from './firefox-bridge.js';
+import {createBrowserShield} from './browser-shield.js';
+import {createVpnClock,supportsProfileClock} from './vpn-clock.js';
 import {createAdBlock} from './adblock.js';
 
 const adBlock=createAdBlock(api);
@@ -24,15 +26,32 @@ const lookups = new Map();
 const clockRequests = new Map();
 let closing = false;
 let withdrawing;
-const checkRoute = api.runtime.getBrowserInfo ? startFirefoxBridge(api, closeTabSessions) : null;
+const profileShield=createBrowserShield(api,api.runtime.getBrowserInfo ? firefoxSettings(api) : null);
+const restoreShield=()=>profileShield.restore().catch(()=>{});
+api.runtime.onStartup.addListener(restoreShield);
+api.runtime.onInstalled.addListener(restoreShield);
+restoreShield();
+const vpnClock=supportsProfileClock(api)?createVpnClock(api,(id,zone)=>enqueue(id,async()=>{
+  const tab=await api.tabs.get(id);
+  if(tab.incognito || !/^https?:\/\//.test(tab.url))return;
+  const origin=new URL(tab.url).origin;
+  // Explicit per-site choices always take precedence, including offline ones.
+  if(await get(id))return;
+  await write(id,{origin},zone?{zone,offset:0}:null);
+})):null;
+vpnClock?.start().catch(()=>{});
+const hasBridge=api.runtime.getBrowserInfo || api.runtime.getManifest?.().optional_permissions?.includes('nativeMessaging');
+const checkRoute = hasBridge ? startFirefoxBridge(api, closeTabSessions,profileShield,
+  ()=>vpnClock?.start(true).catch(()=>{})) : null;
 
-// Only touch this extension's own tab sessions in a paired Firefox. No tab
-// enumeration and no navigation. Do not retry an IP lookup after desktop exit.
+// Pause profile checks and end tab sessions on a deliberate desktop exit.
 async function closeTabSessions() {
   closing = true;
+  const pause=vpnClock?.set(false,true);
   clockRequests.clear();
   for (const {controller} of lookups.values()) controller.abort();
   try {
+    await pause;
     await api.alarms.clear(alarm);
     const ids = new Set(pending.keys());
     for (const name of Object.keys(await api.storage.session.get(null))) {
@@ -120,7 +139,7 @@ async function sync(id, origin, previous, lookup = networkZone, fromPopup = fals
   const controller = new AbortController(), {signal} = controller;
   lookups.set(id,{controller,origin,verify});
   const requireAccess = async () => {
-    const ok = await api.permissions.contains(clockAccess(!!checkRoute,verify,once));
+    const ok = await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo,verify,once));
     if (ok && !closing && !signal.aborted) return;
     if (previous?.mode === 'vpn') {
       await write(id,previous,null).catch(()=>{});
@@ -173,7 +192,8 @@ async function command(message) {
   if (stored && !previous) await save(id, null);
   if (action === 'read') return previous;
   if (action === 'reset') {
-    await write(id, {origin}, null);
+    const zone=vpnClock?.zone();
+    await write(id, {origin}, zone && !(await api.tabs.get(id)).incognito ? {zone,offset:0}:null);
     await save(id, null);
     return null;
   }
@@ -212,6 +232,26 @@ async function command(message) {
 
 api.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html')) return;
+  if (vpnClock && ['vpnStatus','vpnSet','vpnRefresh'].includes(message?.action)) {
+    if(closing || withdrawing || (message.action==='vpnSet' && typeof message.enabled!=='boolean')){
+      respond({error:'permission'});
+      return true;
+    }
+    const result=message.action==='vpnStatus'?vpnClock.status():
+      message.action==='vpnRefresh'?vpnClock.refresh(true):vpnClock.set(message.enabled);
+    result.then(state=>respond({state}),()=>respond({error:'permission'}));
+    return true;
+  }
+  if (message?.action==='fingerprint') {
+    profileShield.fingerprint(message.control,message.enabled)
+      .then(state=>respond({state}),()=>respond({error:'shield'}));
+    return true;
+  }
+  if (message?.action==='shieldStatus' || message?.action==='shieldSet') {
+    const result=message.action==='shieldStatus' ? profileShield.status() : profileShield.set(message.enabled);
+    result.then(state=>respond({state}),()=>respond({error:'shield'}));
+    return true;
+  }
   if (message?.action==='stopNetworkClock') {
     withdrawing ??= stopNetworkClock().finally(()=>{withdrawing=undefined;});
     withdrawing.then(()=>respond({stopped:true}),()=>respond({error:'permission'}));
@@ -264,6 +304,7 @@ api.tabs.onUpdated.addListener((id, change) => {
     if (request && origin !== request.origin) clockRequests.delete(id);
     if (lookup && origin !== lookup.origin) lookup.controller.abort();
   }
+  if(change.status==='loading')vpnClock?.page(id).catch(()=>{});
   if (change.status !== 'complete') return;
   enqueue(id, async () => {
     const [state, filter] = await Promise.all([get(id), filterOrigin(id)]);
@@ -276,13 +317,13 @@ api.tabs.onUpdated.addListener((id, change) => {
       const age = Date.now() - state.checkedAt;
       if (state.verify || !(age >= 0 && age < 60000)) return sync(id,origin,state);
       // The removal event may still be queued after a permission change.
-      if (!await api.permissions.contains(clockAccess(!!checkRoute,state.verify))) {
+      if (!await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo,state.verify))) {
         await write(id,state,null);
         return save(id,null);
       }
     }
     if (!state.offline) await write(id, state, {zone:state.zone || null, offset:state.offset});
-  }).catch(() => save(id,null));
+  }).catch(() => save(id,null)).then(()=>vpnClock?.page(id)).catch(()=>{});
 });
 api.tabs.onRemoved.addListener(id => {
   clockRequests.delete(id);
@@ -298,7 +339,7 @@ api.tabs.onRemoved.addListener(id => {
 async function stopNetworkClock() {
   clockRequests.clear();
   for (const {controller} of lookups.values()) controller.abort();
-  const reset = clearNetworkClocks({origins});
+  const reset = Promise.all([vpnClock?.set(false),clearNetworkClocks({origins})]);
   const revoke = async()=>{
     const granted=await clockGrants(api);
     // Failure in one category must not prevent removing the other category.
@@ -333,7 +374,7 @@ async function clearNetworkClocks(removed) {
   const cleaned=await Promise.allSettled([...ids].map(id => enqueue(id, async () => {
     const current = await get(id);
     if (current?.mode !== 'vpn' || (!revoked(current.verify) &&
-        await api.permissions.contains(clockAccess(!!checkRoute,current.verify)))) return;
+        await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo,current.verify)))) return;
     try {
       if (await currentOrigin(id).catch(()=>null)===current.origin) await write(id,current,null);
     } finally { await save(id,null); }
@@ -371,7 +412,7 @@ api.alarms.onAlarm.addListener(async event => {
       const existing = await get(id);
       if (existing?.mode !== 'vpn') return;
       if (await currentOrigin(id) !== existing.origin) return save(id,null);
-      if (!await api.permissions.contains(clockAccess(!!checkRoute,existing.verify))) {
+      if (!await api.permissions.contains(clockAccess(!!api.runtime.getBrowserInfo,existing.verify))) {
         await write(id,existing,null);
         return save(id,null);
       }

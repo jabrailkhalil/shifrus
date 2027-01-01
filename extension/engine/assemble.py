@@ -16,10 +16,10 @@ LOCK = json.loads((HERE / 'engines.json').read_bytes())
 REPOS = {'Firefox': ('gorhill/uBlock', 'uBlock0_', 'firefox.signed.xpi'),
          'Chrome': ('uBlockOrigin/uBOL-home', 'uBOLite_', 'chromium.zip')}
 # Deliberately exclude the legacy advertising engine, lists and their permissions.
-SHARED = ('aliases.dat claude-filter.js clean-link.js clock.js domains.js '
-          'firefox-bridge.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
+SHARED = ('aliases.dat browser-shield.js clickfix.js connection-check.js claude-filter.js clean-link.js clock.js domains.js '
+          'fingerprint.js firefox-bridge.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
           'LICENSE-Time-Travel.txt link-rules.js NOTICE-AdAway.txt popup.css '
-          'popup.html popup.js privacy.js region.js site-index.js worker.js').split()
+          'popup.html popup.js privacy.js region.js site-index.js vpn-clock.js worker.js').split()
 
 
 def check(ok, message):
@@ -105,7 +105,7 @@ def patch(files, path, old, new, n=1):
     files[path]=replace(files[path].decode(),old,new,n).encode()
 
 
-def compose(browser, spec, files):
+def compose(browser, spec, files, preview=False):
     ff = browser=='Firefox'
     mf=json.loads(files['manifest.json'])
     check(mf['version']==spec['version'] and mf['manifest_version']==(2 if ff else 3),
@@ -131,16 +131,23 @@ def compose(browser, spec, files):
         # Asset migrations must see the engine version, independent of Shifrus.
         patch(files,'js/vapi-background.js','let version = manifest.version_name || manifest.version;',
               'let version = '+json.dumps(spec['version'])+';')
+        # uBO also chooses its bundled filter catalog from the engine's
+        # release channel. A four-part Shifrus preview is not a uBO dev build.
+        patch(files,'js/vapi-common.js','const version = manifest.version_name || manifest.version;',
+              'const version = '+json.dumps(spec['version'])+';')
         # A settings reset in the upstream dashboard must not erase the
         # information needed to restore Firefox's desktop privacy controls.
         patch(files,'js/vapi-background.js','webext.storage.local.clear(...args)',
               "webext.storage.local.get(null).then(data=>webext.storage.local.remove("
-              "Object.keys(data).filter(k=>k!=='desktopShieldLayers')))")
+              "Object.keys(data).filter(k=>!['desktopShieldLayers','shifrusBrowserShield','shifrusVpnClock','shifrusClickFix'].includes(k))))")
     else:
         check(panel=='popup.html' and mf['background']['service_worker']=='/js/background.js',
               'Unexpected Chromium entry points')
         panel='blocker.html'
         files[panel]=files.pop('popup.html')
+        mf['optional_permissions']=['nativeMessaging']
+        if preview:
+            mf['key']=(HERE/'preview-key.txt').read_text(encoding='ascii').strip()
         mf['background']['service_worker']='combined.js'
         files['combined.js']=b"import './js/background.js';\nimport './worker.js';\n"
         patch(files,'js/background.js',"if ( request.what.includes(':') )",
@@ -159,6 +166,8 @@ def compose(browser, spec, files):
               icons=source['icons'])
     mf[action].update(default_popup='popup.html', default_title='Shifrus', default_icon={'128':'icon.png'})
     mf['permissions']=sorted(set(mf['permissions']+source['permissions']))
+    mf.setdefault('content_scripts',[]).append(dict(matches=['http://*/*','https://*/*'],
+        js=['clickfix.js'],run_at='document_idle',all_frames=False))
     files['manifest.json']=(json.dumps(mf,indent=2)+'\n').encode()
     for name in SHARED:
         check(name not in files, 'Upstream file collision: '+name)
@@ -241,14 +250,14 @@ def archive(files,path):
             out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED)
 
 
-def build(destination,cache,locked=False):
+def build(destination,cache,locked=False,preview=False):
     destination.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as staging:
         work=Path(staging)
         report={}
         for browser in REPOS:
             spec=resolve(browser,locked)
-            files=compose(browser,spec,retrieve(browser,spec,cache))
+            files=compose(browser,spec,retrieve(browser,spec,cache),preview=preview)
             name=f'Shifrus-{VERSION}-{browser}.zip'
             archive(files,work/name)
             report[browser]=dict(spec,package=name,package_sha256=hashlib.sha256((work/name).read_bytes()).hexdigest())
@@ -263,5 +272,6 @@ if __name__=='__main__':
     parser.add_argument('destination',type=Path)
     parser.add_argument('--cache',type=Path,required=True)
     parser.add_argument('--locked',action='store_true')
+    parser.add_argument('--preview',action='store_true',help='Use the unpacked Chromium test identity')
     args=parser.parse_args()
-    build(args.destination,args.cache,args.locked)
+    build(args.destination,args.cache,args.locked,args.preview)

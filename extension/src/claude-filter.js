@@ -4,14 +4,23 @@ import {domains} from './domains.js';
 // small sequential IDs allocated by the manual per-tab filter.
 export const claudeRuleID = 1_000_001;
 const origin = 'claude.ai';
+// DNR exclusions include subdomains. Keep Anthropic out of the imported
+// list for Claude, then admit only the reviewed Sift script/beacon host.
+const claudeDomains = domains.filter(d=>d !== 'anthropic.com' && !d.endsWith('.anthropic.com'));
+claudeDomains.push('s-cdn.anthropic.com');
+
+export function externalDomains(host) {
+  return host === origin || host.endsWith('.'+origin) ? claudeDomains : domains;
+}
+
 const rule = {
   id:claudeRuleID, priority:4, action:{type:'block'},
   condition:{
-    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:domains,
+    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:claudeDomains,
     resourceTypes:['script','image','ping','xmlhttprequest'],
     // Keep service, file and login requests out of scope even if a future
     // tracker snapshot includes them. Navigations and frames never match.
-    excludedRequestDomains:[origin, 'claude.com', 'anthropic.com', 'claudeusercontent.com',
+    excludedRequestDomains:[origin, 'claude.com', 'claudeusercontent.com',
       'accounts.google.com', 'apis.google.com', 'gstatic.com', 'login.microsoftonline.com',
       'appleid.apple.com', 'challenges.cloudflare.com', 'hcaptcha.com', 'stripe.com']
   }

@@ -87,8 +87,8 @@ test('Shifrus modules before engine integration do not expand required browser o
   assert.ok(!mf.permissions.some(p=>['webRequest','clipboardRead','clipboardWrite','tabs','debugger','declarativeNetRequestFeedback'].includes(p)));
 });
 
-async function tabFixture(t, firefox) {
-  const origin = 'https://www.microsoft.com', id = 7, key = 'filter:7';
+async function tabFixture(t, firefox, origin = 'https://www.microsoft.com') {
+  const id = 7, key = 'filter:7';
   const asset = (firefox?'moz':'chrome')+'-extension://fixture/aliases.dat';
   const session = {}, rules = new Map(), reads = [], writes = [];
   t.mock.method(globalThis,'fetch',async url=>{
@@ -130,6 +130,26 @@ async function tabFixture(t, firefox) {
 }
 
 for (const firefox of [false,true]) {
+  for (const host of ['claude.ai','www.claude.ai','notclaude.ai','claude.ai.example']) {
+    test((firefox?'Firefox':'Chromium')+' scopes the Sift rule on '+host,async t=>{
+      const {send,rules,session,key} = await tabFixture(t,firefox,'https://'+host);
+      await send('filter',true);
+      const {condition} = rules.get(session[key].ids[0]);
+      assert.deepEqual(condition.initiatorDomains,[host]);
+      assert.equal(condition.domainType,'thirdParty');
+      const sift = 's-cdn.anthropic.com';
+      const expected = host === 'claude.ai' || host === 'www.claude.ai';
+      assert.equal(condition.requestDomains.includes(sift),expected);
+      assert.ok((await send('privacy')).external);
+      if (expected) {
+        condition.requestDomains = condition.requestDomains.filter(d=>d !== sift);
+        assert.ok((await send('privacy')).unverified);
+      }
+      await send('filter',false);
+      assert.equal(rules.size,0);
+    });
+  }
+
   test((firefox?'Firefox':'Chromium')+' separates tab counts from the four global ad lists',async t=>{
     const {both,send,dnr,session,key} = await tabFixture(t,firefox);
     await both();

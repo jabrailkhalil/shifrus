@@ -37,7 +37,8 @@ class Proxy(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_CONNECT(self):
-        if self.path.split(':')[0] in ['accounts.google.com','www.hcaptcha.com','js.stripe.com','pagead2.googlesyndication.com']:
+        if self.path.split(':')[0] in ['accounts.google.com','www.hcaptcha.com','js.stripe.com','pagead2.googlesyndication.com',
+                                       's-cdn.anthropic.com','openfpcdn.io','assets.shifrus-test.org']:
             self.server.hits.append((self.server.phase,self.path.split(':')[0]))
         try:self.send_error(403)
         except (ConnectionResetError,BrokenPipeError):pass
@@ -98,7 +99,37 @@ PROBE = r"""
   await send('reset');
   result.filter=await send('filter',{external:true,aliases:false});
   await check(result.filter?.state?.external,'tab protection');
+  const el=id=>document.getElementById(id);
+  async function waitFor(test,stage){
+    for(let i=0;i<80;i++){if(test())return;await pause(40);}
+    throw Error(stage);
+  }
+  el('privacyView').click();
+  el('fingerprint').open=true;
+  const scripts=el('fpScripts'), native=el('fpNative');
+  const ready=input=>!input.disabled&&!input.indeterminate;
+  await waitFor(()=>ready(scripts),'fingerprint panel');
+  await check(!scripts.checked,'script filter default');
+  scripts.click();
+  await waitFor(()=>ready(scripts)&&scripts.checked,'script filter on');
+  const {scriptFilter}=await import('./fingerprint.js');
+  const scriptActive=async()=>(await scriptFilter(api.declarativeNetRequest)).active;
+  await check(await scriptActive(),'missing session rule');
   if(api.runtime.getBrowserInfo){
+    const setting=api.privacy.websites.resistFingerprinting;
+    if(setting){
+      await waitFor(()=>ready(native),'Firefox control');
+      const original=await setting.get({});
+      await check(original.value===false,'expected a clean Firefox profile');
+      native.click();
+      await waitFor(()=>ready(native)&&native.checked,'Firefox protection on');
+      await check((await setting.get({})).value===true,'Firefox setting');
+      native.click();
+      await waitFor(()=>ready(native)&&!native.checked,'Firefox protection off');
+      const restored=await setting.get({});
+      await check(restored.value===original.value&&restored.levelOfControl===original.levelOfControl,'Firefox restore');
+      result.resistance=true;
+    }
     const details=await api.runtime.sendMessage({channel:'dashboard',msg:{what:'getLists'}});
     result.lists={auto:details.autoUpdate,network:details.netFilterCount,cosmetic:details.cosmeticFilterCount};
     await check(result.lists.auto&&result.lists.network>1000&&result.lists.cosmetic>1000,'full engine');
@@ -115,7 +146,107 @@ PROBE = r"""
   }
   await send('filter',{external:false,aliases:false});
   await check(!(await send('privacy')).state.external,'tab off');
-  await check((await send('stopNetworkClock')).stopped,'clock stop');
+  await check(await scriptActive(),'global filter lost after tab reset or engine refresh');
+  scripts.click();
+  await waitFor(()=>ready(scripts)&&!scripts.checked,'script filter off');
+  await check(!await scriptActive(),'session rule cleanup');
+  const button=el('quickShield');
+  const mode=()=>el('quickPanel').dataset.mode;
+  await waitFor(()=>!button.disabled&&mode()==='off','profile initial');
+  const prefs=api.privacy?.websites;
+  const snapshot=async()=>Promise.all(['cookieConfig','trackingProtectionMode','resistFingerprinting']
+    .map(async key=>prefs?.[key]?.get({})));
+  const before=await snapshot();
+  // All traffic terminates at the local proxy. Script bodies are inert.
+  async function resources(phase) {
+    await report({phase});
+    await api.scripting.executeScript({target:{tabId:t.id},world:'MAIN',args:[phase,new URL(t.url).pathname],func:async (step,path)=>{
+      await Promise.all(['s-cdn.anthropic.com','openfpcdn.io','assets.shifrus-test.org',
+        'accounts.google.com','www.hcaptcha.com','js.stripe.com'].map(host=>new Promise(resolve=>{
+        const script=document.createElement('script');
+        script.onload=script.onerror=()=>{script.remove();resolve();};
+        script.src='http://'+host+'/probe.js?test='+path.slice(1)+'&step='+step;
+        document.head.append(script);
+      })));
+    }});
+  }
+  await resources('before-shield');
+  button.click();
+  await waitFor(()=>!button.disabled&&mode()==='on','profile on');
+  const {shieldRuleID}=await import('./browser-shield.js');
+  const installed=async()=>(await api.declarativeNetRequest.getSessionRules()).find(r=>r.id===shieldRuleID);
+  const quick=await installed();
+  await check(quick?.condition.requestDomains.includes('s-cdn.anthropic.com')&&
+    quick.condition.requestDomains.includes('google-analytics.com'),'profile network');
+  await resources('with-shield');
+  const warning=async()=>(await api.scripting.executeScript({target:{tabId:t.id},
+    func:()=>!!document.querySelector('[data-shifrus-warning="clickfix"]')}))[0].result;
+  await check(!await warning(),'false CAPTCHA alert');
+  await api.scripting.executeScript({target:{tabId:t.id},func:()=>{
+    const challenge=document.createElement('p');
+    challenge.textContent='Verify you are human. Win + R. Ctrl + V. Enter.';
+    document.body.append(challenge);
+  }});
+  for(let i=0;i<45&&!await warning();i++)await pause(65);
+  await check(await warning(),'missing fake CAPTCHA alert');
+  result.clickfix=true;
+  el('networkTest').open=true;
+  el('testNow').click();
+  await waitFor(()=>!el('testNow').disabled,'network check timeout');
+  await check(el('testReport').dataset.warn==='true'&&el('testReport').textContent.includes('192.0.2.2')&&
+    el('testReport').textContent.includes('Fixture DNS'),'network check result');
+  result.diagnostics=true;
+  el('networkTest').open=false;
+  if(prefs?.resistFingerprinting){
+    await check((await prefs.resistFingerprinting.get({})).value,'profile Firefox setting');
+  }
+  const auto=el('autoVpn'),now=el('vpnRefresh');
+  const zone=async(tabId=t.id)=>(await api.scripting.executeScript({target:{tabId},world:'MAIN',
+      func:()=>Intl.DateTimeFormat().resolvedOptions().timeZone}))[0].result;
+  const original=await zone();
+  await check(!auto.checked&&!el('vpnPanel').hidden,'vpn default');
+  auto.click();
+  await waitFor(()=>!auto.disabled,'vpn enable');
+  await check(auto.checked&&await zone()==='Asia/Tokyo','vpn Tokyo '+el('vpnStatus').textContent);
+  const extra=await api.tabs.create({url:t.url+'?vpn-tab',active:false});
+  for(let i=0;i<80;i++){
+    if(await zone(extra.id).catch(()=>null)==='Asia/Tokyo')break;
+    await pause(50);
+  }
+  await check(await zone(extra.id)==='Asia/Tokyo','vpn new tab');
+  await send('zone',{zone:'Europe/Paris'});
+  now.click();
+  await waitFor(()=>!now.disabled,'vpn switch');
+  await check(await zone()==='Europe/Paris','vpn override');
+  await check(await zone(extra.id)==='America/New_York','vpn second tab');
+  await api.tabs.remove(extra.id);
+  await send('reset');
+  await check(await zone()==='America/New_York','vpn New York');
+  now.click();
+  await waitFor(()=>!now.disabled,'vpn failure');
+  await check(await zone()===original && el('vpnStatus').dataset.error==='true','vpn restore');
+  auto.click();
+  await waitFor(()=>!auto.disabled&&!auto.checked,'vpn off');
+  result.vpn=true;
+  if(!api.runtime.getBrowserInfo){
+    await (await import('./js/ruleset-manager.js')).updateDynamicAndSessionRules();
+    await check(!!await installed(),'profile survives engine refresh');
+  }
+  button.click();
+  await waitFor(()=>!button.disabled&&mode()==='off','profile off');
+  await check(!await installed()&&JSON.stringify(await snapshot())===JSON.stringify(before),'profile restore');
+  await resources('after-shield');
+  for(let i=0;i<25&&await warning();i++)await pause(50);
+  await check(!await warning(),'alert retained after shield off');
+  await report({phase:'on'});
+  result.shield=true;
+  const stopped=await send('stopNetworkClock');
+  // A required Firefox test grant cannot be revoked. The popup must report
+  // that fact accurately, while still stopping all checks and alarms.
+  const mandatory=api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions?.required?.includes('locationInfo');
+  await check(mandatory?stopped.error==='permission':stopped.stopped,'clock stop');
+  await check((await send('vpnStatus')).state.enabled===false &&
+    !await api.alarms.get('profile-vpn-clock'),'clock alarm after stop');
   result.ok=true;
  }catch(err){result.error=String(err).slice(0,160);}
  document.title='RESULT '+JSON.stringify(result);
@@ -136,6 +267,10 @@ def prepare(root,package,ff,token,port):
     if ff:
         mf['browser_specific_settings']['gecko']['id']='qa-'+token+'@example.invalid'
         mf['permissions'].remove('nativeMessaging')
+        # Pre-grant the disposable fixture only. No live location service.
+        mf['browser_specific_settings']['gecko']['data_collection_permissions']={'required':['locationInfo'],'optional':['browsingActivity']}
+        files['popup.js']=files['popup.js'].replace(b"api.permissions.request({data_collection:['locationInfo']})",
+                                                   b"api.permissions.contains({data_collection:['locationInfo']})")
         files['manifest.json']=json.dumps(mf).encode()
     # Open the real popup as an inactive extension document. The active tab
     # stays on our local fixture, like a normal toolbar click.
@@ -150,6 +285,10 @@ def prepare(root,package,ff,token,port):
  const [current]=await api.tabs.query({active:true,currentWindow:true});
  await api.tabs.update(popup.id,{active:true});
  await pause(300);
+ await report({snapPrivacy:await api.tabs.captureVisibleTab(popup.windowId,{format:'png'})});
+ document.getElementById('fingerprint').open=false;
+ document.getElementById('timeView').click();
+ await pause(250);
  await report({snapPopup:await api.tabs.captureVisibleTab(popup.windowId,{format:'png'})});
  await api.tabs.update(current.id,{active:true});
  await pause(250);
@@ -189,6 +328,28 @@ def prepare(root,package,ff,token,port):
  """).encode()
     files['popup.html']=files['popup.html'].replace(b'</body>',b'<script type="module" src="qa.js"></script></body>')
     fixture='news.shifrus-test.org' if ff else '127.0.0.1:'+str(port)
+    # Block all diagnostic traffic, including STUN, in the disposable package.
+    files['connection-check.js']+=b"""
+const fetch=async url=>{
+ if(url.endsWith('/api/new'))return Response.json({testId:'demo',hostnames:['demo-a01.t.dnsleak.dev','demo-q01.t.dnsleak.dev']});
+ if(url.endsWith('/api/result/demo'))return Response.json({client:{ip:'192.0.2.1'},verdict:{status:'no_leak'},groups:[{label:'Fixture DNS'}],lookups:2});
+ throw Error('offline fixture');
+};
+class RTCPeerConnection{
+ createDataChannel(){}
+ async createOffer(){}
+ async setLocalDescription(){this.onicecandidate({candidate:{type:'srflx',address:'192.0.2.2'}});this.onicecandidate({});}
+ close(){}
+}
+"""
+    files['region.js']=files['region.js'].replace(b'await fetch(url,',b'await qaZone(url,')+b"""
+const qaZones=['Asia/Tokyo','America/New_York'];
+async function qaZone(url,options) {
+  const timezone=qaZones.shift();
+  if(!timezone)throw Error('offline');
+  return new Response(JSON.stringify({timezone}));
+}
+"""
     files['worker.js']+=("""
 api.runtime.onInstalled.addListener(async()=>{
  await new Promise(r=>setTimeout(r,2500));
@@ -252,13 +413,14 @@ def run(root,package,browser,proxy,previews):
                             f'--proxy-server=http://127.0.0.1:{proxy.server_port}',f'--load-extension={unpacked}']}}
             if ff and os.environ.get('TEST_FIREFOX'):options['moz:firefoxOptions']['binary']=os.environ['TEST_FIREFOX']
             if chrome:options['goog:chromeOptions']['binary']=os.environ['TEST_CHROME']
+            if browser=='edge' and os.environ.get('TEST_EDGE'):options['ms:edgeOptions']['binary']=os.environ['TEST_EDGE']
             info=req('POST','/session',{'capabilities':{'alwaysMatch':options}})
             session='/session/'+info['sessionId']
             print(browser,info['capabilities']['browserVersion'],flush=True)
             if ff:req('POST',session+'/moz/addon/install',{'path':str(unpacked),'temporary':True})
             def wd(action,body=None):
                 return req('GET' if body is None else 'POST',session+'/'+action,body)
-            for _ in range(165):
+            for _ in range(300):
                 if proxy.reports.get('back'):break
                 time.sleep(.13)
             print('ad requests by mode',[phase for phase,host in proxy.hits if host.startswith('pagead2.')],flush=True)
@@ -274,9 +436,15 @@ def run(root,package,browser,proxy,previews):
                             if any(k in line for k in ['Extension','extension','Uncaught','CONSOLE','[JavaScript Error']):print(line[:220])
             check(proxy.reports.get('probe',{}).get('ok'),'worker probe failed')
             check(proxy.reports.get('back') and ('shifrus-test.org' if ff else '127.0.0.1') in proxy.reports.get('panel',''),'panel test')
+            stages=['before-shield','with-shield','after-shield']
             for host in ['assets.shifrus-test.org','accounts.google.com','js.stripe.com','www.hcaptcha.com']:
-                for phase in ['on','paused','resumed']:
+                for phase in ['on','paused','resumed']+stages:
                     check((phase,host) in proxy.hits,'control blocked '+host+' '+phase)
+            observed={host:[stage for stage in stages if (stage,host) in proxy.hits]
+                      for host in ['s-cdn.anthropic.com','openfpcdn.io']}
+            print('Fingerprint test requests reaching the local proxy',observed)
+            check(all('with-shield' not in visits for visits in observed.values()),'fingerprint resource passed')
+            check([stages[0],stages[2]] in observed.values(),'missing before/after control')
             ad={phase for phase,host in proxy.hits if host=='pagead2.googlesyndication.com'}
             check(ad=={'paused'},'expected block / allow / block')
             check(not proxy.reports.get('failure'),'background exception')
@@ -286,7 +454,10 @@ def run(root,package,browser,proxy,previews):
             check(banner=='none' and form!='none','cosmetic filtering or login form')
             return dict(browser=browser,version=info['capabilities']['browserVersion'],
                         filters=proxy.reports['probe'].get('lists'),mode=proxy.reports['probe'].get('mode'),
-                        scenarios=['page clock / reset','tab filter / reset','network block / pause / resume',
+                        resistance=proxy.reports['probe'].get('resistance',False),shield=proxy.reports['probe']['shield'],vpn=proxy.reports['probe']['vpn'],
+                        clickfix=proxy.reports['probe']['clickfix'],diagnostics=proxy.reports['probe']['diagnostics'],
+                        localRequests=observed,
+                        scenarios=['VPN time / new tab / switch / manual override / offline','page clock / reset','tab filter / reset','fingerprint filter / reset','one click / network controls / restore','network block / pause / resume',
                                    'cosmetic filter','form visibility','controls','panel / return'])
         finally:
             try:

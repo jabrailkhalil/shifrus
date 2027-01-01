@@ -303,3 +303,45 @@ func TestFirefoxPortRoundTrip(t *testing.T) {
 	}
 	wait(firefoxAck{})
 }
+
+func TestChromiumNativeBridge(t *testing.T) {
+	ff := fixtureFirefox(t)
+	for exe, family := range map[string]string{"chrome.exe": "chrome", "msedge.exe": "edge"} {
+		args := []string{chromiumOrigin(), "--parent-window=0"}
+		b := nativeCaller(exe, args)
+		if b == nil || b.family != family || b.regPath() == firefoxRegPath {
+			t.Fatal(family)
+		}
+		b.root, b.exe, b.manifest = ff.root, ff.exe, filepath.Join(filepath.Dir(filepath.Dir(ff.manifest)), family, "bridge.json")
+		if status := b.action("register"); !status.Registered || !b.current() {
+			t.Fatal(status)
+		}
+		if ok, _ := ff.registeredKey(); ok {
+			t.Fatal("cross-registration")
+		}
+		data, err := os.ReadFile(b.manifest)
+		if err != nil || !bytes.Contains(data, []byte(`"allowed_origins":["`+chromiumOrigin()+`"]`)) {
+			t.Fatal(string(data), err)
+		}
+		if err = os.WriteFile(b.manifest, bytes.Replace(data, []byte(chromiumOrigin()), []byte("*"), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if b.current() || b.action("remove").Error != "conflict" {
+			t.Fatal("foreign manifest accepted")
+		}
+		if err = os.WriteFile(b.manifest, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if status := b.action("remove"); status.Error != "" || b.current() {
+			t.Fatal(status)
+		}
+		for _, bad := range [][]string{{"chrome-extension://other/", args[1]}, {args[0], "--parent-window=-1"}, {args[0]}, {args[0], args[1], "extra"}} {
+			if nativeCaller(exe, bad) != nil {
+				t.Fatal(bad)
+			}
+		}
+		if nativeCaller("cmd.exe", args) != nil {
+			t.Fatal("wrong parent")
+		}
+	}
+}

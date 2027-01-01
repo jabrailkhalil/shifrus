@@ -61,6 +61,7 @@ type appState struct {
 	choiceTemporary   bool
 	canPick           bool
 	basicAvailable    bool
+	macBridge         bool
 	startInTray       bool
 	quitProtection    func(context.Context) bool
 	geo               geo.Info
@@ -98,6 +99,7 @@ type stateResponse struct {
 	ActiveBrowsers    []string          `json:"activeBrowsers"`
 	WebBrowsers       []string          `json:"webBrowsers,omitempty"`
 	HasPCPrivacy      bool              `json:"hasPCPrivacy"`
+	MacBridge         bool              `json:"macBridge,omitempty"`
 	BasicAvailable    bool              `json:"basicAvailable"`
 	SandboxLauncher   bool              `json:"sandboxLauncher"`
 	CanPick           bool              `json:"canPick"`
@@ -132,6 +134,7 @@ func (a *appState) snapshot() stateResponse {
 		CanPick:           a.canPick,
 		HasPCPrivacy:      runtime.GOOS == "windows",
 		BasicAvailable:    a.basicAvailable,
+		MacBridge:         a.macBridge,
 		SandboxLauncher:   sandboxLauncher(),
 		HasManual:         a.choice.ManualPath != "",
 		ChoiceTemporary:   a.choiceTemporary,
@@ -831,6 +834,7 @@ func main() {
 	state := &appState{
 		upd:            upd,
 		basicAvailable: runtime.GOOS == "windows" && !*noUI,
+		macBridge:      runtime.GOOS == "darwin" && !*noUI,
 		startInTray:    runtime.GOOS == "windows" && *startInTray && !*noUI,
 	}
 	state.initBrowsers(filepath.Join(browser.DataDir(), "browser-choice.json"), !*noUI)
@@ -868,6 +872,9 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/local", state.serveLocal)
+	if runtime.GOOS == "darwin" && !*noUI {
+		defer registerMacBridge(mux)()
+	}
 	if runtime.GOOS == "windows" {
 		mux.HandleFunc("/api/privacy/", servePCPrivacy)
 		if !*noUI {

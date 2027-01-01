@@ -94,6 +94,19 @@ Use **Time** to apply or reset a page clock. Use **Privacy** to filter trackers 
 
 [Extension privacy policy](docs/EXTENSION-PRIVACY.md) · [Permissions, screenshots and review instructions](docs/STORES.md)
 
+## One-click shield (preview)
+
+Select **Turn on browser shield** in the popup. Shifrus filters known third-party trackers and fingerprinting requests across sites. Firefox also applies cookie restrictions, tracking protection and fingerprint resistance where supported. The latter may affect time zones and site compatibility. Reload open pages. The extension remembers the switch for this browser profile and reinstalls its rule when it starts.
+
+The Windows shield also activates this protection in paired Firefox. Chrome and Edge use the browser switch independently. If both the Windows and browser switches are enabled, each keeps Firefox protected until you turn it off. The shield leaves uBlock, tab controls and pre-existing fingerprint settings in place.
+
+### Manual fingerprint controls
+
+With the shield off, open **Tab privacy → Fingerprint protection**. These two optional controls apply across sites in the current profile, independently of uBlock, tab pauses and the Windows app.
+
+- **Block known scripts** filters third-party requests to four FingerprintJS and Sift hosts until browser restart. Reload existing tabs. Scripts served by the site itself can still access Canvas and WebGL.
+- **Firefox fingerprint resistance** uses the native Firefox setting. It persists across restarts, limits device details and can affect time zones and site compatibility. Turn it off here to restore your original settings. Shifrus leaves existing user protection in place.
+
 ## Time zones and split tunneling
 
 Suppose a site uses a VPN exit in Tokyo while the IP lookup service connects directly from your home network. Applying the lookup result to the site would set the wrong local time.
@@ -119,7 +132,7 @@ The extension checks the main page’s time zone. Background workers and some fr
 
 | Tool | Purpose and limits |
 | --- | --- |
-| Tracker filter | 163 exact domains in three categories, including 38 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
+| Tracker filter | 167 exact domains in three categories, including 42 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
 | Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
 | Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
 | Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
@@ -127,6 +140,10 @@ The extension checks the main page’s time zone. Background workers and some fr
 | Offline tools | Run compatible portable programs in an AppContainer or prepare a Windows Sandbox configuration. These tools are optional. |
 
 For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
+
+### Claude and Sift (unreleased)
+
+The source build adds `s-cdn.anthropic.com` to **App analytics** on Windows. The Claude Desktop panel shows whether the hosts rule is active. The Firefox Claude switch and the extension’s third-party tab filter on `claude.ai` also cover this Sift host. Reload the page after turning on the tab filter. A local rule cannot prevent device checks built into the app or sent to a shared service address. If sign-in fails, try excluding the host on Windows and disabling the relevant browser filters.
 
 ## Updates and removal
 

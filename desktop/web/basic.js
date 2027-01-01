@@ -142,12 +142,15 @@ function basicRows(d){
     const used=included(d,item.id);
     add(optionText[item.id][0],used?status:word("Excluded","Не выбрано"),basicReasons[item.id],used&&limited(item.status));
   }
-  for(const [id,key,name] of [["browser","state",word("Firefox cookies","Cookie в Firefox")],["claude","claude","Claude · Firefox"]]){
-    const want=included(d,id),value=linkState.connected?linkState[key]:"";
-    const text=!want?word("Excluded","Не выбрано"):
-      !linkState.connected?word("Not connected","Нет связи"):value==="on"?word("Active","Активно"):
-      value==="blocked"?word("Unavailable","Недоступно"):value==="off"?word("Off","Выключено"):word("Waiting","Ждём ответ");
-    add(name,text,controlsToFollow[id][1],want&&value==="on");
+  for(const [name,link] of [["Firefox",linkState],["Chrome",chromiumLinks.chrome],["Edge",chromiumLinks.edge]]){
+    if(!link?.registered&&!link?.stale&&!link?.connected&&!(name==="Firefox"&&state.data?.browsers?.some(isFirefox)))continue;
+    for(const [id,key,title] of [["browser","state",word("Shield","Щит")],["claude","claude","Claude"]]){
+      const value=link.connected?link[key]:"";
+      const text=!included(d,id)?word("Excluded","Не выбрано"):
+        !link.connected?word("Not connected","Нет связи"):value==="on"?word("Active","Активно"):
+        value==="blocked"?word("Unavailable","Недоступно"):value==="off"?word("Off","Выключено"):word("Waiting","Ждём ответ");
+      add(title+" · "+name,text,controlsToFollow[id][1],included(d,id)&&value==="on");
+    }
   }
   el("basicList").replaceChildren(rows);
   el("basicNote").textContent=d.error?basicError(d.error):auditText?auditText:d.enabled?
@@ -191,15 +194,21 @@ function basicStatus(d){
     const off=limited(d.filter)?word("Tracker filter still on","Фильтр работает отдельно"):"";
     return [word("Protection off","Защита выключена"),d.pending?syncFilterText:off,turnOn,info];
   }
+  const chromeLinks=Object.values(chromiumLinks).filter(link=>link.registered);
   const features=firefoxFeatures(d);
   const pending=features.some(key=>linkState[key]!=="on");
+  const browserPending=chromeLinks.some(link=>(included(d,"browser")&&link.state!=="on")||
+    (included(d,"claude")&&link.claude!=="on"));
   const pendingWindows=d.partial||d.canApply;
   let title=word("Protection on","Защита включена");
   let detail="";
   if(pendingWindows){
     title=word("Partial protection","Частичная защита");
     detail=d.pending?syncFilterText:word("See details","Проверьте подробности");
-  }else if(features.length&&(!linkState.connected||pending)){
+  }else if(browserPending){
+    title=word("Windows protection","Защита Windows");
+    detail=word("Check connected browsers","Проверьте связь с браузерами");
+  }else if((!chromeLinks.length||linkState.registered)&&features.length&&(!linkState.connected||pending)){
     title=word("Windows protection","Защита Windows");
     detail=!linkState.connected?connectPrompt:features.some(key=>linkState[key]==="blocked")?
       word("Firefox settings blocked","Firefox не применил настройки"):
@@ -209,7 +218,8 @@ function basicStatus(d){
 }
 
 function nothingSelected(d){
-  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(firefoxFeatures(d).length&&linkState.connected);
+  return !d.items.some(item=>included(d,item.id))&&!d.domains&&!(firefoxFeatures(d).length&&linkState.connected)&&
+    !((included(d,"browser")||included(d,"claude"))&&Object.values(chromiumLinks).some(link=>link.connected));
 }
 
 function showBasic(d){
