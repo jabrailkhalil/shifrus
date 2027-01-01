@@ -1,0 +1,57 @@
+[
+  {
+    "browser": "chrome",
+    "version": "141.0.7390.37",
+    "filters": 7,
+    "mode": 3,
+    "resistance": false,
+    "scenarios": [
+      "page clock / reset",
+      "tab filter / reset",
+      "fingerprint filter / reset",
+      "network block / pause / resume",
+      "cosmetic filter",
+      "form visibility",
+      "controls",
+      "panel / return"
+    ]
+  },
+  {
+    "browser": "edge",
+    "version": "159.0.4402.78",
+    "filters": 7,
+    "mode": 3,
+    "resistance": false,
+    "scenarios": [
+      "page clock / reset",
+      "tab filter / reset",
+      "fingerprint filter / reset",
+      "network block / pause / resume",
+      "cosmetic filter",
+      "form visibility",
+      "controls",
+      "panel / return"
+    ]
+  },
+  {
+    "browser": "firefox",
+    "version": "162.0.2",
+    "filters": {
+      "auto": true,
+      "network": 143486,
+      "cosmetic": 44518
+    },
+    "mode": null,
+    "resistance": true,
+    "scenarios": [
+      "page clock / reset",
+      "tab filter / reset",
+      "fingerprint filter / reset",
+      "network block / pause / resume",
+      "cosmetic filter",
+      "form visibility",
+      "controls",
+      "panel / return"
+    ]
+  }
+]

@@ -1,0 +1,1518 @@
+diff --git a/README.md b/README.md
+index 585b5ad..87a59ca 100644
+--- a/README.md
++++ b/README.md
+@@ -94,6 +94,19 @@ Use **Time** to apply or reset a page clock. Use **Privacy** to filter trackers
+ 
+ [Extension privacy policy](docs/EXTENSION-PRIVACY.md) · [Permissions, screenshots and review instructions](docs/STORES.md)
+ 
++## One-click shield (preview)
++
++Select **Turn on browser shield** in the popup. Shifrus filters known third-party trackers and fingerprinting requests across sites. Firefox also applies cookie restrictions, tracking protection and fingerprint resistance where supported. The latter may affect time zones and site compatibility. Reload open pages. The extension remembers the switch for this browser profile and reinstalls its rule when it starts.
++
++The Windows shield also activates this protection in paired Firefox. Chrome and Edge use the browser switch independently. If both the Windows and browser switches are enabled, each keeps Firefox protected until you turn it off. The shield leaves uBlock, tab controls and pre-existing fingerprint settings in place.
++
++### Manual fingerprint controls
++
++With the shield off, open **Tab privacy → Fingerprint protection**. These two optional controls apply across sites in the current profile, independently of uBlock, tab pauses and the Windows app.
++
++- **Block known scripts** filters third-party requests to four FingerprintJS and Sift hosts until browser restart. Reload existing tabs. Scripts served by the site itself can still access Canvas and WebGL.
++- **Firefox fingerprint resistance** uses the native Firefox setting. It persists across restarts, limits device details and can affect time zones and site compatibility. Turn it off here to restore your original settings. Shifrus leaves existing user protection in place.
++
+ ## Time zones and split tunneling
+ 
+ Suppose a site uses a VPN exit in Tokyo while the IP lookup service connects directly from your home network. Applying the lookup result to the site would set the wrong local time.
+@@ -119,7 +132,7 @@ The extension checks the main page’s time zone. Background workers and some fr
+ 
+ | Tool | Purpose and limits |
+ | --- | --- |
+-| Tracker filter | 163 exact domains in three categories, including 38 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
++| Tracker filter | 167 exact domains in three categories, including 42 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
+ | Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
+ | Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
+ | Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
+@@ -128,6 +141,10 @@ The extension checks the main page’s time zone. Background workers and some fr
+ 
+ For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
+ 
++### Claude and Sift (unreleased)
++
++The source build adds `s-cdn.anthropic.com` to **App analytics** on Windows. The Claude Desktop panel shows whether the hosts rule is active. The Firefox Claude switch and the extension’s third-party tab filter on `claude.ai` also cover this Sift host. Reload the page after turning on the tab filter. A local rule cannot prevent device checks built into the app or sent to a shared service address. If sign-in fails, try excluding the host on Windows and disabling the relevant browser filters.
++
+ ## Updates and removal
+ 
+ - Click the version in Settings to check GitHub. Download and restart require a second, explicit action. Shifrus verifies a version-bound Ed25519 signature over the SHA-256 manifest and then checks the downloaded EXE. The Windows executable has no Authenticode signature.
+diff --git a/README.ru.md b/README.ru.md
+index c172275..a6db33c 100644
+--- a/README.ru.md
++++ b/README.ru.md
+@@ -38,7 +38,7 @@
+ 
+ Фильтр ограничивает обращения к известным трекерам для всего ПК. Для текущей учётной записи Shifrus ограничивает рекламный ID, персонализацию советов по данным диагностики, передачу списка языков сайтам и учёт запусков приложений. В меню «Пуск» может стать меньше подсказок. Некоторые сайты могут изменить язык.
+ 
+-В **Настройках** можно отключить любой из четырёх пунктов Windows. Если найден Firefox, появятся ещё два переключателя для cookie и фильтра на claude.ai. По умолчанию все выбраны. Когда защита активна, изменения применяются сразу.
++В **Настройках** можно отключить любой из четырёх пунктов Windows. Если найден Firefox, появятся ещё два переключателя для щита Firefox и фильтра на claude.ai. По умолчанию все выбраны. Когда защита активна, изменения применяются сразу.
+ 
+ По умолчанию фильтр работает вместе со щитом. Если нужно оставить блокировку при выключенном щите, выберите **Настройки → Фильтр трекеров → Сохранять до выхода**. Категории и исключения запоминаются.
+ В правом верхнем углу кнопка настроек превращается в «Домой». Внизу настроек нажмите **Проверить обновления** для запроса на GitHub. Только после отдельного нажатия «Обновить» Windows-версия сверит подпись списка файлов Shifrus и SHA-256, заменит EXE и перезапустится. Распакованное вручную расширение обновляется отдельно. Для замены всего комплекта скачайте новый ZIP.
+@@ -83,6 +83,21 @@
+ 
+ Расширение может работать самостоятельно. Время вкладки, фильтры и очистка ссылок доступны без приложения. Для общей кнопки защиты и сверки правил сети в Firefox нужен Shifrus на Windows. [Пакеты и разрешения](docs/STORES.md).
+ 
++## Щит в один клик в тестовой сборке
++
++Нажмите **Включить щит браузера** на первом экране расширения. Он фильтрует известные сторонние трекеры и запросы FingerprintJS и Sift во всём профиле. Firefox также ограничивает сторонние cookie, включает защиту от отслеживания и доступный в нём режим защиты от цифрового отпечатка. Может измениться часовой пояс, который видят сайты. Обновите ранее открытые страницы. Выбор сохраняется после перезапуска, если расширение остаётся установленным.
++
++В Windows основной щит применяет системный фильтр и выбранные параметры Windows. В подключённом Firefox он также включает щит браузера. В Chrome и Edge нажмите кнопку в расширении один раз для каждого профиля. Если вы включили оба щита, отключайте их там же, где включили. Настройки uBlock и вручную включённые фильтры вкладок сохраняются.
++
++### Отдельные настройки цифрового отпечатка
++
++При выключенном щите откройте **Защита вкладки → Цифровой отпечаток**. Оба переключателя действуют на все сайты в профиле. Изменения, сделанные здесь заранее, сохраняются при включении и выключении щита.
++
++- **Блокировать известные скрипты** ограничивает сторонние запросы к четырём адресам FingerprintJS и Sift до перезапуска браузера. Перезагрузите открытые страницы. Встроенный код сайта может по-прежнему читать Canvas и WebGL.
++- **Защита средствами Firefox** включает встроенную настройку Firefox. Она сохраняется после перезапуска, ограничивает сведения об устройстве и может изменить отображение времени и работу сайтов. Выключите её здесь же для возврата прежних настроек. Уже включённую пользователем защиту Shifrus оставляет без изменений.
++
++Если сайт перестал работать, отключите выбранный режим и перезагрузите страницу. Пауза в uBlock и кнопка «Пауза» для вкладки действуют отдельно.
++
+ ## Как выбрать часовой пояс
+ 
+ В разделе **Настройки → Инструменты → Браузер → Отдельное окно** раскройте список режимов. **Выбрать часовой пояс** позволяет указать город или UTC без сетевого запроса. **Время по IP** сначала проверяет местные правила маршрутизации. При неоднозначном маршруте Shifrus предлагает приватное окно с местным временем. Для отдельного сайта доступно сравнение маршрутов. Системные часы остаются прежними.
+@@ -103,6 +118,8 @@
+ 
+ **Инструменты → Claude Desktop** показывает число активных правил для приложений. Это не счётчик запросов Claude. Фильтр Windows блокирует выбранные домены сторонней аналитики при использовании системного DNS. Сам клиент может читать параметры ПК и отправлять диагностику через свои серверы. Там же можно открыть настройки обучения Claude.
+ 
++**В исходном коде после 1.5.0** в категории «Аналитика приложений» появилось правило для Sift (`s-cdn.anthropic.com`). В разделе Claude Desktop виден его статус в Windows. Этот адрес также учитывают фильтр Claude в Firefox и фильтр сторонних трекеров во вкладке `claude.ai`. После включения фильтра вкладки перезагрузите страницу. Если возникнут проблемы со входом, попробуйте исключить этот адрес в Windows и выключить соответствующие фильтры браузера.
++
+ <p align="center">
+   <img src="docs/windows.png" alt="Раздел приватности Windows" width="32%">
+   <img src="docs/shield.png" alt="Категории трекеров и исключения" width="32%">
+@@ -113,7 +130,7 @@
+ 
+ | Где искать | Возможности |
+ | --- | --- |
+-| **Настройки → Фильтр трекеров** | 163 домена в трёх категориях, включая 38 адресов аналитики приложений. Категории и отдельные домены можно исключать из списка. При штатном выходе собственные записи Shifrus удаляются. |
++| **Настройки → Фильтр трекеров** | 167 доменов в трёх категориях, включая 42 адреса аналитики приложений. Категории и отдельные домены можно исключать из списка. При штатном выходе собственные записи Shifrus удаляются. |
+ | **Разрешения** | Разрешения Windows и последние доступные отметки об обращениях к камере, микрофону, геопозиции и захвату экрана. |
+ | **Подключения** | Программы с открытыми TCP-соединениями и проверка маршрута сайта. |
+ | **Приватность Windows** | Обратимые настройки персонализации и учёта запусков. |
+diff --git a/desktop/filter_background_test.go b/desktop/filter_background_test.go
+index e9ea787..ca971e5 100644
+--- a/desktop/filter_background_test.go
++++ b/desktop/filter_background_test.go
+@@ -213,6 +213,34 @@ func TestBackgroundRespectsExitAndEditorLocks(t *testing.T) {
+ 	}
+ }
+ 
++func TestFingerprintSelectionAfter150(t *testing.T) {
++	const previous = 163
++	for _, pinned := range []bool{false, true} {
++		k, _ := legacyFilter(t, previous)
++		b := k.basic
++		h, err := b.controls.load()
++		if err != nil {
++			t.Fatal(err)
++		}
++		h.FilterCatalog, h.FilterPinned = previous, pinned
++		if err := b.controls.save(h); err != nil {
++			t.Fatal(err)
++		}
++		if result := k.check(t.Context()); result != "" {
++			t.Fatal(result)
++		}
++		got, err := b.shield.read()
++		if err != nil {
++			t.Fatal(err)
++		}
++		for _, host := range []string{"s-cdn.anthropic.com", "cdn.siftscience.com", "openfpcdn.io", "fpjscdn.net"} {
++			if slices.Contains(got.view.Active, host) == pinned {
++				t.Fatalf("unexpected rule for %s after upgrade, pinned=%t", host, pinned)
++			}
++		}
++	}
++}
++
+ func TestClaudeServiceNamesNotBlocked(t *testing.T) {
+ 	f, _ := shieldParse([]byte("# stock hosts\r\n"))
+ 	data, err := f.render(allShieldNames())
+@@ -224,7 +252,7 @@ func TestClaudeServiceNamesNotBlocked(t *testing.T) {
+ 			t.Fatal("essential service blocked", host)
+ 		}
+ 	}
+-	for _, host := range []string{"api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
++	for _, host := range []string{"s-cdn.anthropic.com", "api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
+ 		for _, prefix := range []string{"0.0.0.0 ", ":: "} {
+ 			if bytes.Count(data, []byte(prefix+host+"\r\n")) != 1 {
+ 				t.Fatal("collector not covered", host)
+diff --git a/desktop/shield_rules.go b/desktop/shield_rules.go
+index 93cc4b3..b04bae5 100644
+--- a/desktop/shield_rules.go
++++ b/desktop/shield_rules.go
+@@ -176,4 +176,9 @@ var shieldRules = []shieldRule{
+ 	{"bam.jp.nr-data.net", "app"},
+ 	{"www.clarity.ms", "measurement"},
+ 	{"d.clarity.ms", "measurement"},
++	// Dedicated Sift script and beacon host. Keep Anthropic's other services reachable.
++	{"s-cdn.anthropic.com", "app"},
++	{"cdn.siftscience.com", "app"},
++	{"openfpcdn.io", "app"},
++	{"fpjscdn.net", "app"},
+ }
+diff --git a/desktop/shield_test.go b/desktop/shield_test.go
+index 9d7207b..e297830 100644
+--- a/desktop/shield_test.go
++++ b/desktop/shield_test.go
+@@ -21,6 +21,9 @@ func TestRuleScope(t *testing.T) {
+ 			t.Fatal(r)
+ 		}
+ 		for _, suffix := range []string{"claude.ai", "claude.com", "anthropic.com", "anthropic.net", "claudeusercontent.com", "anthropicusercontent.com", "claudemcpcontent.com", "microsoft.com", "windows.com", "windowsupdate.com", "github.com", "cloudflare.com", "hcaptcha.com", "storage.googleapis.com", "login.microsoftonline.com", "apple.com", "openai.com", "chatgpt.com", "accounts.google.com", "login.live.com", "localhost", "local", "example", "invalid"} {
++			if suffix == "anthropic.com" && r.Host == "s-cdn.anthropic.com" && r.Group == "app" {
++				continue
++			}
+ 			if r.Host == suffix || strings.HasSuffix(r.Host, "."+suffix) {
+ 				t.Fatal("unexpected service", r.Host)
+ 			}
+diff --git a/desktop/web/basic.js b/desktop/web/basic.js
+index f94aa3a..9a1fa84 100644
+--- a/desktop/web/basic.js
++++ b/desktop/web/basic.js
+@@ -142,7 +142,7 @@ function basicRows(d){
+     const used=included(d,item.id);
+     add(optionText[item.id][0],used?status:word("Excluded","Не выбрано"),basicReasons[item.id],used&&limited(item.status));
+   }
+-  for(const [id,key,name] of [["browser","state",word("Firefox cookies","Cookie в Firefox")],["claude","claude","Claude · Firefox"]]){
++  for(const [id,key,name] of [["browser","state",word("Firefox shield","Щит Firefox")],["claude","claude","Claude · Firefox"]]){
+     const want=included(d,id),value=linkState.connected?linkState[key]:"";
+     const text=!want?word("Excluded","Не выбрано"):
+       !linkState.connected?word("Not connected","Нет связи"):value==="on"?word("Active","Активно"):
+diff --git a/desktop/web/current.js b/desktop/web/current.js
+index 40a4443..1759868 100644
+--- a/desktop/web/current.js
++++ b/desktop/web/current.js
+@@ -154,7 +154,7 @@ function renderCurrent(){
+     linkState.error?bridgeError(linkState.error):
+     !enabled?word("Excluded in protection options","Отключено в составе защиты"):
+     blocked?word("Firefox settings are managed elsewhere","Настройки Firefox недоступны для изменения"):
+-    bridgeOn()?word("Cookie protection active","Защита cookie работает"):
++    bridgeOn()?word("Firefox protection active","Защита Firefox работает"):
+     connected?(basicData?.enabled?word("Waiting for Firefox","Ждём ответ Firefox"):word("Connected · Turn on the shield","Подключено · Включите щит")):
+     linkState.stale?word("Update the app location","Обновите путь к Shifrus"):
+     linkState.registered?word("Open Shifrus in Firefox to reconnect","Для связи откройте Shifrus в Firefox"):
+@@ -204,7 +204,7 @@ async function loginAction(action){
+ loginSwitch.onchange=()=>loginAction(loginSwitch.checked?"enable":"disable");
+ let choiceSeq=0,choiceData=null;
+ const controlsToFollow={
+-  browser:[word("Block tracking cookies","Блокировать cookie трекеров"),word("Firefox keeps the cookies needed to sign in.","В Firefox останутся cookie для входа на сайты.")],
++  browser:[word("Firefox shield","Щит Firefox"),word("Limit third-party trackers, cookies and fingerprinting. Sites may show a different time.","Ограничить сторонние трекеры, cookie и сбор цифрового отпечатка. Время на сайтах может измениться.")],
+   claude:[word("Filter trackers on Claude","Фильтр при открытии Claude"),word("Block known third-party trackers on claude.ai in Firefox.","Блокировать известные сторонние трекеры на claude.ai в Firefox.")],
+   ads:[word("Hide advertising ID","Скрыть рекламный ID"),word("Limit ad personalization in Windows apps.","Ограничить подбор рекламы в приложениях Windows.")],
+   offers:[word("Limit personalized tips","Ограничить подбор советов"),word("Keep diagnostics out of suggestions.","Не использовать данные диагностики для советов Windows.")],
+diff --git a/desktop/web/pc.js b/desktop/web/pc.js
+index 10e85bd..9c1dc37 100644
+--- a/desktop/web/pc.js
++++ b/desktop/web/pc.js
+@@ -278,11 +278,12 @@ async function showAppScope(){
+     const active=new Set(result.active||[]);
+     const count=apps.filter(rule=>active.has(rule.host)).length;
+     status.textContent=word("App analytics rules","Правила для приложений")+" · "+count+" / "+apps.length;
+-    el("scopeLimit").textContent=count?
+-      word("Windows blocks listed third-party trackers in the background. Claude can still send diagnostics to its chat servers.",
+-        "Windows блокирует трекеры из списка. Claude может отправлять диагностику на серверы чата."):
+-      word("No app analytics rules are active. Choose App analytics in the filter, then turn on the shield.",
+-        "Для приложений нет активных правил. Выберите «Аналитика приложений» в фильтре и включите щит.");
++    const sift="s-cdn.anthropic.com";
++    el("scopeLimit").textContent=active.has(sift)?
++      word("The Windows hosts rule for Sift is active. Claude can still send diagnostics to its own servers.",
++        "Правило для Sift активно в hosts Windows. Claude по-прежнему может отправлять диагностику на свои серверы."):
++      word("The Windows rule for Sift is off. Select "+sift+" under App analytics and turn on the shield.",
++        "Правило Windows для Sift выключено. Выберите "+sift+" в разделе «Аналитика приложений» и включите щит.");
+   }catch{if(seq===pcRequest)status.textContent=word("Could not read rules","Правила недоступны")}
+ }
+ function renderWeb(){
+diff --git a/docs/EXTENSION-PRIVACY.md b/docs/EXTENSION-PRIVACY.md
+index 8f71268..61a60a8 100644
+--- a/docs/EXTENSION-PRIVACY.md
++++ b/docs/EXTENSION-PRIVACY.md
+@@ -2,6 +2,14 @@
+ 
+ Mozilla Firefox and Chromium browsers
+ 
++## Preview after 1.5.0
++
++The browser shield is optional. It stores a local on/off preference for the current profile. When requested by that preference or the paired Windows shield, a session rule covers the bundled AdAway tracker list and the fingerprinting hosts below. The extension checks the live rule and restores the saved choice on startup. The switch never requests a page address, IP lookup or new permission. Firefox also applies cookie, tracking and fingerprint resistance settings where supported. The extension records which preference layers to release when both switches are off. No prior cookie values or browsing history are stored. Independently selected protections can remain active.
++
++With the shield off, manual fingerprint controls are available. The script filter uses a browser session rule for third-party scripts, images, pings and fetch/XHR requests to `openfpcdn.io`, `fpjscdn.net`, `cdn.siftscience.com`, `s-cdn.anthropic.com` and their subdomains. The first two are [FingerprintJS delivery hosts](https://docs.fingerprint.com/docs/migrating-from-fingerprintjs-to-fingerprint-pro). This rule applies across sites until disabled or the browser restarts. The Claude-specific filter and Windows hosts selection can independently block the same destination.
++
++Firefox users can also turn on [resistFingerprinting](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/privacy/websites) for the profile. Firefox persists this preference across restarts. Turning it off in Shifrus releases the extension's setting. Existing protection or a setting managed elsewhere remains read-only. These controls work independently of the Windows app, uBlock and tab filters. Neither control builds or transmits a fingerprint or a browsing log.
++
+ ## Version 1.5.0
+ 
+ The extension includes a modified uBlock Origin engine on Firefox and uBlock Origin Lite on Chromium. It can read and change data on all sites to match requests, hide ads and apply local filtering rules, including when the popup is closed. Filtering is active by default. An upgrade can require confirmation of additional permissions. Use the uBlock panel to pause filtering for a site and its dashboard to manage lists and exceptions. The extension can operate without the Windows app. Removing or quitting the Windows app does not turn off the independent engine.
+diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
+index 4624d3e..f32b358 100644
+--- a/docs/PRIVACY.md
++++ b/docs/PRIVACY.md
+@@ -10,13 +10,13 @@
+ 
+ Связь с дополнением включается по кнопке **Подключить Firefox** или **Настроить связь**. Для [Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging) в Windows создаются запись `HKCU\Software\Mozilla\NativeMessagingHosts\dev.clickn.shifrus` и файл `%LOCALAPPDATA%\Shifrus\firefox\dev.clickn.shifrus.json`. Они содержат сведения о расположении программы. Подключение разрешено дополнению `shifrus@clickn.dev`. После переноса EXE обновите путь в приложении. Команда отключения удаляет собственную регистрацию Shifrus.
+ 
+-Firefox запускает отдельный локальный процесс Shifrus. Он передаёт два флага для управления cookie и фильтром Claude. Дополнение подтверждает статус каждой функции независимо. При обычной работе щита адреса страниц не нужны. Пароли, параметры URL и cookie по этому каналу не передаются. Сворачивание сохраняет соединение. При выходе через трей процесс уведомляет подключённое расширение о завершении сеанса. Дополнение 1.4.7 снимает свои временные правила вкладок, останавливает сетевую сверку времени и попытки переподключения. Открытие дополнения восстанавливает связь после повторного запуска панели. Для связи и [параметров приватности](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/privacy/websites) нужны `nativeMessaging` и `privacy`. Разрешение на чтение cookie не запрашивается.
++Firefox запускает отдельный локальный процесс Shifrus. Он передаёт два флага для управления щитом Firefox и фильтром Claude. Дополнение подтверждает статус каждой функции независимо. При обычной работе щита адреса страниц не нужны. Пароли, параметры URL и cookie по этому каналу не передаются. Сворачивание сохраняет соединение. При выходе через трей процесс уведомляет подключённое расширение о завершении сеанса. Дополнение 1.4.7 снимает свои временные правила вкладок, останавливает сетевую сверку времени и попытки переподключения. Открытие дополнения восстанавливает связь после повторного запуска панели. Для связи и [параметров приватности](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/privacy/websites) нужны `nativeMessaging` и `privacy`. Разрешение на чтение cookie не запрашивается.
+ 
+ **Сверка маршрутов.** При выборе «По IP» в Firefox на Windows можно дополнительно разрешить передачу доменного имени выбранной вкладки локальному помощнику. Проверки через Native Messaging перед запросом и после него не сохраняют домен на диске. Ответ ограничен результатом проверки, маской допустимых провайдеров и временным идентификатором правила. Они не доказывают совпадение внешнего IP. В расширении можно отозвать разрешения. [Политика расширения](EXTENSION-PRIVACY.md).
+ 
+ **Проверка пояса вкладки.** При открытом всплывающем окне расширение сравнивает название зоны и смещение UTC в основном документе с выбранным поясом. Проверка не посещает сайт заново и не передаёт показания приложению. Код сайта может изменять показания. Результат не распространяется на отдельные потоки и вложенные документы.
+ 
+-Если щит включён и Firefox выбран в составе защиты, расширение запрашивает блокировку cookie трекеров, разделение прочих сторонних cookie по сайтам и усиленную защиту от отслеживания. Cookie для входа на сам сайт остаются доступны. Встроенная авторизация на других доменах и некоторые виджеты могут работать иначе. Если сайт ломается, уберите **Блокировать cookie трекеров** в составе защиты. При выключении, исключении или потере связи расширение снимает только собственные настройки. Более строгие параметры пользователя сохраняются. Политики и другие дополнения могут не позволить применить настройки.
++Если щит включён и Firefox выбран в составе защиты, расширение запрашивает блокировку cookie трекеров, разделение прочих сторонних cookie по сайтам и усиленную защиту от отслеживания. В тестовой сборке щит также фильтрует сторонние запросы и включает доступную в Firefox защиту от цифрового отпечатка. Это может повлиять на время и работу сайтов. Cookie для входа на сам сайт остаются доступны. Встроенная авторизация на других доменах и некоторые виджеты могут работать иначе. Если сайт ломается, отключите **Щит Firefox** в составе защиты. Если вы отдельно включили щит в расширении, выключите его и там. При выключении, исключении или потере связи расширение снимает только собственные настройки. Более строгие параметры пользователя сохраняются. Политики и другие дополнения могут не позволить применить настройки.
+ 
+ ## Отдельное окно
+ 
+@@ -84,7 +84,7 @@ Firefox запускает отдельный локальный процесс
+ | `offline\session-*` | Локальный файл .wsb и каталог Input. Каждый новый сеанс получает новую пустую папку. Закрытие песочницы оставляет копии файлов на основном компьютере. |
+ 
+ ## Фильтр трекеров в фоне
+-Фильтр использует [порядок разрешения имён Windows](https://learn.microsoft.com/en-us/windows-server/networking/dns/queries-lookups). В сборке доступны 149 точных доменов. Это 25 адресов веб-счётчиков, 26 адресов аналитики приложений и 98 адресов рекламных сетей. Выбранные имена получают в системном hosts адреса `0.0.0.0` и `::`. Например, туда входят основные адреса [счётчика Метрики](https://yandex.com/support/metrica/ru/general/alternative-domain). В список не включены основные домены Claude, Anthropic, ChatGPT, Windows Update и GitHub.
++Фильтр использует [порядок разрешения имён Windows](https://learn.microsoft.com/en-us/windows-server/networking/dns/queries-lookups). В сборке доступны 167 точных доменов. Это 27 адресов веб-счётчиков, 42 адреса аналитики приложений и 98 адресов рекламных сетей. Выбранные имена получают в системном hosts адреса `0.0.0.0` и `::`. Например, туда входят основные адреса [счётчика Метрики](https://yandex.com/support/metrica/ru/general/alternative-domain). В список не включены основные домены Claude, Anthropic, ChatGPT, Windows Update и GitHub.
+ **На что распространяется.** Записи действуют для всех учётных записей и приложений, которые их учитывают. Сайтам и мессенджерам по-прежнему нужен обычный доступ к сети. Для чтения hosts запущенная панель не нужна. Ни пакеты, ни содержимое HTTPS в Shifrus не передаются. Программа не устанавливает корневой сертификат и не меняет провайдера DNS.
+ 
+ **Что остаётся видимым.** Запросы к основному адресу сервиса, обмен по IP, существующие соединения, собственный резолвер или удалённый прокси могут остаться без фильтрации. Фильтр не блокирует чтение локальных данных самой программой, не определяет, что было отправлено, и не скрывает от сетевых операторов факт соединения. IP-адрес, параметры аккаунта и доступные приложению сведения о системе могут по-прежнему использоваться сервисом. Фильтр не обеспечивает анонимность.
+@@ -107,6 +107,12 @@ Shifrus проверяет существующие имена и пропуск
+ 
+ Панель не меняет разделы политик и пропускает неизвестные состояния. При откате она восстанавливает прежнее число или удаляет созданное ею значение, если его изначально не было. При обнаружении внешнего изменения Shifrus предлагает забыть старую запись отката. В разделе «Разрешения» собраны [системные страницы Windows](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings). Их состав зависит от версии ОС. Отдельно стоит проверить [синхронизацию скопированного текста](https://support.microsoft.com/en-us/windows/apps/using-the-clipboard).
+ 
++## Claude и Sift
++
++В [разборе запросов Claude Desktop](https://sysnote.net/news/claude-chat-titles-reached-sift-through-document-title-and-the-s-js-on-s-cdn-ant) зафиксирован запрос к `s-cdn.anthropic.com`. Этот же адрес используется для загрузки скрипта Sift. После версии 1.5.0 в исходный код добавлено правило для этого адреса. В Windows оно действует для всех программ, использующих системный hosts. В разделе Claude Desktop показано наличие записи Shifrus в файле. Это не подтверждает перехват конкретного запроса.
++
++В браузере правило действует для сторонних запросов с `claude.ai` и его поддоменов при включённом фильтре Claude в Firefox или фильтре сторонних трекеров в выбранной вкладке. Браузер учитывает и поддомены указанного адреса. Фильтр не меняет Canvas и WebGL. Встроенный в клиент код может получать сведения об устройстве и отправлять их через основной адрес сервиса.
++
+ ## Claude в Firefox
+ 
+ Когда щит включён, дополнение применяет [правило текущего сеанса Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/declarativeNetRequest/updateSessionRules). Оно проверяет новые запросы от claude.ai и его поддоменов к известным сторонним трекерам. Проверяются скрипты, изображения, маячки и fetch/XHR. Правило не блокирует переходы и фреймы. Служебные домены и домены входа из списка исключений остаются доступны. Можно снять это правило отдельно в настройках. Оно не меняет Claude Desktop и не отменяет уже отправленные запросы.
+diff --git a/docs/START.ru.md b/docs/START.ru.md
+index b2ddfe9..2f9129f 100644
+--- a/docs/START.ru.md
++++ b/docs/START.ru.md
+@@ -34,7 +34,7 @@
+ 
+ **При перезапуске Firefox** [временное дополнение выгружается](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). Загрузите его повторно из той же папки. При обычном выключении и включении щита это не требуется. Если вышли только из Shifrus, после его запуска откройте дополнение в Firefox для возобновления связи.
+ 
+-В **Настройках** отдельно отключаются **Блокировать cookie трекеров** и **Фильтр при открытии Claude**. Второй переключатель ограничивает новые запросы к известным сторонним трекерам на claude.ai в Firefox. Правило не запускает сайт и не меняет Claude Desktop. Ваши более строгие настройки браузера сохраняются.
++В **Настройках** отдельно отключаются **Щит Firefox** и **Фильтр при открытии Claude**. Второй переключатель ограничивает новые запросы к известным сторонним трекерам на claude.ai в Firefox. Правило не запускает сайт и не меняет Claude Desktop. Ваши более строгие настройки браузера сохраняются.
+ 
+ Перед удалением Shifrus выберите **Настройки → Инструменты → Браузер → Мой профиль → Firefox → Управление подключением → Отключить связь с Firefox**. Если дополнение временно недоступно, откройте инструкцию подключения и нажмите **Отключить связь с Firefox**.
+ 
+diff --git a/extension/engine/assemble.py b/extension/engine/assemble.py
+index 782732c..6a18b26 100644
+--- a/extension/engine/assemble.py
++++ b/extension/engine/assemble.py
+@@ -16,8 +16,8 @@ LOCK = json.loads((HERE / 'engines.json').read_bytes())
+ REPOS = {'Firefox': ('gorhill/uBlock', 'uBlock0_', 'firefox.signed.xpi'),
+          'Chrome': ('uBlockOrigin/uBOL-home', 'uBOLite_', 'chromium.zip')}
+ # Deliberately exclude the legacy advertising engine, lists and their permissions.
+-SHARED = ('aliases.dat claude-filter.js clean-link.js clock.js domains.js '
+-          'firefox-bridge.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
++SHARED = ('aliases.dat browser-shield.js claude-filter.js clean-link.js clock.js domains.js '
++          'fingerprint.js firefox-bridge.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
+           'LICENSE-Time-Travel.txt link-rules.js NOTICE-AdAway.txt popup.css '
+           'popup.html popup.js privacy.js region.js site-index.js worker.js').split()
+ 
+@@ -131,11 +131,15 @@ def compose(browser, spec, files):
+         # Asset migrations must see the engine version, independent of Shifrus.
+         patch(files,'js/vapi-background.js','let version = manifest.version_name || manifest.version;',
+               'let version = '+json.dumps(spec['version'])+';')
++        # uBO also chooses its bundled filter catalog from the engine's
++        # release channel. A four-part Shifrus preview is not a uBO dev build.
++        patch(files,'js/vapi-common.js','const version = manifest.version_name || manifest.version;',
++              'const version = '+json.dumps(spec['version'])+';')
+         # A settings reset in the upstream dashboard must not erase the
+         # information needed to restore Firefox's desktop privacy controls.
+         patch(files,'js/vapi-background.js','webext.storage.local.clear(...args)',
+               "webext.storage.local.get(null).then(data=>webext.storage.local.remove("
+-              "Object.keys(data).filter(k=>k!=='desktopShieldLayers')))")
++              "Object.keys(data).filter(k=>!['desktopShieldLayers','shifrusBrowserShield'].includes(k))))")
+     else:
+         check(panel=='popup.html' and mf['background']['service_worker']=='/js/background.js',
+               'Unexpected Chromium entry points')
+diff --git a/extension/engine/smoke.py b/extension/engine/smoke.py
+index 5e78ca4..b808d69 100644
+--- a/extension/engine/smoke.py
++++ b/extension/engine/smoke.py
+@@ -37,7 +37,8 @@ class Proxy(BaseHTTPRequestHandler):
+         self.end_headers()
+ 
+     def do_CONNECT(self):
+-        if self.path.split(':')[0] in ['accounts.google.com','www.hcaptcha.com','js.stripe.com','pagead2.googlesyndication.com']:
++        if self.path.split(':')[0] in ['accounts.google.com','www.hcaptcha.com','js.stripe.com','pagead2.googlesyndication.com',
++                                       's-cdn.anthropic.com','openfpcdn.io','assets.shifrus-test.org']:
+             self.server.hits.append((self.server.phase,self.path.split(':')[0]))
+         try:self.send_error(403)
+         except (ConnectionResetError,BrokenPipeError):pass
+@@ -98,7 +99,37 @@ PROBE = r"""
+   await send('reset');
+   result.filter=await send('filter',{external:true,aliases:false});
+   await check(result.filter?.state?.external,'tab protection');
++  const el=id=>document.getElementById(id);
++  async function waitFor(test,stage){
++    for(let i=0;i<80;i++){if(test())return;await pause(40);}
++    throw Error(stage);
++  }
++  el('privacyView').click();
++  el('fingerprint').open=true;
++  const scripts=el('fpScripts'), native=el('fpNative');
++  const ready=input=>!input.disabled&&!input.indeterminate;
++  await waitFor(()=>ready(scripts),'fingerprint panel');
++  await check(!scripts.checked,'script filter default');
++  scripts.click();
++  await waitFor(()=>ready(scripts)&&scripts.checked,'script filter on');
++  const {scriptFilter}=await import('./fingerprint.js');
++  const scriptActive=async()=>(await scriptFilter(api.declarativeNetRequest)).active;
++  await check(await scriptActive(),'missing session rule');
+   if(api.runtime.getBrowserInfo){
++    const setting=api.privacy.websites.resistFingerprinting;
++    if(setting){
++      await waitFor(()=>ready(native),'Firefox control');
++      const original=await setting.get({});
++      await check(original.value===false,'expected a clean Firefox profile');
++      native.click();
++      await waitFor(()=>ready(native)&&native.checked,'Firefox protection on');
++      await check((await setting.get({})).value===true,'Firefox setting');
++      native.click();
++      await waitFor(()=>ready(native)&&!native.checked,'Firefox protection off');
++      const restored=await setting.get({});
++      await check(restored.value===original.value&&restored.levelOfControl===original.levelOfControl,'Firefox restore');
++      result.resistance=true;
++    }
+     const details=await api.runtime.sendMessage({channel:'dashboard',msg:{what:'getLists'}});
+     result.lists={auto:details.autoUpdate,network:details.netFilterCount,cosmetic:details.cosmeticFilterCount};
+     await check(result.lists.auto&&result.lists.network>1000&&result.lists.cosmetic>1000,'full engine');
+@@ -115,6 +146,52 @@ PROBE = r"""
+   }
+   await send('filter',{external:false,aliases:false});
+   await check(!(await send('privacy')).state.external,'tab off');
++  await check(await scriptActive(),'global filter lost after tab reset or engine refresh');
++  scripts.click();
++  await waitFor(()=>ready(scripts)&&!scripts.checked,'script filter off');
++  await check(!await scriptActive(),'session rule cleanup');
++  const button=el('quickShield');
++  const mode=()=>el('quickPanel').dataset.mode;
++  await waitFor(()=>!button.disabled&&mode()==='off','profile initial');
++  const prefs=api.privacy?.websites;
++  const snapshot=async()=>Promise.all(['cookieConfig','trackingProtectionMode','resistFingerprinting']
++    .map(async key=>prefs?.[key]?.get({})));
++  const before=await snapshot();
++  // All traffic terminates at the local proxy. Script bodies are inert.
++  async function resources(phase) {
++    await report({phase});
++    await api.scripting.executeScript({target:{tabId:t.id},world:'MAIN',args:[phase,new URL(t.url).pathname],func:async (step,path)=>{
++      await Promise.all(['s-cdn.anthropic.com','openfpcdn.io','assets.shifrus-test.org',
++        'accounts.google.com','www.hcaptcha.com','js.stripe.com'].map(host=>new Promise(resolve=>{
++        const script=document.createElement('script');
++        script.onload=script.onerror=()=>{script.remove();resolve();};
++        script.src='http://'+host+'/probe.js?test='+path.slice(1)+'&step='+step;
++        document.head.append(script);
++      })));
++    }});
++  }
++  await resources('before-shield');
++  button.click();
++  await waitFor(()=>!button.disabled&&mode()==='on','profile on');
++  const {shieldRuleID}=await import('./browser-shield.js');
++  const installed=async()=>(await api.declarativeNetRequest.getSessionRules()).find(r=>r.id===shieldRuleID);
++  const quick=await installed();
++  await check(quick?.condition.requestDomains.includes('s-cdn.anthropic.com')&&
++    quick.condition.requestDomains.includes('google-analytics.com'),'profile network');
++  await resources('with-shield');
++  if(prefs?.resistFingerprinting){
++    await check((await prefs.resistFingerprinting.get({})).value,'profile Firefox setting');
++  }
++  if(!api.runtime.getBrowserInfo){
++    await (await import('./js/ruleset-manager.js')).updateDynamicAndSessionRules();
++    await check(!!await installed(),'profile survives engine refresh');
++  }
++  button.click();
++  await waitFor(()=>!button.disabled&&mode()==='off','profile off');
++  await check(!await installed()&&JSON.stringify(await snapshot())===JSON.stringify(before),'profile restore');
++  await resources('after-shield');
++  await report({phase:'on'});
++  result.shield=true;
+   await check((await send('stopNetworkClock')).stopped,'clock stop');
+   result.ok=true;
+  }catch(err){result.error=String(err).slice(0,160);}
+@@ -150,6 +227,10 @@ def prepare(root,package,ff,token,port):
+  const [current]=await api.tabs.query({active:true,currentWindow:true});
+  await api.tabs.update(popup.id,{active:true});
+  await pause(300);
++ await report({snapPrivacy:await api.tabs.captureVisibleTab(popup.windowId,{format:'png'})});
++ document.getElementById('fingerprint').open=false;
++ document.getElementById('timeView').click();
++ await pause(250);
+  await report({snapPopup:await api.tabs.captureVisibleTab(popup.windowId,{format:'png'})});
+  await api.tabs.update(current.id,{active:true});
+  await pause(250);
+@@ -252,13 +333,14 @@ def run(root,package,browser,proxy,previews):
+                             f'--proxy-server=http://127.0.0.1:{proxy.server_port}',f'--load-extension={unpacked}']}}
+             if ff and os.environ.get('TEST_FIREFOX'):options['moz:firefoxOptions']['binary']=os.environ['TEST_FIREFOX']
+             if chrome:options['goog:chromeOptions']['binary']=os.environ['TEST_CHROME']
++            if browser=='edge' and os.environ.get('TEST_EDGE'):options['ms:edgeOptions']['binary']=os.environ['TEST_EDGE']
+             info=req('POST','/session',{'capabilities':{'alwaysMatch':options}})
+             session='/session/'+info['sessionId']
+             print(browser,info['capabilities']['browserVersion'],flush=True)
+             if ff:req('POST',session+'/moz/addon/install',{'path':str(unpacked),'temporary':True})
+             def wd(action,body=None):
+                 return req('GET' if body is None else 'POST',session+'/'+action,body)
+-            for _ in range(165):
++            for _ in range(300):
+                 if proxy.reports.get('back'):break
+                 time.sleep(.13)
+             print('ad requests by mode',[phase for phase,host in proxy.hits if host.startswith('pagead2.')],flush=True)
+@@ -274,9 +356,15 @@ def run(root,package,browser,proxy,previews):
+                             if any(k in line for k in ['Extension','extension','Uncaught','CONSOLE','[JavaScript Error']):print(line[:220])
+             check(proxy.reports.get('probe',{}).get('ok'),'worker probe failed')
+             check(proxy.reports.get('back') and ('shifrus-test.org' if ff else '127.0.0.1') in proxy.reports.get('panel',''),'panel test')
++            stages=['before-shield','with-shield','after-shield']
+             for host in ['assets.shifrus-test.org','accounts.google.com','js.stripe.com','www.hcaptcha.com']:
+-                for phase in ['on','paused','resumed']:
++                for phase in ['on','paused','resumed']+stages:
+                     check((phase,host) in proxy.hits,'control blocked '+host+' '+phase)
++            observed={host:[stage for stage in stages if (stage,host) in proxy.hits]
++                      for host in ['s-cdn.anthropic.com','openfpcdn.io']}
++            print('Fingerprint test requests reaching the local proxy',observed)
++            check(all('with-shield' not in visits for visits in observed.values()),'fingerprint resource passed')
++            check([stages[0],stages[2]] in observed.values(),'missing before/after control')
+             ad={phase for phase,host in proxy.hits if host=='pagead2.googlesyndication.com'}
+             check(ad=={'paused'},'expected block / allow / block')
+             check(not proxy.reports.get('failure'),'background exception')
+@@ -286,7 +374,9 @@ def run(root,package,browser,proxy,previews):
+             check(banner=='none' and form!='none','cosmetic filtering or login form')
+             return dict(browser=browser,version=info['capabilities']['browserVersion'],
+                         filters=proxy.reports['probe'].get('lists'),mode=proxy.reports['probe'].get('mode'),
+-                        scenarios=['page clock / reset','tab filter / reset','network block / pause / resume',
++                        resistance=proxy.reports['probe'].get('resistance',False),shield=proxy.reports['probe']['shield'],
++                        localRequests=observed,
++                        scenarios=['page clock / reset','tab filter / reset','fingerprint filter / reset','one click / network controls / restore','network block / pause / resume',
+                                    'cosmetic filter','form visibility','controls','panel / return'])
+         finally:
+             try:
+diff --git a/extension/src/browser-shield.js b/extension/src/browser-shield.js
+new file mode 100644
+index 0000000..9b1c40c
+--- /dev/null
++++ b/extension/src/browser-shield.js
+@@ -0,0 +1,100 @@
++import {domains} from './domains.js';
++import {matchesRule,readSessionRules} from './claude-filter.js';
++import {fingerprintHosts,firefoxResistance,scriptFilter} from './fingerprint.js';
++
++const preference='shifrusBrowserShield';
++// Separate from manual filters and uBlock. A single rule makes enabling or
++// removing the two network lists atomic. No page data is needed.
++export const shieldRuleID=1_000_003;
++const rule={
++  id:shieldRuleID,priority:4,action:{type:'block'},
++  condition:{
++    domainType:'thirdParty',
++    requestDomains:[...new Set([...domains,...fingerprintHosts])],
++    resourceTypes:['script','xmlhttprequest','image','ping'],
++    excludedRequestDomains:['accounts.google.com','apis.google.com','gstatic.com',
++      'login.microsoftonline.com','appleid.apple.com','challenges.cloudflare.com',
++      'hcaptcha.com','stripe.com','claude.ai','claude.com','claudeusercontent.com',
++      'api.anthropic.com','auth.anthropic.com','console.anthropic.com']
++  }
++};
++
++// Browser and desktop can request the same protection independently. Only the
++// user's browser switch persists. A dropped native connection releases its vote.
++export function createBrowserShield(api,settings) {
++  const dnr=api.declarativeNetRequest;
++  let desktop=false, queue=Promise.resolve();
++  function serial(task) {
++    const next=queue.then(task);
++    queue=next.catch(()=>{});
++    return next;
++  }
++  const saved=async()=> (await api.storage.local.get(preference))[preference]===true;
++  async function installed() {
++    const [entry]=await readSessionRules(dnr,[shieldRuleID]);
++    if (entry && !matchesRule(entry,rule)) throw Error('shield-conflict');
++    return !!entry;
++  }
++  async function network(on,verifyOnly) {
++    if (await installed()===on) return true;
++    if (verifyOnly) return false;
++    await dnr.updateSessionRules(on ? {removeRuleIds:[],addRules:[rule]} :
++      {removeRuleIds:[shieldRuleID],addRules:[]});
++    return await installed()===on;
++  }
++  async function release() {
++    const [net,restored]=await Promise.all([
++      network(false,false).catch(()=>false),
++      settings ? settings.release().catch(()=>false) : true
++    ]);
++    return net && restored;
++  }
++  async function apply(on,verifyOnly=false) {
++    if (!on) return await release() ? 'off' : 'restore';
++    try {
++      if (await network(true,verifyOnly) && (!settings || await settings.enable(verifyOnly))) return 'on';
++    } catch {}
++    // Keep verified parts on a failed heartbeat. A fresh activation instead
++    // rolls back its partial changes, including the Firefox preference layer.
++    return verifyOnly || await release() ? 'blocked' : 'restore';
++  }
++  async function status() {
++    const local=await saved();
++    const active=await installed();
++    const wanted=local||desktop;
++    const ok=active===wanted && (!settings || (wanted ? await settings.enable(true) : await settings.released()));
++    return {local,desktop,active,ok};
++  }
++  return {
++    status:()=>serial(status),
++    fingerprint:(control,desired)=>serial(async()=>{
++      if (desired!==undefined && typeof desired!=='boolean') throw Error('invalid');
++      const covered=desktop||await saved();
++      if (control==='scripts') {
++        if (covered && await installed()) return {active:true,locked:true,covered:true};
++        return scriptFilter(dnr,desired);
++      }
++      if (control!=='native') throw Error('invalid');
++      const state=await firefoxResistance(api.privacy.websites.resistFingerprinting,covered ? undefined : desired);
++      return covered ? {...state,locked:true,covered:true} : state;
++    }),
++    restore:()=>serial(async()=>{
++      if (await saved()) return apply(true);
++      if (!desktop && (await installed() || settings && !await settings.released())) return apply(false);
++    }),
++    desktop:(enabled,verifyOnly=false)=>serial(async()=>{
++      desktop=enabled;
++      const local=await saved();
++      if (!enabled && local) return 'off';
++      return apply(enabled,verifyOnly);
++    }),
++    set:enabled=>serial(async()=>{
++      if (typeof enabled!=='boolean') throw Error('invalid');
++      if (enabled) await api.storage.local.set({[preference]:true});
++      else await api.storage.local.remove(preference);
++      if (!desktop) await apply(enabled);
++      else if (enabled) await apply(true,true);
++      return status();
++    })
++  };
++}
+diff --git a/extension/src/claude-filter.js b/extension/src/claude-filter.js
+index be2fa07..5100604 100644
+--- a/extension/src/claude-filter.js
++++ b/extension/src/claude-filter.js
+@@ -4,14 +4,23 @@ import {domains} from './domains.js';
+ // small sequential IDs allocated by the manual per-tab filter.
+ export const claudeRuleID = 1_000_001;
+ const origin = 'claude.ai';
++// DNR exclusions include subdomains. Keep Anthropic out of the imported
++// list for Claude, then admit only the reviewed Sift script/beacon host.
++const claudeDomains = domains.filter(d=>d !== 'anthropic.com' && !d.endsWith('.anthropic.com'));
++claudeDomains.push('s-cdn.anthropic.com');
++
++export function externalDomains(host) {
++  return host === origin || host.endsWith('.'+origin) ? claudeDomains : domains;
++}
++
+ const rule = {
+   id:claudeRuleID, priority:4, action:{type:'block'},
+   condition:{
+-    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:domains,
++    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:claudeDomains,
+     resourceTypes:['script','image','ping','xmlhttprequest'],
+     // Keep service, file and login requests out of scope even if a future
+     // tracker snapshot includes them. Navigations and frames never match.
+-    excludedRequestDomains:[origin, 'claude.com', 'anthropic.com', 'claudeusercontent.com',
++    excludedRequestDomains:[origin, 'claude.com', 'claudeusercontent.com',
+       'accounts.google.com', 'apis.google.com', 'gstatic.com', 'login.microsoftonline.com',
+       'appleid.apple.com', 'challenges.cloudflare.com', 'hcaptcha.com', 'stripe.com']
+   }
+diff --git a/extension/src/fingerprint.js b/extension/src/fingerprint.js
+new file mode 100644
+index 0000000..58f7298
+--- /dev/null
++++ b/extension/src/fingerprint.js
+@@ -0,0 +1,46 @@
++import {matchesRule, readSessionRules} from './claude-filter.js';
++
++// Reserved Shifrus session range. uBOL's strict-block cache ignores this range.
++export const fingerprintHosts = ['openfpcdn.io','fpjscdn.net','cdn.siftscience.com','s-cdn.anthropic.com'];
++const rule = {
++  id:1_000_002, priority:4, action:{type:'block'},
++  condition:{
++    domainType:'thirdParty',
++    requestDomains:fingerprintHosts,
++    resourceTypes:['script','xmlhttprequest','image','ping']
++  }
++};
++
++// The browser's live state is the only record. Never claim or remove an
++// unrelated rule, even if another component reused the reserved ID.
++export async function scriptFilter(dnr, desired) {
++  async function read() {
++    const [entry] = await readSessionRules(dnr,[rule.id]);
++    if (entry && !matchesRule(entry,rule)) throw Error('conflict');
++    return Boolean(entry);
++  }
++  const active = await read();
++  if (desired === undefined || active === desired) return {active};
++  await dnr.updateSessionRules(desired ?
++    {removeRuleIds:[],addRules:[rule]} : {removeRuleIds:[rule.id],addRules:[]});
++  if (await read() !== desired) throw Error('unverified');
++  return {active:desired};
++}
++
++// Firefox stores the user's preference underneath the extension's layer.
++// A pre-existing or managed preference is read-only in this panel.
++export async function firefoxResistance(setting, desired) {
++  const read = async () => {
++    const {value,levelOfControl} = await setting.get({});
++    if (typeof value !== 'boolean') throw Error('unavailable');
++    const owned = levelOfControl === 'controlled_by_this_extension';
++    return {active:value, locked:!owned && (value || levelOfControl !== 'controllable_by_this_extension')};
++  };
++  const before = await read();
++  if (desired === undefined || before.active === desired || before.locked) return before;
++  if (desired) await setting.set({value:true});
++  else await setting.clear({});
++  const after = await read();
++  if (after.active !== desired && !after.locked) throw Error('unverified');
++  return after;
++}
+diff --git a/extension/src/firefox-bridge.js b/extension/src/firefox-bridge.js
+index d756361..9d41a0d 100644
+--- a/extension/src/firefox-bridge.js
++++ b/extension/src/firefox-bridge.js
+@@ -1,6 +1,7 @@
+ // Firefox only. Shield messages never describe browsing. A separate clock
+ // check is limited to the bare domain of a tab explicitly selected for it.
+ import {claudeFilter} from './claude-filter.js';
++import {createBrowserShield} from './browser-shield.js';
+ 
+ const host = 'dev.clickn.shifrus';
+ const retry = 'shifrus-native-retry';
+@@ -17,12 +18,15 @@ const mine = 'controlled_by_this_extension';
+ // Only the setting names are recorded, never a copy of the user's preferences.
+ export function firefoxSettings(api) {
+   const websites = api.privacy?.websites;
+-  const keys = ['cookieConfig', 'trackingProtectionMode'];
++  const keys = ['cookieConfig', 'trackingProtectionMode', 'resistFingerprinting'];
+   async function release() {
+     const marked = (await api.storage.local.get(layersKey))[layersKey] || {};
+     const remaining = {};
+     for (const key of keys) {
+       const setting = websites?.[key];
++      // The standalone fingerprint control also belongs to this add-on.
++      // Only clear resistance if this shield actually changed it.
++      if (key==='resistFingerprinting' && !marked[key]) continue;
+       if (!setting && !marked[key]) continue;
+       try {
+         const {levelOfControl} = await setting.get({});
+@@ -43,18 +47,19 @@ export function firefoxSettings(api) {
+     for (const key of keys) {
+       const setting = websites?.[key];
+       const cookies = key === 'cookieConfig';
++      const resistance = key === 'resistFingerprinting';
+       if (!setting && !cookies) continue;
+       if (!setting) return false;
+-      const satisfied = cookies ? cookieOK : trackingOK;
++      const satisfied = cookies ? cookieOK : resistance ? v=>v===true : trackingOK;
+       const {levelOfControl, value} = await setting.get({});
+       if (satisfied(value)) continue;
+       // Do not repeatedly override later user edits. Treat unknown or
+       // incomparable modes (e.g. allow_visited) as a conflict, not a downgrade.
+       if (verifyOnly || levelOfControl !== 'controllable_by_this_extension') return false;
+       if (cookies ? !['allow_all','reject_trackers'].includes(value?.behavior)
+-                  : !['never','private_browsing','private_browsing_only'].includes(value)) return false;
++                  : resistance ? value!==false : !['never','private_browsing','private_browsing_only'].includes(value)) return false;
+       if (cookies && websites.firstPartyIsolate && (await websites.firstPartyIsolate.get({})).value) return false;
+-      const desired = cookies ? {behavior:target} : 'always';
++      const desired = cookies ? {behavior:target} : resistance ? true : 'always';
+       if (cookies && value.nonPersistentCookies === true) desired.nonPersistentCookies = true;
+       marked[key] = true;
+       await api.storage.local.set({[layersKey]: marked});
+@@ -65,11 +70,11 @@ export function firefoxSettings(api) {
+     }
+     return true;
+   }
+-  return {enable, release};
++  const released=async()=>!Object.keys((await api.storage.local.get(layersKey))[layersKey]||{}).length;
++  return {enable, release, released};
+ }
+ 
+-export function startFirefoxBridge(api, onQuit = async () => {}) {
+-  const settings = firefoxSettings(api);
++export function startFirefoxBridge(api, onQuit = async () => {}, shield=createBrowserShield(api,firefoxSettings(api))) {
+   const setClaude = claudeFilter(api);
+   let port, timeout, state = 'connecting', claude = 'off', requested, quitting = false;
+   let paired = false, queue = Promise.resolve();
+@@ -102,12 +107,9 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
+     claude = nextClaude;
+     await api.storage.session.set({[statusKey]: next, desktopClaude: claude}).catch(()=>{});
+   }
+-  async function release() {
+-    try { return await settings.release(); } catch { return false; }
+-  }
+   async function offline() {
+-    const [reset, rule] = await Promise.all([release(), setClaude(false)]);
+-    await publish(reset ? 'offline' : 'restore', rule);
++    const [reset, rule] = await Promise.all([shield.desktop(false).catch(()=>'restore'), setClaude(false)]);
++    await publish(reset==='off' ? 'offline' : 'restore', rule);
+   }
+   async function recover() {
+     await offline();
+@@ -164,14 +166,7 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
+       const verifyOnly = requested === true;
+       requested = data.enabled;
+       const rule = setClaude(hasClaude && data.claude);
+-      let next;
+-      if (data.enabled) {
+-        let ok = false;
+-        try { ok = await settings.enable(verifyOnly); } catch {}
+-        next = ok ? 'on' : (await release() ? 'blocked' : 'restore');
+-      } else {
+-        next = await release() ? 'off' : 'restore';
+-      }
++      const next=await shield.desktop(data.enabled,verifyOnly).catch(()=>data.enabled?'blocked':'restore');
+       const nextClaude = await rule;
+       if (peer !== port) return;
+       // The final ACK still says "off". Show Connect even if the native
+diff --git a/extension/src/popup.css b/extension/src/popup.css
+index 99c74b9..a6435ff 100644
+--- a/extension/src/popup.css
++++ b/extension/src/popup.css
+@@ -19,6 +19,20 @@ button:hover:not(:disabled) { filter: brightness(1.055); }
+ button:focus-visible, #when:focus-visible, .modes label:has(:focus-visible) span { outline: 2px solid #65a2fb; outline-offset: 2px; }
+ #reset { padding: 4px 7px; color: var(--muted); font-size: 13px; background: transparent; }
+ #reset:hover { color: var(--ink); background: var(--well); }
++#quickPanel { position:relative; margin-top:12px; background:var(--well); border:1px solid var(--line); border-radius:14px; }
++#quickShield { width:100%; display:flex; gap:9px; align-items:center; background:transparent; color:var(--ink); padding:11px 12px 8px; font:600 14px/1.35 "Segoe UI",sans-serif; text-align:left; }
++#quickShield::after { content:""; position:absolute; inset:0; border-radius:14px; }
++#quickShield:hover:not(:disabled)::after { background:color-mix(in srgb,var(--ink) 4%,transparent); }
++#quickHint { margin:0; padding:0 12px 11px; font-size:12.5px; line-height:1.38; }
++#quickSwitch { flex:none; width:34px; height:20px; padding:3px; margin-left:auto; border-radius:16px; background:var(--muted); }
++#quickSwitch::after { content:""; display:block; width:14px; height:14px; border-radius:50%; background:var(--bg); }
++#quickPanel:not([data-mode=on]) #quickCheck { visibility:hidden; }
++#quickPanel[data-mode=on] { --green:#38ae7b; border-color:color-mix(in srgb,var(--green) 60%,var(--well)); background:color-mix(in srgb,var(--green) 8%,var(--well)); }
++#quickPanel[data-mode=on] svg { color:var(--green); }
++#quickPanel[data-mode=on] #quickSwitch { background:var(--green); }
++#quickPanel[data-mode=on] #quickSwitch::after { transform:translateX(14px); }
++#quickPanel[data-mode=error] #quickHint { color:var(--warn); }
++#quickPanel[data-mode=error] #quickSwitch { visibility:hidden; }
+ #clock { font-size: 44px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; text-align:center; margin-top: 16px; }
+ #detail { color: var(--muted); min-height: 19px; font-size: 13px; text-align:center; margin-bottom: 22px; overflow-wrap: anywhere; }
+ #detail:has(+ #zoneCheck:not([hidden])) { margin-bottom: 4px; }
+@@ -91,6 +105,14 @@ button:disabled, .filter:has(input:disabled), .filter input:disabled { cursor:de
+ .choice p { margin-inline-start:27px; }
+ .scope-row { display:flex; gap:8px; align-items:center; margin:2px 0 13px; }
+ #scope { margin:0; }
++#fingerprint { border-top:1px solid var(--line); }
++#fingerprint summary { padding:12px 0; cursor:pointer; font:550 14px/1.4 "Segoe UI",sans-serif; }
++#fingerprint:has(input:checked:not(:indeterminate)) #fpScope::before { content:""; display:inline-block; width:7px; height:7px; background:#38ae7b; border-radius:50%; margin-inline-end:5px; vertical-align:1px; }
++#fpScope { float:right; font-size:12px; font-weight:400; color:var(--muted); }
++#fingerprint summary:focus-visible { outline:2px solid #65a2fb; }
++#fingerprint .choice { border:0; padding:0 0 12px; }
++#fingerprint [role=status] { color:var(--ink); }
++#fingerprint [data-error=true] { color:var(--warn); }
+ #sharing { padding-top:14px; border-top:1px solid var(--line); }
+ #copyLink:disabled { background:var(--well); color:var(--muted); }
+ #copyHint { margin-top:8px; text-align:center; }
+diff --git a/extension/src/popup.html b/extension/src/popup.html
+index 2530a17..7bba8c6 100644
+--- a/extension/src/popup.html
++++ b/extension/src/popup.html
+@@ -9,6 +9,17 @@
+ <body>
+   <header><img src="icon.png" alt="" width="22" height="22"><span id="host"></span><button type="button" id="reset" hidden></button></header>
+   <main>
++    <section id="quickPanel" aria-label="Shifrus">
++      <button type="button" id="quickShield" aria-describedby="quickHint" aria-pressed="false" disabled>
++        <svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
++          <path d="M11 2 2 5.5V12q0 6 9 10 9-4 9-10V5.5Z"/>
++          <path id="quickCheck" d="m7 12 3 3 5-6"/>
++        </svg>
++        <span id="quickLabel"></span>
++        <span id="quickSwitch" aria-hidden="true"></span>
++      </button>
++      <p id="quickHint" role="status"></p>
++    </section>
+     <section id="desktopShield" aria-labelledby="desktopTitle" hidden>
+       <div role="status" aria-live="polite">
+         <strong id="desktopTitle"></strong>
+@@ -64,6 +75,19 @@
+         </div>
+         <button type="button" id="clearFilters" hidden></button>
+       </div>
++      <details id="fingerprint">
++        <summary><span id="fpTitle"></span><small id="fpScope"></small></summary>
++        <div class="choice">
++          <label class="filter"><input type="checkbox" id="fpScripts" disabled aria-describedby="fpScriptHint"><span id="fpScriptLabel"></span></label>
++          <p id="fpScriptHint"></p>
++          <p id="fpScriptStatus" role="status" hidden></p>
++        </div>
++        <div class="choice" id="fpNativeRow" hidden>
++          <label class="filter"><input type="checkbox" id="fpNative" disabled aria-describedby="fpNativeHint"><span id="fpNativeLabel"></span></label>
++          <p id="fpNativeHint"></p>
++          <p id="fpNativeStatus" role="status" hidden></p>
++        </div>
++      </details>
+       <div id="sharing">
+         <button id="copyLink" type="button"></button>
+         <p id="copyHint" aria-live="polite"></p>
+diff --git a/extension/src/popup.js b/extension/src/popup.js
+index f17d1fb..6b714db 100644
+--- a/extension/src/popup.js
++++ b/extension/src/popup.js
+@@ -14,7 +14,7 @@ if (api.runtime.getBrowserInfo) {
+   const labels = {
+     connecting: [t('Checking the shield…','Проверяем щит…'), ''],
+     on: [t('Firefox shield on','Щит Firefox включён'),
+-      t('Tracker and cookie limits apply in regular windows.','В обычных окнах ограничены трекеры и cookie.')],
++      t('The Windows shield is connected.','Подключён щит Windows.')],
+     off: [t('Firefox shield off','Щит Firefox выключен'),
+       t('Firefox uses your own settings.','Действуют ваши настройки Firefox.')],
+     offline: [t('Standalone mode','Автономный режим'),
+@@ -226,6 +226,116 @@ async function privacy(action) {
+   } finally { loading = false; drawProtection(); }
+ }
+ 
++byId('fpTitle').textContent=t('Fingerprint protection','Цифровой отпечаток');
++byId('fpScope').textContent=t('All sites','Все сайты');
++byId('fpScriptLabel').textContent=t('Block known scripts','Блокировать известные скрипты');
++byId('fpScriptHint').textContent=t(
++  'Filters third-party FingerprintJS and Sift requests until browser restart. Reload open tabs. Embedded code can still read Canvas and WebGL.',
++  'Фильтрует сторонние запросы FingerprintJS и Sift до перезапуска браузера. Обновите вкладки. Встроенный код сайта по-прежнему может читать Canvas и WebGL.');
++
++function bindFingerprint(input,status,control) {
++  let busy=false;
++  async function update(desired) {
++    if (busy) return;
++    busy=true;
++    input.disabled=true;
++    try {
++      const response=await api.runtime.sendMessage({action:'fingerprint',control,enabled:desired});
++      if (typeof response?.state?.active!=='boolean') throw Error('unverified');
++      const {active,locked,covered}=response.state;
++      input.indeterminate=false;
++      input.checked=active;
++      input.disabled=!!locked;
++      status.hidden=!locked;
++      status.dataset.error='false';
++      status.textContent=covered ? t('Managed by the shield.','Управляется щитом.') :
++        locked ? t('Managed outside Shifrus.','Настройкой управляет браузер или другое расширение.') : '';
++    } catch {
++      input.indeterminate=true;
++      status.hidden=false;
++      status.dataset.error='true';
++      status.textContent=t('Could not verify. Reopen this section.','Не удалось проверить. Откройте раздел заново.');
++    } finally { busy=false; }
++  }
++  input.addEventListener('change',()=>update(input.checked));
++  return ()=>update();
++}
++const readScripts=bindFingerprint(byId('fpScripts'),byId('fpScriptStatus'),'scripts');
++const resistance=api.privacy?.websites?.resistFingerprinting;
++let readNative;
++if (resistance) {
++  byId('fpNativeRow').hidden=false;
++  byId('fpNativeLabel').textContent=t('Firefox fingerprint resistance','Защита средствами Firefox');
++  byId('fpNativeHint').textContent=t(
++    'Stays on across restarts. Limits device details and changes the reported time zone. Some sites may break. Turn off here to restore your settings.',
++    'Сохраняется после перезапуска. Ограничивает данные об устройстве и меняет часовой пояс для сайтов. Возможны сбои. Выключите здесь для возврата настроек.');
++  readNative=bindFingerprint(byId('fpNative'),byId('fpNativeStatus'),'native');
++}
++const fpPanel=byId('fingerprint');
++function refreshFingerprint() {
++  readScripts();
++  readNative?.();
++}
++fpPanel.addEventListener('toggle',()=>{if (fpPanel.open) refreshFingerprint();});
++
++const quick=byId('quickShield'), quickLabel=byId('quickLabel'), quickHint=byId('quickHint');
++let quickState, quickBusy=false, quickPending=false;
++async function updateQuick(enabled) {
++  if (quickBusy) {quickPending=true;return;}
++  quickBusy=quick.disabled=true;
++  quickLabel.textContent=t('Checking protection…','Проверяем защиту…');
++  const panel=byId('quickPanel');
++  try {
++    const request=enabled===undefined ? {action:'shieldStatus'} : {action:'shieldSet',enabled};
++    const {state:s}=await api.runtime.sendMessage(request);
++    if (!['local','desktop','active','ok'].every(k=>typeof s?.[k]==='boolean')) throw Error('status');
++    quickState=s;
++    const controlled=s.desktop&&!s.local;
++    panel.dataset.mode=!s.ok?'error':s.active?'on':'off';
++    quick.setAttribute('aria-pressed',s.ok?String(s.active):'mixed');
++    quick.disabled=controlled;
++    if (!s.ok) {
++      quickLabel.textContent=controlled ? t('Check Windows shield','Проверьте щит Windows') :
++        s.local ? t('Turn shield off','Выключить щит') : t('Retry restore','Повторить сброс');
++      quickHint.textContent=t('Could not confirm all settings. Check browser policies and other extensions.',
++        'Не все настройки подтверждены. Проверьте ограничения браузера и другие расширения.');
++    } else if (controlled) {
++      quickLabel.textContent=t('Windows shield on','Включён щит Windows');
++      quickHint.textContent=t('Turn off in Shifrus on Windows. Reload open sites to apply changes.',
++        'Отключается в приложении Windows. Обновите открытые страницы.');
++    } else if (s.active) {
++      quickLabel.textContent=t('Browser shield on','Щит браузера включён');
++      quickHint.textContent=s.desktop ? t('Windows also protects this profile. Turning off here keeps its shield on.',
++        'Этот профиль также защищён щитом Windows. Он останется включённым.') :
++        t('All sites · Saved for this profile. Reload open pages. uBlock works independently.',
++          'Все сайты · Выбор сохранён. Обновите открытые страницы. uBlock работает отдельно.');
++    } else {
++      quickLabel.textContent=t('Turn on browser shield','Включить щит браузера');
++      quickHint.textContent=resistance ?
++        t('Limit trackers, cookies and fingerprinting across sites. Sites may show a different time.',
++          'Ограничить трекеры, cookie и сбор отпечатка на всех сайтах. Время на сайтах может измениться.') :
++        t('Block known third-party trackers and fingerprinting scripts across sites, even after restart.',
++          'Фильтровать трекеры и скрипты сбора отпечатка на всех сайтах, в том числе после перезапуска.');
++    }
++  } catch {
++    quickState=undefined;
++    panel.dataset.mode='error';
++    quick.setAttribute('aria-pressed','mixed');
++    quickLabel.textContent=t('Check again','Проверить ещё раз');
++    quickHint.textContent=t('Protection status unknown.','Статус защиты неизвестен.');
++    quick.disabled=false;
++  } finally {
++    quickBusy=false;
++    if (!byId('protection').hidden) refreshFingerprint();
++    if (quickPending) {quickPending=false;updateQuick();}
++  }
++}
++quick.addEventListener('click',()=>updateQuick(quickState ? quickState.ok && !quickState.local : undefined));
++api.storage.onChanged.addListener((changes,area)=>{
++  if ((area==='session' && changes.desktopShield) || (area==='local' && changes.shifrusBrowserShield)) updateQuick();
++});
++updateQuick();
++
+ let shareGeneration=0;
+ function viewLink(result) {
+   copy.disabled = !result;
+@@ -364,6 +474,7 @@ function selectView(on,showAds=false) {
+   privacyView.setAttribute('aria-pressed',String(on));
+   notice(!privacyOpen && state?.offline ? messages[state.reason] || messages.offline : '');
+   if (on) {
++    refreshFingerprint();
+     privacy('stats');
+     copy.disabled = true;
+     liveLink().catch(()=>null).then(result=>{
+@@ -568,4 +679,7 @@ try {
+   form.hidden=timeView.hidden=privacyView.hidden=true;
+   byId('views').hidden=false;
+   selectView(false,true);
++  byId('filters').hidden=byId('sharing').hidden=true;
++  byId('protection').hidden=false;
++  refreshFingerprint();
+ }
+diff --git a/extension/src/privacy.js b/extension/src/privacy.js
+index 6fb398d..d2aac94 100644
+--- a/extension/src/privacy.js
++++ b/extension/src/privacy.js
+@@ -1,7 +1,6 @@
+ const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
+-import {domains} from './domains.js';
+ import {targets} from './site-index.js';
+-import {claudeRuleID, matchesRule, readSessionRules} from './claude-filter.js';
++import {claudeRuleID, externalDomains, matchesRule, readSessionRules} from './claude-filter.js';
+ 
+ const dnr = api.declarativeNetRequest;
+ const key = id => 'filter:' + id;
+@@ -36,7 +35,7 @@ async function verified(id, state, aliasesFor = targets) {
+       const live = actual.find(r=>r.id === ruleID);
+       if (!live) continue;
+       const external = layer === 'external';
+-      const list = external ? domains : await aliasesFor(host);
++      const list = external ? externalDomains(host) : await aliasesFor(host);
+       if (list.length && matchesRule(live,tabRule(id,host,ruleID,external?'thirdParty':'firstParty',list))) {
+         result[layer] = true;
+         result.ids.push(ruleID);
+@@ -82,7 +81,7 @@ async function replace(id, origin, external, aliases, paused) {
+     if (tracked.includes(entry.id)) old.push(entry);
+     else if (lost) {
+       const kind = entry.condition.domainType;
+-      const list = kind === 'thirdParty' ? domains : (aliasesForCleanup ??= await targets(host));
++      const list = kind === 'thirdParty' ? externalDomains(host) : (aliasesForCleanup ??= await targets(host));
+       if (list.length && matchesRule(entry,tabRule(id,host,entry.id,kind,list))) old.push(entry);
+     }
+   }
+@@ -93,7 +92,7 @@ async function replace(id, origin, external, aliases, paused) {
+     while (next === claudeRuleID || used.has(next)) next++;
+     rules.push(tabRule(id,host,next++,domainType,requestDomains));
+   }
+-  if (external) block('thirdParty', domains);
++  if (external) block('thirdParty', externalDomains(host));
+   if (aliases) block('firstParty', extra);
+   // Pausing ends the counting interval. Keep only the site and switches
+   // needed to resume, and start a fresh interval when rules are reinstalled.
+diff --git a/extension/src/worker.js b/extension/src/worker.js
+index 4c314e9..869e909 100644
+--- a/extension/src/worker.js
++++ b/extension/src/worker.js
+@@ -2,7 +2,8 @@ const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : g
+ import {setFilter, checkFilter, filterOrigin, filterCommand} from './privacy.js';
+ import {setPageClock} from './clock.js';
+ import {origins, networkZone, checkedZone, clockAccess, clockGrants, hasClockGrants, readPageZone, matchesPageZone} from './region.js';
+-import {startFirefoxBridge} from './firefox-bridge.js';
++import {startFirefoxBridge,firefoxSettings} from './firefox-bridge.js';
++import {createBrowserShield} from './browser-shield.js';
+ import {createAdBlock} from './adblock.js';
+ 
+ const adBlock=createAdBlock(api);
+@@ -24,7 +25,12 @@ const lookups = new Map();
+ const clockRequests = new Map();
+ let closing = false;
+ let withdrawing;
+-const checkRoute = api.runtime.getBrowserInfo ? startFirefoxBridge(api, closeTabSessions) : null;
++const profileShield=createBrowserShield(api,api.runtime.getBrowserInfo ? firefoxSettings(api) : null);
++const restoreShield=()=>profileShield.restore().catch(()=>{});
++api.runtime.onStartup.addListener(restoreShield);
++api.runtime.onInstalled.addListener(restoreShield);
++restoreShield();
++const checkRoute = api.runtime.getBrowserInfo ? startFirefoxBridge(api, closeTabSessions,profileShield) : null;
+ 
+ // Only touch this extension's own tab sessions in a paired Firefox. No tab
+ // enumeration and no navigation. Do not retry an IP lookup after desktop exit.
+@@ -212,6 +218,16 @@ async function command(message) {
+ 
+ api.runtime.onMessage.addListener((message, sender, respond) => {
+   if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html')) return;
++  if (message?.action==='fingerprint') {
++    profileShield.fingerprint(message.control,message.enabled)
++      .then(state=>respond({state}),()=>respond({error:'shield'}));
++    return true;
++  }
++  if (message?.action==='shieldStatus' || message?.action==='shieldSet') {
++    const result=message.action==='shieldStatus' ? profileShield.status() : profileShield.set(message.enabled);
++    result.then(state=>respond({state}),()=>respond({error:'shield'}));
++    return true;
++  }
+   if (message?.action==='stopNetworkClock') {
+     withdrawing ??= stopNetworkClock().finally(()=>{withdrawing=undefined;});
+     withdrawing.then(()=>respond({stopped:true}),()=>respond({error:'permission'}));
+diff --git a/extension/tools/browser_smoke.py b/extension/tools/browser_smoke.py
+index 295a33a..9d50d3a 100644
+--- a/extension/tools/browser_smoke.py
++++ b/extension/tools/browser_smoke.py
+@@ -211,7 +211,8 @@ async function expectRules(enabled) {
+   if (rules.length !== Number(enabled)) throw Error();
+   if (enabled && (rule.id !== claudeRuleID || rule.action.type !== 'block' ||
+       rule.condition.initiatorDomains?.join() !== 'claude.ai' ||
+-      rule.condition.requestDomains?.length !== domains.length)) throw Error();
++      rule.condition.requestDomains?.length !== domains.length + 1 ||
++      !rule.condition.requestDomains.includes('s-cdn.anthropic.com'))) throw Error();
+ }
+ async function step(enabled, expected) {
+   phase = 'step-' + (states.length + 1) + '-expect-' + expected;
+@@ -221,6 +222,22 @@ async function step(enabled, expected) {
+   if (actual !== expected) throw Error();
+   await expectRules(expected === 'on');
+ }
++async function checkClaudeRequests() {
++  phase = 'claude-sift';
++  const {id:tabId} = await api.tabs.getCurrent();
++  // Simulate matching inside the browser. No requests leave the test profile.
++  async function check(url,type,expected,initiator='https://claude.ai') {
++    const result = await dnr.testMatchOutcome({url:'https://'+url,type,initiator,tabId});
++    const hit = result.matchedRules.some(r=>r.ruleId===claudeRuleID && r.rulesetId==='_session');
++    if (hit !== expected) throw Error();
++  }
++  await check('s-cdn.anthropic.com/s.js','script',true);
++  await check('s-cdn.anthropic.com/images/test.gif','image',true);
++  await check('s-cdn.anthropic.com/s.js','script',false,'https://other.example');
++  await check('api.anthropic.com/','xmlhttprequest',false);
++  await check('auth.anthropic.com/','script',false);
++  await check('claude.ai/','xmlhttprequest',false);
++}
+ async function checkTabFilter() {
+   phase = 'current-tab';
+   const {id} = await api.tabs.getCurrent();
+@@ -253,6 +270,7 @@ try {
+   await expectRules(false);
+   await step(true,'on');
+   await step(true,'on');
++  await checkClaudeRequests();
+   phase = 'external-removal';
+   await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
+   await expectRules(false);
+diff --git a/extension/tools/fingerprint.test.mjs b/extension/tools/fingerprint.test.mjs
+new file mode 100644
+index 0000000..a4135db
+--- /dev/null
++++ b/extension/tools/fingerprint.test.mjs
+@@ -0,0 +1,72 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {scriptFilter,firefoxResistance} from '../src/fingerprint.js';
++
++function session() {
++  const rules=new Map([[3000000,{id:3000000}],[1000001,{id:1000001}]]);
++  const dnr={
++    async getSessionRules(){return structuredClone([...rules.values()]);},
++    async updateSessionRules({removeRuleIds,addRules}){
++      for (const id of removeRuleIds) rules.delete(id);
++      for (const rule of addRules) rules.set(rule.id,structuredClone(rule));
++    }
++  };
++  return {rules,dnr};
++}
++
++test('Fingerprint protection is opt-in and independent of tab and paired Firefox rules',async()=>{
++  const {dnr,rules}=session();
++  assert.deepEqual(await scriptFilter(dnr),{active:false});
++  await scriptFilter(dnr,true);
++  const {action,condition:c}=rules.get(1000002);
++  assert.equal(action.type,'block');
++  assert.deepEqual(c,{
++    domainType:'thirdParty',
++    requestDomains:['openfpcdn.io','fpjscdn.net','cdn.siftscience.com','s-cdn.anthropic.com'],
++    resourceTypes:['script','xmlhttprequest','image','ping']
++  });
++  c.requestDomains.reverse();
++  assert.deepEqual(await scriptFilter(dnr),{active:true});
++  await scriptFilter(dnr,false);
++  assert.deepEqual([...rules.keys()],[3000000,1000001]);
++});
++
++test('A replaced rule is never reported as protection or removed',async()=>{
++  const {dnr,rules}=session();
++  await scriptFilter(dnr,true);
++  rules.get(1000002).condition.tabIds=[1];
++  for (const value of [undefined,true,false]) await assert.rejects(scriptFilter(dnr,value),/conflict/);
++  assert.ok(rules.has(1000002));
++});
++
++test('The browser must confirm both activation and cleanup',async()=>{
++  const {dnr}=session();
++  const ignore={...dnr,async updateSessionRules(){}};
++  await assert.rejects(scriptFilter(ignore,true),/unverified/);
++  await scriptFilter(dnr,true);
++  await assert.rejects(scriptFilter(ignore,false),/unverified/);
++});
++
++test('Never change Firefox preferences managed by a user, policy or another add-on',async()=>{
++  for (const [value,levelOfControl] of [[true,'controllable_by_this_extension'],
++    [false,'not_controllable'],[true,'controlled_by_other_extensions']]) {
++    const setting={get:async()=>({value,levelOfControl})};
++    assert.deepEqual(await firefoxResistance(setting,!value),{active:value,locked:true});
++  }
++});
++
++test('Firefox releases its layer and checks for failed writes',async()=>{
++  const base={value:false,levelOfControl:'controllable_by_this_extension'};
++  let current=base;
++  const setting={
++    get:async()=>current,
++    async set({value}){assert.equal(value,true); current={value,levelOfControl:'controlled_by_this_extension'};},
++    async clear(){current=base;}
++  };
++  await firefoxResistance(setting,true);
++  assert.deepEqual(await firefoxResistance(setting),{active:true,locked:false});
++  await assert.rejects(firefoxResistance({...setting,async clear(){}},false),/unverified/);
++  await firefoxResistance(setting,false);
++  assert.equal(current,base);
++  await assert.rejects(firefoxResistance({...setting,async set(){}},true),/unverified/);
++});
+diff --git a/extension/tools/firefox-bridge.mjs b/extension/tools/firefox-bridge.mjs
+index 317942f..354fe01 100644
+--- a/extension/tools/firefox-bridge.mjs
++++ b/extension/tools/firefox-bridge.mjs
+@@ -5,6 +5,7 @@ import {setImmediate as tick} from 'node:timers/promises';
+ import {firefoxSettings, startFirefoxBridge} from '../src/firefox-bridge.js';
+ import {claudeFilter, claudeRuleID} from '../src/claude-filter.js';
+ import {domains} from '../src/domains.js';
++import {createBrowserShield,shieldRuleID} from '../src/browser-shield.js';
+ 
+ const target = 'reject_trackers_and_partition_foreign';
+ const available = 'controllable_by_this_extension';
+@@ -103,6 +104,102 @@ test('Firefox applies two private layers, preserves lifetime and restores after
+   assert.deepEqual(local,{});
+ });
+ 
++test('One browser click survives restart and releases only the changes it owns',async()=>{
++  for (const original of [false,true]) {
++    const {api,rules,local,cookies,tracking,manual}=fixture();
++    const native=api.privacy.websites.resistFingerprinting=setting(original);
++    const start=()=>createBrowserShield(api,firefoxSettings(api));
++    const shield=start();
++    assert.deepEqual(await shield.set(true),{local:true,desktop:false,active:true,ok:true});
++    assert.equal(native.current,true);
++    assert.equal(tracking.current,'always');
++    assert.equal(cookies.current.behavior,target);
++    assert.equal(local.shifrusBrowserShield,true);
++    rules.delete(shieldRuleID);
++    assert.equal((await shield.status()).ok,false);
++    assert.ok(!rules.has(shieldRuleID),'status must not silently repair a lost rule');
++    const restarted=start();
++    assert.equal(await restarted.restore(),'on');
++    assert.deepEqual(await restarted.fingerprint('native',false),{active:true,locked:true,covered:true});
++    assert.deepEqual(await restarted.set(false),{local:false,desktop:false,active:false,ok:true});
++    assert.equal(native.current,original);
++    assert.equal(native.clears,Number(!original));
++    assert.equal(cookies.current.behavior,'allow_all');
++    assert.equal(tracking.current,'private_browsing');
++    assert.deepEqual([...rules.values()],[manual]);
++    assert.deepEqual(local,{});
++  }
++});
++
++test('The desktop and the browser can each keep the shield active independently',async()=>{
++  const {api,peers,cookies,rules}=fixture();
++  const native=api.privacy.websites.resistFingerprinting=setting(false);
++  const shield=createBrowserShield(api,firefoxSettings(api));
++  startFirefoxBridge(api,undefined,shield);
++  await tick();
++  const peer=peers[0];
++  const pulse=async enabled=>{
++    peer.onMessage.send({enabled,claude:false});
++    await tick();
++    assert.equal(peer.replies.at(-1).state,enabled?'on':'off');
++  };
++  await shield.set(true);
++  await pulse(true);
++  await shield.set(false);
++  assert.deepEqual(await shield.status(),{local:false,desktop:true,active:true,ok:true});
++  await shield.set(true);
++  await pulse(false);
++  await pulse(true);
++  peer.onDisconnect.send();
++  await tick();
++  assert.deepEqual(await shield.status(),{local:true,desktop:false,active:true,ok:true});
++  assert.equal(cookies.writes.length,1);
++  assert.equal(native.clears,0);
++  await shield.set(false);
++  assert.equal(native.clears,1);
++  assert.ok(!rules.has(shieldRuleID));
++});
++
++test('Browser shield leaves manually enabled resistance and script filter on',async()=>{
++  const {api}=fixture();
++  const native=api.privacy.websites.resistFingerprinting=setting(false);
++  const shield=createBrowserShield(api,firefoxSettings(api));
++  await shield.fingerprint('native',true);
++  await shield.fingerprint('scripts',true);
++  await shield.set(true);
++  await shield.set(false);
++  assert.equal(native.clears,0);
++  assert.equal((await shield.fingerprint('native')).active,true);
++  assert.equal((await shield.fingerprint('scripts')).active,true);
++});
++
++test('An unconfirmed Firefox setting rolls back fresh changes and preserves managed controls',async()=>{
++  const {api,cookies,tracking,rules}=fixture();
++  const native=api.privacy.websites.resistFingerprinting=setting(false,other);
++  const shield=createBrowserShield(api,firefoxSettings(api));
++  assert.equal((await shield.set(true)).ok,false);
++  assert.ok(!rules.has(shieldRuleID));
++  assert.equal(cookies.current.behavior,'allow_all');
++  assert.equal(tracking.current,'private_browsing');
++  assert.equal(native.writes.length+native.clears,0);
++  assert.equal((await shield.set(false)).ok,true);
++});
++
++test('A failed restore can be retried and a colliding rule is never removed',async()=>{
++  const {api,rules,cookies,manual}=fixture();
++  const shield=createBrowserShield(api,firefoxSettings(api));
++  await shield.set(true);
++  const clear=cookies.clear;
++  cookies.clear=async()=>{throw Error('busy');};
++  assert.equal((await shield.set(false)).ok,false);
++  cookies.clear=clear;
++  assert.equal((await shield.set(false)).ok,true);
++  rules.set(shieldRuleID,{...manual,id:shieldRuleID});
++  await assert.rejects(shield.set(true),/conflict/);
++  await assert.rejects(shield.set(false),/conflict/);
++  assert.ok(rules.has(shieldRuleID));
++});
++
+ test('Firefox preserves strong controls and does not change settings owned by another extension',async()=>{
+   for (const behavior of ['reject_all','reject_third_party',target]) {
+     const {api,cookies,tracking} = fixture(behavior,other);
+@@ -344,10 +441,15 @@ test('Claude rule uses the local tracker list and never matches first-party requ
+   assert.equal(action.type,'block');
+   assert.deepEqual(c.initiatorDomains,['claude.ai']);
+   assert.equal(c.domainType,'thirdParty');
+-  assert.deepEqual(c.requestDomains,domains);
++  const sift = 's-cdn.anthropic.com';
++  assert.deepEqual(c.requestDomains,[...domains,sift]);
++  assert.ok(!c.excludedRequestDomains.some(d=>d===sift || sift.endsWith('.'+d)));
++  for (const service of ['anthropic.com','api.anthropic.com','auth.anthropic.com','console.anthropic.com']) {
++    assert.ok(!c.requestDomains.some(d=>d===service || service.endsWith('.'+d)));
++  }
+   assert.deepEqual(c.resourceTypes,['script','image','ping','xmlhttprequest']);
+   assert.equal(c.tabIds,undefined);
+-  for (const host of ['claude.ai','claude.com','anthropic.com','claudeusercontent.com',
++  for (const host of ['claude.ai','claude.com','claudeusercontent.com',
+                      'accounts.google.com','challenges.cloudflare.com','stripe.com']) {
+     assert.ok(c.excludedRequestDomains.includes(host));
+   }
+@@ -369,11 +471,12 @@ test('Independent switches report confirmed states and a disconnect only removes
+     assert.deepEqual(peer.replies.at(-1),{state, claude:filter});
+     assert.deepEqual(await api.runtime.onMessage.send({action:'desktopStatus'},sender),{desktop:state,claude:filter});
+     assert.equal(rules.has(claudeRuleID),claude);
++    assert.equal(rules.has(shieldRuleID),enabled);
+     assert.equal(cookies.level,enabled ? owner : available);
+   }
+   peer.onDisconnect.send();
+   await tick();
+-  assert.equal(updates.length,4);
++  assert.equal(updates.length,6);
+   assert.deepEqual([...rules.values()],[manual]);
+   assert.deepEqual(session,{desktopShield:'offline',desktopClaude:'off'});
+ });
+@@ -392,7 +495,10 @@ test('An unavailable Claude filter and a Firefox settings conflict are reported
+   cookies.level = available;
+   const dnr = api.declarativeNetRequest;
+   const original = dnr.updateSessionRules;
+-  dnr.updateSessionRules = async()=>{ throw Error('unavailable'); };
++  dnr.updateSessionRules = async change=>{
++    if (change.addRules.some(r=>r.id===claudeRuleID)) throw Error('unavailable');
++    return original(change);
++  };
+   peer.onMessage.send({enabled:true,claude:true});
+   await tick();
+   assert.deepEqual(peer.replies.at(-1),{state:'on',claude:'blocked'});
+diff --git a/extension/tools/popup.test.mjs b/extension/tools/popup.test.mjs
+index 5291960..f0e3db5 100644
+--- a/extension/tools/popup.test.mjs
++++ b/extension/tools/popup.test.mjs
+@@ -59,12 +59,19 @@ async function openPopup(t,{firefox=false,tabFilters=false,desktop='offline',gra
+   t.mock.method(globalThis,'setInterval',()=>0);
+   t.mock.method(globalThis,'clearInterval',()=>{});
+   let filterCommand;
++  let profile=false;
+   const api = {
+     i18n:{getUILanguage:()=>firefox?'ru':'en'},
+     runtime:{
+       getURL:name=>base+name,
+       async sendMessage(message) {
+         messages.push(structuredClone(message));
++        if (message.action==='shieldStatus'||message.action==='shieldSet') {
++          if (control.failMessage) throw Error('unavailable');
++          if (message.action==='shieldSet') profile=message.enabled;
++          return {state:{local:profile,desktop:desktop==='on',active:profile||desktop==='on',ok:true}};
++        }
++        if (message.action==='fingerprint') return {state:{active:profile,locked:profile,covered:profile}};
+         if(message.action==='stopNetworkClock'){
+           if(control.failMessage)return {error:'permission'};
+           granted=false;
+@@ -180,6 +187,33 @@ test('copy is rechecked on click and a selected fallback link is forgotten on le
+   assert.equal(field.hidden,true);
+ });
+ 
++test('The first screen toggles the profile in one click without a page address or new grants',async t=>{
++  const {get,click,messages,grants,control}=await openPopup(t);
++  const mode=()=>get('quickPanel').dataset.mode;
++  assert.equal(mode(),'off');
++  await click('quickShield');
++  assert.equal(mode(),'on');
++  assert.equal(get('quickShield').getAttribute('aria-pressed'),'true');
++  control.failMessage=true;
++  await click('quickShield');
++  assert.equal(mode(),'error');
++  assert.equal(get('quickShield').getAttribute('aria-pressed'),'mixed');
++  control.failMessage=false;
++  await click('quickShield');
++  assert.equal(mode(),'on');
++  await click('quickShield');
++  assert.equal(mode(),'off');
++  assert.deepEqual(messages.filter(m=>m.action==='shieldSet'),[true,false,false].map(enabled=>({action:'shieldSet',enabled})));
++  assert.deepEqual(grants,[]);
++});
++
++test('The popup explains a desktop-only shield and does not let a tab release it',async t=>{
++  const {get}=await openPopup(t,{firefox:true,desktop:'on'});
++  assert.equal(get('quickPanel').dataset.mode,'on');
++  assert.ok(get('quickShield').disabled);
++  assert.match(get('quickHint').textContent,/Windows/);
++});
++
+ test('revocation needs a click but no page details, stays retryable after a failure',async t=>{
+   const {get,click,control,messages,grants}=await openPopup(t,{granted:true});
+   assert.equal(get('stopNetwork').hidden,false);
+@@ -349,7 +383,7 @@ test('Firefox on macOS shows route comparison only for IP time and asks on expli
+   route.checked = true;
+   await route.dispatch('change');
+   assert.deepEqual(grants,[]);
+-  assert.deepEqual(messages.map(m=>m.action),['desktopStatus','read','privacy']);
++  assert.deepEqual(messages.map(m=>m.action),['desktopStatus','shieldStatus','read','privacy']);
+   assert.deepEqual(messages[0],{action:'desktopStatus'});
+   await get('form').dispatch('submit');
+   assert.deepEqual(grants,[{origins:['https://get.geojs.io/*','https://ipwho.is/*'],
+diff --git a/extension/tools/privacy.test.mjs b/extension/tools/privacy.test.mjs
+index a2cbb92..72dd4f3 100644
+--- a/extension/tools/privacy.test.mjs
++++ b/extension/tools/privacy.test.mjs
+@@ -87,8 +87,8 @@ test('Shifrus modules before engine integration do not expand required browser o
+   assert.ok(!mf.permissions.some(p=>['webRequest','clipboardRead','clipboardWrite','tabs','debugger','declarativeNetRequestFeedback'].includes(p)));
+ });
+ 
+-async function tabFixture(t, firefox) {
+-  const origin = 'https://www.microsoft.com', id = 7, key = 'filter:7';
++async function tabFixture(t, firefox, origin = 'https://www.microsoft.com') {
++  const id = 7, key = 'filter:7';
+   const asset = (firefox?'moz':'chrome')+'-extension://fixture/aliases.dat';
+   const session = {}, rules = new Map(), reads = [], writes = [];
+   t.mock.method(globalThis,'fetch',async url=>{
+@@ -130,6 +130,26 @@ async function tabFixture(t, firefox) {
+ }
+ 
+ for (const firefox of [false,true]) {
++  for (const host of ['claude.ai','www.claude.ai','notclaude.ai','claude.ai.example']) {
++    test((firefox?'Firefox':'Chromium')+' scopes the Sift rule on '+host,async t=>{
++      const {send,rules,session,key} = await tabFixture(t,firefox,'https://'+host);
++      await send('filter',true);
++      const {condition} = rules.get(session[key].ids[0]);
++      assert.deepEqual(condition.initiatorDomains,[host]);
++      assert.equal(condition.domainType,'thirdParty');
++      const sift = 's-cdn.anthropic.com';
++      const expected = host === 'claude.ai' || host === 'www.claude.ai';
++      assert.equal(condition.requestDomains.includes(sift),expected);
++      assert.ok((await send('privacy')).external);
++      if (expected) {
++        condition.requestDomains = condition.requestDomains.filter(d=>d !== sift);
++        assert.ok((await send('privacy')).unverified);
++      }
++      await send('filter',false);
++      assert.equal(rules.size,0);
++    });
++  }
++
+   test((firefox?'Firefox':'Chromium')+' separates tab counts from the four global ad lists',async t=>{
+     const {both,send,dnr,session,key} = await tabFixture(t,firefox);
+     await both();
+diff --git a/extension/tools/worker-consent.test.mjs b/extension/tools/worker-consent.test.mjs
+index 62748c1..3c55eff 100644
+--- a/extension/tools/worker-consent.test.mjs
++++ b/extension/tools/worker-consent.test.mjs
+@@ -151,6 +151,27 @@ async function exercise(firefox) {
+   assert.equal((await command('adsRead')).state.enabled,false);
+   assert.equal((await command('adsSet',{enabled:true,sources:['ru']})).state.enabled,true);
+   const bad={...sender,url:base+'untrusted.html'};
++  for (const action of ['shieldStatus','shieldSet','fingerprint']) {
++    assert.ok(!api.runtime.onMessage.send({action,enabled:true},bad,()=>{}).includes(true));
++  }
++  assert.deepEqual(await command('shieldSet',{enabled:'yes'}),{error:'shield'});
++  assert.equal(local.shifrusBrowserShield,undefined);
++  if (!firefox) {
++    const both=await Promise.all([command('shieldSet',{enabled:true}),command('shieldSet',{enabled:false})]);
++    assert.deepEqual(both.map(x=>x.state.active),[true,false]);
++    assert.equal(local.shifrusBrowserShield,undefined);
++    assert.equal((await command('shieldSet',{enabled:true})).state.ok,true);
++    const [rule]=[...rules.values()].filter(r=>r.id===1000003);
++    assert.ok(rule.condition.requestDomains.includes('s-cdn.anthropic.com'));
++    rules.delete(rule.id);
++    assert.equal((await command('shieldStatus')).state.ok,false);
++    api.runtime.onStartup.send();
++    await tick();
++    assert.equal((await command('shieldStatus')).state.active,true);
++    await command('shieldSet',{enabled:false});
++    assert.equal(rules.has(rule.id),false);
++    assert.deepEqual([...enabled],['ru']);
++  }
+   assert.ok(!api.runtime.onMessage.send({action:'adsSet',enabled:false,sources:['ru']},bad,()=>{}).includes(true));
+   assert.equal((await command('adsSite',{pause:true,origin:'https://stale.example'})).error,'ads');
+   assert.equal((await command('adsSite',{pause:true})).state.paused,'www.microsoft.com');

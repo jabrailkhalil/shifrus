@@ -1,0 +1,26 @@
+{
+  "chrome": {
+    "start": {
+      "at": 1798724592426,
+      "enabled": true,
+      "zone": "Asia/Tokyo"
+    },
+    "after": {
+      "at": 1798724652442,
+      "enabled": true,
+      "zone": "America/New_York"
+    }
+  },
+  "edge": {
+    "start": {
+      "at": 1798724592274,
+      "enabled": true,
+      "zone": "Asia/Tokyo"
+    },
+    "after": {
+      "at": 1798724652287,
+      "enabled": true,
+      "zone": "America/New_York"
+    }
+  }
+}

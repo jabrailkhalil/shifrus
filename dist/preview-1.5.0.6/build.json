@@ -1,0 +1,42 @@
+{
+  "Firefox": {
+    "version": "1.78.2",
+    "sha256": "8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe",
+    "permissions": [
+      "<all_urls>",
+      "alarms",
+      "dns",
+      "menus",
+      "privacy",
+      "publicSuffix",
+      "storage",
+      "tabs",
+      "unlimitedStorage",
+      "webNavigation",
+      "webRequest",
+      "webRequestBlocking"
+    ],
+    "hosts": [],
+    "package": "Shifrus-1.5.0.6-Firefox.zip",
+    "package_sha256": "af5c15157bc2e50e2a2129c495ca63c3c47a9cdb5f24022bae160e6a9a0df3a6"
+  },
+  "Chrome": {
+    "version": "2026.1228.1533",
+    "sha256": "df2da56b58a3322df722771caad81fdf334a482f44254f9f010956d978a7daf0",
+    "permissions": [
+      "activeTab",
+      "alarms",
+      "declarativeNetRequest",
+      "offscreen",
+      "scripting",
+      "storage",
+      "unlimitedStorage",
+      "userScripts"
+    ],
+    "hosts": [
+      "<all_urls>"
+    ],
+    "package": "Shifrus-1.5.0.6-Chrome.zip",
+    "package_sha256": "34e1e3a16e36c334b60447ffb6f593dd614099aa9a096352b7949a1272d11245"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "desktop/mac_qa_windows_test.go": "qa/mac-harness.go"
+  }
+}

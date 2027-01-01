@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "desktop/review_check_windows_test.go": "qa/av-package-test.go"
+  }
+}

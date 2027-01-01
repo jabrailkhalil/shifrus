@@ -1,0 +1,345 @@
+diff --git a/README.md b/README.md
+index 585b5ad..a2ccbfe 100644
+--- a/README.md
++++ b/README.md
+@@ -119,7 +119,7 @@ The extension checks the main page’s time zone. Background workers and some fr
+ 
+ | Tool | Purpose and limits |
+ | --- | --- |
+-| Tracker filter | 163 exact domains in three categories, including 38 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
++| Tracker filter | 164 exact domains in three categories, including 39 app analytics rules. Manual exclusions survive updates. Apps with their own DNS or direct network connections may bypass hosts. |
+ | Windows privacy | Limit the advertising ID, tailored tips, language-list access and app-launch tracking. Some sites may choose a different language and Windows may show fewer suggestions. |
+ | Permissions | Review available Windows records of camera, microphone, location and screen-capture access. These records may be incomplete. |
+ | Connections | Inspect current TCP connections by app and compare a website’s routing rules. |
+@@ -128,6 +128,10 @@ The extension checks the main page’s time zone. Background workers and some fr
+ 
+ For a separate session, choose **Settings → Tools → Browser → Separate window**. You can block cookies, allow a sign-in for one session or use a persistent separate profile. These choices do not erase cookies in your regular profile.
+ 
++### Claude and Sift (unreleased)
++
++The source build adds `s-cdn.anthropic.com` to **App analytics** on Windows. The Claude Desktop panel shows whether the hosts rule is active. The Firefox Claude switch and the extension’s third-party tab filter on `claude.ai` also cover this Sift host. Reload the page after turning on the tab filter. A local rule cannot prevent device checks built into the app or sent to a shared service address. If sign-in fails, try excluding the host on Windows and disabling the relevant browser filters.
++
+ ## Updates and removal
+ 
+ - Click the version in Settings to check GitHub. Download and restart require a second, explicit action. Shifrus verifies a version-bound Ed25519 signature over the SHA-256 manifest and then checks the downloaded EXE. The Windows executable has no Authenticode signature.
+diff --git a/README.ru.md b/README.ru.md
+index c172275..f7cf50c 100644
+--- a/README.ru.md
++++ b/README.ru.md
+@@ -103,6 +103,8 @@
+ 
+ **Инструменты → Claude Desktop** показывает число активных правил для приложений. Это не счётчик запросов Claude. Фильтр Windows блокирует выбранные домены сторонней аналитики при использовании системного DNS. Сам клиент может читать параметры ПК и отправлять диагностику через свои серверы. Там же можно открыть настройки обучения Claude.
+ 
++**В исходном коде после 1.5.0** в категории «Аналитика приложений» появилось правило для Sift (`s-cdn.anthropic.com`). В разделе Claude Desktop виден его статус в Windows. Этот адрес также учитывают фильтр Claude в Firefox и фильтр сторонних трекеров во вкладке `claude.ai`. После включения фильтра вкладки перезагрузите страницу. Если возникнут проблемы со входом, попробуйте исключить этот адрес в Windows и выключить соответствующие фильтры браузера.
++
+ <p align="center">
+   <img src="docs/windows.png" alt="Раздел приватности Windows" width="32%">
+   <img src="docs/shield.png" alt="Категории трекеров и исключения" width="32%">
+@@ -113,7 +115,7 @@
+ 
+ | Где искать | Возможности |
+ | --- | --- |
+-| **Настройки → Фильтр трекеров** | 163 домена в трёх категориях, включая 38 адресов аналитики приложений. Категории и отдельные домены можно исключать из списка. При штатном выходе собственные записи Shifrus удаляются. |
++| **Настройки → Фильтр трекеров** | 164 домена в трёх категориях, включая 39 адресов аналитики приложений. Категории и отдельные домены можно исключать из списка. При штатном выходе собственные записи Shifrus удаляются. |
+ | **Разрешения** | Разрешения Windows и последние доступные отметки об обращениях к камере, микрофону, геопозиции и захвату экрана. |
+ | **Подключения** | Программы с открытыми TCP-соединениями и проверка маршрута сайта. |
+ | **Приватность Windows** | Обратимые настройки персонализации и учёта запусков. |
+diff --git a/desktop/filter_background_test.go b/desktop/filter_background_test.go
+index e9ea787..70b6544 100644
+--- a/desktop/filter_background_test.go
++++ b/desktop/filter_background_test.go
+@@ -213,6 +213,33 @@ func TestBackgroundRespectsExitAndEditorLocks(t *testing.T) {
+ 	}
+ }
+ 
++func TestSiftSelectionAfter150(t *testing.T) {
++	const host = "s-cdn.anthropic.com"
++	const previous = 163
++	for _, pinned := range []bool{false, true} {
++		k, _ := legacyFilter(t, previous)
++		b := k.basic
++		h, err := b.controls.load()
++		if err != nil {
++			t.Fatal(err)
++		}
++		h.FilterCatalog, h.FilterPinned = previous, pinned
++		if err := b.controls.save(h); err != nil {
++			t.Fatal(err)
++		}
++		if result := k.check(t.Context()); result != "" {
++			t.Fatal(result)
++		}
++		got, err := b.shield.read()
++		if err != nil {
++			t.Fatal(err)
++		}
++		if slices.Contains(got.view.Active, host) == pinned {
++			t.Fatalf("unexpected Sift rule after upgrade, pinned=%t", pinned)
++		}
++	}
++}
++
+ func TestClaudeServiceNamesNotBlocked(t *testing.T) {
+ 	f, _ := shieldParse([]byte("# stock hosts\r\n"))
+ 	data, err := f.render(allShieldNames())
+@@ -224,7 +251,7 @@ func TestClaudeServiceNamesNotBlocked(t *testing.T) {
+ 			t.Fatal("essential service blocked", host)
+ 		}
+ 	}
+-	for _, host := range []string{"api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
++	for _, host := range []string{"s-cdn.anthropic.com", "api.eu.amplitude.com", "api-sr.amplitude.com", "api-sr.eu.amplitude.com", "rs.fullstory.com", "rs.eu1.fullstory.com", "api.gameanalytics.com", "events.eu1.segmentapis.com", "collect.analytics.unity3d.com", "www.clarity.ms", "d.clarity.ms", "bam.nr-data.net", "bam-cell.nr-data.net", "bam.eu01.nr-data.net", "bam.jp.nr-data.net"} {
+ 		for _, prefix := range []string{"0.0.0.0 ", ":: "} {
+ 			if bytes.Count(data, []byte(prefix+host+"\r\n")) != 1 {
+ 				t.Fatal("collector not covered", host)
+diff --git a/desktop/shield_rules.go b/desktop/shield_rules.go
+index 93cc4b3..d548f86 100644
+--- a/desktop/shield_rules.go
++++ b/desktop/shield_rules.go
+@@ -176,4 +176,6 @@ var shieldRules = []shieldRule{
+ 	{"bam.jp.nr-data.net", "app"},
+ 	{"www.clarity.ms", "measurement"},
+ 	{"d.clarity.ms", "measurement"},
++	// Dedicated Sift script and beacon host. Keep Anthropic's other services reachable.
++	{"s-cdn.anthropic.com", "app"},
+ }
+diff --git a/desktop/shield_test.go b/desktop/shield_test.go
+index 9d7207b..e297830 100644
+--- a/desktop/shield_test.go
++++ b/desktop/shield_test.go
+@@ -21,6 +21,9 @@ func TestRuleScope(t *testing.T) {
+ 			t.Fatal(r)
+ 		}
+ 		for _, suffix := range []string{"claude.ai", "claude.com", "anthropic.com", "anthropic.net", "claudeusercontent.com", "anthropicusercontent.com", "claudemcpcontent.com", "microsoft.com", "windows.com", "windowsupdate.com", "github.com", "cloudflare.com", "hcaptcha.com", "storage.googleapis.com", "login.microsoftonline.com", "apple.com", "openai.com", "chatgpt.com", "accounts.google.com", "login.live.com", "localhost", "local", "example", "invalid"} {
++			if suffix == "anthropic.com" && r.Host == "s-cdn.anthropic.com" && r.Group == "app" {
++				continue
++			}
+ 			if r.Host == suffix || strings.HasSuffix(r.Host, "."+suffix) {
+ 				t.Fatal("unexpected service", r.Host)
+ 			}
+diff --git a/desktop/web/pc.js b/desktop/web/pc.js
+index 10e85bd..9c1dc37 100644
+--- a/desktop/web/pc.js
++++ b/desktop/web/pc.js
+@@ -278,11 +278,12 @@ async function showAppScope(){
+     const active=new Set(result.active||[]);
+     const count=apps.filter(rule=>active.has(rule.host)).length;
+     status.textContent=word("App analytics rules","Правила для приложений")+" · "+count+" / "+apps.length;
+-    el("scopeLimit").textContent=count?
+-      word("Windows blocks listed third-party trackers in the background. Claude can still send diagnostics to its chat servers.",
+-        "Windows блокирует трекеры из списка. Claude может отправлять диагностику на серверы чата."):
+-      word("No app analytics rules are active. Choose App analytics in the filter, then turn on the shield.",
+-        "Для приложений нет активных правил. Выберите «Аналитика приложений» в фильтре и включите щит.");
++    const sift="s-cdn.anthropic.com";
++    el("scopeLimit").textContent=active.has(sift)?
++      word("The Windows hosts rule for Sift is active. Claude can still send diagnostics to its own servers.",
++        "Правило для Sift активно в hosts Windows. Claude по-прежнему может отправлять диагностику на свои серверы."):
++      word("The Windows rule for Sift is off. Select "+sift+" under App analytics and turn on the shield.",
++        "Правило Windows для Sift выключено. Выберите "+sift+" в разделе «Аналитика приложений» и включите щит.");
+   }catch{if(seq===pcRequest)status.textContent=word("Could not read rules","Правила недоступны")}
+ }
+ function renderWeb(){
+diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
+index 4624d3e..d29256e 100644
+--- a/docs/PRIVACY.md
++++ b/docs/PRIVACY.md
+@@ -84,7 +84,7 @@ Firefox запускает отдельный локальный процесс
+ | `offline\session-*` | Локальный файл .wsb и каталог Input. Каждый новый сеанс получает новую пустую папку. Закрытие песочницы оставляет копии файлов на основном компьютере. |
+ 
+ ## Фильтр трекеров в фоне
+-Фильтр использует [порядок разрешения имён Windows](https://learn.microsoft.com/en-us/windows-server/networking/dns/queries-lookups). В сборке доступны 149 точных доменов. Это 25 адресов веб-счётчиков, 26 адресов аналитики приложений и 98 адресов рекламных сетей. Выбранные имена получают в системном hosts адреса `0.0.0.0` и `::`. Например, туда входят основные адреса [счётчика Метрики](https://yandex.com/support/metrica/ru/general/alternative-domain). В список не включены основные домены Claude, Anthropic, ChatGPT, Windows Update и GitHub.
++Фильтр использует [порядок разрешения имён Windows](https://learn.microsoft.com/en-us/windows-server/networking/dns/queries-lookups). В сборке доступны 164 точных домена. Это 27 адресов веб-счётчиков, 39 адресов аналитики приложений и 98 адресов рекламных сетей. Выбранные имена получают в системном hosts адреса `0.0.0.0` и `::`. Например, туда входят основные адреса [счётчика Метрики](https://yandex.com/support/metrica/ru/general/alternative-domain). В список не включены основные домены Claude, Anthropic, ChatGPT, Windows Update и GitHub.
+ **На что распространяется.** Записи действуют для всех учётных записей и приложений, которые их учитывают. Сайтам и мессенджерам по-прежнему нужен обычный доступ к сети. Для чтения hosts запущенная панель не нужна. Ни пакеты, ни содержимое HTTPS в Shifrus не передаются. Программа не устанавливает корневой сертификат и не меняет провайдера DNS.
+ 
+ **Что остаётся видимым.** Запросы к основному адресу сервиса, обмен по IP, существующие соединения, собственный резолвер или удалённый прокси могут остаться без фильтрации. Фильтр не блокирует чтение локальных данных самой программой, не определяет, что было отправлено, и не скрывает от сетевых операторов факт соединения. IP-адрес, параметры аккаунта и доступные приложению сведения о системе могут по-прежнему использоваться сервисом. Фильтр не обеспечивает анонимность.
+@@ -107,6 +107,12 @@ Shifrus проверяет существующие имена и пропуск
+ 
+ Панель не меняет разделы политик и пропускает неизвестные состояния. При откате она восстанавливает прежнее число или удаляет созданное ею значение, если его изначально не было. При обнаружении внешнего изменения Shifrus предлагает забыть старую запись отката. В разделе «Разрешения» собраны [системные страницы Windows](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings). Их состав зависит от версии ОС. Отдельно стоит проверить [синхронизацию скопированного текста](https://support.microsoft.com/en-us/windows/apps/using-the-clipboard).
+ 
++## Claude и Sift
++
++В [разборе запросов Claude Desktop](https://sysnote.net/news/claude-chat-titles-reached-sift-through-document-title-and-the-s-js-on-s-cdn-ant) зафиксирован запрос к `s-cdn.anthropic.com`. Этот же адрес используется для загрузки скрипта Sift. После версии 1.5.0 в исходный код добавлено правило для этого адреса. В Windows оно действует для всех программ, использующих системный hosts. В разделе Claude Desktop показано наличие записи Shifrus в файле. Это не подтверждает перехват конкретного запроса.
++
++В браузере правило действует для сторонних запросов с `claude.ai` и его поддоменов при включённом фильтре Claude в Firefox или фильтре сторонних трекеров в выбранной вкладке. Браузер учитывает и поддомены указанного адреса. Фильтр не меняет Canvas и WebGL. Встроенный в клиент код может получать сведения об устройстве и отправлять их через основной адрес сервиса.
++
+ ## Claude в Firefox
+ 
+ Когда щит включён, дополнение применяет [правило текущего сеанса Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/declarativeNetRequest/updateSessionRules). Оно проверяет новые запросы от claude.ai и его поддоменов к известным сторонним трекерам. Проверяются скрипты, изображения, маячки и fetch/XHR. Правило не блокирует переходы и фреймы. Служебные домены и домены входа из списка исключений остаются доступны. Можно снять это правило отдельно в настройках. Оно не меняет Claude Desktop и не отменяет уже отправленные запросы.
+diff --git a/extension/src/claude-filter.js b/extension/src/claude-filter.js
+index be2fa07..5100604 100644
+--- a/extension/src/claude-filter.js
++++ b/extension/src/claude-filter.js
+@@ -4,14 +4,23 @@ import {domains} from './domains.js';
+ // small sequential IDs allocated by the manual per-tab filter.
+ export const claudeRuleID = 1_000_001;
+ const origin = 'claude.ai';
++// DNR exclusions include subdomains. Keep Anthropic out of the imported
++// list for Claude, then admit only the reviewed Sift script/beacon host.
++const claudeDomains = domains.filter(d=>d !== 'anthropic.com' && !d.endsWith('.anthropic.com'));
++claudeDomains.push('s-cdn.anthropic.com');
++
++export function externalDomains(host) {
++  return host === origin || host.endsWith('.'+origin) ? claudeDomains : domains;
++}
++
+ const rule = {
+   id:claudeRuleID, priority:4, action:{type:'block'},
+   condition:{
+-    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:domains,
++    initiatorDomains:[origin], domainType:'thirdParty', requestDomains:claudeDomains,
+     resourceTypes:['script','image','ping','xmlhttprequest'],
+     // Keep service, file and login requests out of scope even if a future
+     // tracker snapshot includes them. Navigations and frames never match.
+-    excludedRequestDomains:[origin, 'claude.com', 'anthropic.com', 'claudeusercontent.com',
++    excludedRequestDomains:[origin, 'claude.com', 'claudeusercontent.com',
+       'accounts.google.com', 'apis.google.com', 'gstatic.com', 'login.microsoftonline.com',
+       'appleid.apple.com', 'challenges.cloudflare.com', 'hcaptcha.com', 'stripe.com']
+   }
+diff --git a/extension/src/privacy.js b/extension/src/privacy.js
+index 6fb398d..d2aac94 100644
+--- a/extension/src/privacy.js
++++ b/extension/src/privacy.js
+@@ -1,7 +1,6 @@
+ const api = globalThis.browser?.runtime?.getBrowserInfo ? globalThis.browser : globalThis.chrome;
+-import {domains} from './domains.js';
+ import {targets} from './site-index.js';
+-import {claudeRuleID, matchesRule, readSessionRules} from './claude-filter.js';
++import {claudeRuleID, externalDomains, matchesRule, readSessionRules} from './claude-filter.js';
+ 
+ const dnr = api.declarativeNetRequest;
+ const key = id => 'filter:' + id;
+@@ -36,7 +35,7 @@ async function verified(id, state, aliasesFor = targets) {
+       const live = actual.find(r=>r.id === ruleID);
+       if (!live) continue;
+       const external = layer === 'external';
+-      const list = external ? domains : await aliasesFor(host);
++      const list = external ? externalDomains(host) : await aliasesFor(host);
+       if (list.length && matchesRule(live,tabRule(id,host,ruleID,external?'thirdParty':'firstParty',list))) {
+         result[layer] = true;
+         result.ids.push(ruleID);
+@@ -82,7 +81,7 @@ async function replace(id, origin, external, aliases, paused) {
+     if (tracked.includes(entry.id)) old.push(entry);
+     else if (lost) {
+       const kind = entry.condition.domainType;
+-      const list = kind === 'thirdParty' ? domains : (aliasesForCleanup ??= await targets(host));
++      const list = kind === 'thirdParty' ? externalDomains(host) : (aliasesForCleanup ??= await targets(host));
+       if (list.length && matchesRule(entry,tabRule(id,host,entry.id,kind,list))) old.push(entry);
+     }
+   }
+@@ -93,7 +92,7 @@ async function replace(id, origin, external, aliases, paused) {
+     while (next === claudeRuleID || used.has(next)) next++;
+     rules.push(tabRule(id,host,next++,domainType,requestDomains));
+   }
+-  if (external) block('thirdParty', domains);
++  if (external) block('thirdParty', externalDomains(host));
+   if (aliases) block('firstParty', extra);
+   // Pausing ends the counting interval. Keep only the site and switches
+   // needed to resume, and start a fresh interval when rules are reinstalled.
+diff --git a/extension/tools/browser_smoke.py b/extension/tools/browser_smoke.py
+index 295a33a..9d50d3a 100644
+--- a/extension/tools/browser_smoke.py
++++ b/extension/tools/browser_smoke.py
+@@ -211,7 +211,8 @@ async function expectRules(enabled) {
+   if (rules.length !== Number(enabled)) throw Error();
+   if (enabled && (rule.id !== claudeRuleID || rule.action.type !== 'block' ||
+       rule.condition.initiatorDomains?.join() !== 'claude.ai' ||
+-      rule.condition.requestDomains?.length !== domains.length)) throw Error();
++      rule.condition.requestDomains?.length !== domains.length + 1 ||
++      !rule.condition.requestDomains.includes('s-cdn.anthropic.com'))) throw Error();
+ }
+ async function step(enabled, expected) {
+   phase = 'step-' + (states.length + 1) + '-expect-' + expected;
+@@ -221,6 +222,22 @@ async function step(enabled, expected) {
+   if (actual !== expected) throw Error();
+   await expectRules(expected === 'on');
+ }
++async function checkClaudeRequests() {
++  phase = 'claude-sift';
++  const {id:tabId} = await api.tabs.getCurrent();
++  // Simulate matching inside the browser. No requests leave the test profile.
++  async function check(url,type,expected,initiator='https://claude.ai') {
++    const result = await dnr.testMatchOutcome({url:'https://'+url,type,initiator,tabId});
++    const hit = result.matchedRules.some(r=>r.ruleId===claudeRuleID && r.rulesetId==='_session');
++    if (hit !== expected) throw Error();
++  }
++  await check('s-cdn.anthropic.com/s.js','script',true);
++  await check('s-cdn.anthropic.com/images/test.gif','image',true);
++  await check('s-cdn.anthropic.com/s.js','script',false,'https://other.example');
++  await check('api.anthropic.com/','xmlhttprequest',false);
++  await check('auth.anthropic.com/','script',false);
++  await check('claude.ai/','xmlhttprequest',false);
++}
+ async function checkTabFilter() {
+   phase = 'current-tab';
+   const {id} = await api.tabs.getCurrent();
+@@ -253,6 +270,7 @@ try {
+   await expectRules(false);
+   await step(true,'on');
+   await step(true,'on');
++  await checkClaudeRequests();
+   phase = 'external-removal';
+   await dnr.updateSessionRules({removeRuleIds:[claudeRuleID],addRules:[]});
+   await expectRules(false);
+diff --git a/extension/tools/firefox-bridge.mjs b/extension/tools/firefox-bridge.mjs
+index 317942f..5fa3fae 100644
+--- a/extension/tools/firefox-bridge.mjs
++++ b/extension/tools/firefox-bridge.mjs
+@@ -344,10 +344,15 @@ test('Claude rule uses the local tracker list and never matches first-party requ
+   assert.equal(action.type,'block');
+   assert.deepEqual(c.initiatorDomains,['claude.ai']);
+   assert.equal(c.domainType,'thirdParty');
+-  assert.deepEqual(c.requestDomains,domains);
++  const sift = 's-cdn.anthropic.com';
++  assert.deepEqual(c.requestDomains,[...domains,sift]);
++  assert.ok(!c.excludedRequestDomains.some(d=>d===sift || sift.endsWith('.'+d)));
++  for (const service of ['anthropic.com','api.anthropic.com','auth.anthropic.com','console.anthropic.com']) {
++    assert.ok(!c.requestDomains.some(d=>d===service || service.endsWith('.'+d)));
++  }
+   assert.deepEqual(c.resourceTypes,['script','image','ping','xmlhttprequest']);
+   assert.equal(c.tabIds,undefined);
+-  for (const host of ['claude.ai','claude.com','anthropic.com','claudeusercontent.com',
++  for (const host of ['claude.ai','claude.com','claudeusercontent.com',
+                      'accounts.google.com','challenges.cloudflare.com','stripe.com']) {
+     assert.ok(c.excludedRequestDomains.includes(host));
+   }
+diff --git a/extension/tools/privacy.test.mjs b/extension/tools/privacy.test.mjs
+index a2cbb92..72dd4f3 100644
+--- a/extension/tools/privacy.test.mjs
++++ b/extension/tools/privacy.test.mjs
+@@ -87,8 +87,8 @@ test('Shifrus modules before engine integration do not expand required browser o
+   assert.ok(!mf.permissions.some(p=>['webRequest','clipboardRead','clipboardWrite','tabs','debugger','declarativeNetRequestFeedback'].includes(p)));
+ });
+ 
+-async function tabFixture(t, firefox) {
+-  const origin = 'https://www.microsoft.com', id = 7, key = 'filter:7';
++async function tabFixture(t, firefox, origin = 'https://www.microsoft.com') {
++  const id = 7, key = 'filter:7';
+   const asset = (firefox?'moz':'chrome')+'-extension://fixture/aliases.dat';
+   const session = {}, rules = new Map(), reads = [], writes = [];
+   t.mock.method(globalThis,'fetch',async url=>{
+@@ -130,6 +130,26 @@ async function tabFixture(t, firefox) {
+ }
+ 
+ for (const firefox of [false,true]) {
++  for (const host of ['claude.ai','www.claude.ai','notclaude.ai','claude.ai.example']) {
++    test((firefox?'Firefox':'Chromium')+' scopes the Sift rule on '+host,async t=>{
++      const {send,rules,session,key} = await tabFixture(t,firefox,'https://'+host);
++      await send('filter',true);
++      const {condition} = rules.get(session[key].ids[0]);
++      assert.deepEqual(condition.initiatorDomains,[host]);
++      assert.equal(condition.domainType,'thirdParty');
++      const sift = 's-cdn.anthropic.com';
++      const expected = host === 'claude.ai' || host === 'www.claude.ai';
++      assert.equal(condition.requestDomains.includes(sift),expected);
++      assert.ok((await send('privacy')).external);
++      if (expected) {
++        condition.requestDomains = condition.requestDomains.filter(d=>d !== sift);
++        assert.ok((await send('privacy')).unverified);
++      }
++      await send('filter',false);
++      assert.equal(rules.size,0);
++    });
++  }
++
+   test((firefox?'Firefox':'Chromium')+' separates tab counts from the four global ad lists',async t=>{
+     const {both,send,dnr,session,key} = await tabFixture(t,firefox);
+     await both();
