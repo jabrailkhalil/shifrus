@@ -151,6 +151,27 @@ async function exercise(firefox) {
   assert.equal((await command('adsRead')).state.enabled,false);
   assert.equal((await command('adsSet',{enabled:true,sources:['ru']})).state.enabled,true);
   const bad={...sender,url:base+'untrusted.html'};
+  for (const action of ['shieldStatus','shieldSet','fingerprint']) {
+    assert.ok(!api.runtime.onMessage.send({action,enabled:true},bad,()=>{}).includes(true));
+  }
+  assert.deepEqual(await command('shieldSet',{enabled:'yes'}),{error:'shield'});
+  assert.equal(local.shifrusBrowserShield,undefined);
+  if (!firefox) {
+    const both=await Promise.all([command('shieldSet',{enabled:true}),command('shieldSet',{enabled:false})]);
+    assert.deepEqual(both.map(x=>x.state.active),[true,false]);
+    assert.equal(local.shifrusBrowserShield,undefined);
+    assert.equal((await command('shieldSet',{enabled:true})).state.ok,true);
+    const [rule]=[...rules.values()].filter(r=>r.id===1000003);
+    assert.ok(rule.condition.requestDomains.includes('s-cdn.anthropic.com'));
+    rules.delete(rule.id);
+    assert.equal((await command('shieldStatus')).state.ok,false);
+    api.runtime.onStartup.send();
+    await tick();
+    assert.equal((await command('shieldStatus')).state.active,true);
+    await command('shieldSet',{enabled:false});
+    assert.equal(rules.has(rule.id),false);
+    assert.deepEqual([...enabled],['ru']);
+  }
   assert.ok(!api.runtime.onMessage.send({action:'adsSet',enabled:false,sources:['ru']},bad,()=>{}).includes(true));
   assert.equal((await command('adsSite',{pause:true,origin:'https://stale.example'})).error,'ads');
   assert.equal((await command('adsSite',{pause:true})).state.paused,'www.microsoft.com');

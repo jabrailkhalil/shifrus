@@ -1,6 +1,6 @@
-# Shifrus 1.5.0 · Browser extensions
+# Shifrus 1.5.1 · Browser extensions
 
-The **uBlock** tab opens the integrated blocker for the active page. The header returns to Shifrus. Only one general-purpose ad blocker ships in each build. Shifrus still has its own optional tab-specific privacy rules, link cleaner, clock and Firefox desktop connection.
+**Filters** shows the integrated blocker inside the same popup. Switch back to **Time** or **Tab privacy** without leaving the panel. Firefox strict fingerprint resistance is opt-in and independent of the shield. The IP clock reports the provider’s time zone, which may differ from a particular website’s route. Use **Use IP time in this tab** to remove a manual override. Only one general-purpose ad blocker ships in each build. Shifrus still has its own optional tab-specific privacy rules, link cleaner, clock and Firefox desktop connection.
 
 | Browser | Engine | How updates work |
 |---|---|---|
@@ -9,6 +9,12 @@ The **uBlock** tab opens the integrated blocker for the active page. The header 
 
 The Chromium Complete setting is a filtering level in uBO Lite. Firefox has the classic dynamic filtering and logger. Both engines require broad website access. The Firefox build also requests blocking web requests, DNS, tab and navigation access. Review the combined manifests before installing. Only the Shifrus popup can request a time check.
 
+### Extra filters
+
+Open **Filters → Extra filters** to inspect the engine’s existing selection. RU AdList targets regional ads, Counters covers analytics requests, and the optional overlay and URL lists target popups and tracking parameters. Toggle only the lists you need. Reload the site after a change. Firefox downloads lists through its own engine and flags selected lists without loaded entries. Chromium uses bundled rules. The controls require no extra permissions.
+
+The offline browser test uses a single local subscription rule in Firefox and an existing compiled Counters rule in Chromium. It checks a sample script before enabling the list, while the list is enabled and after restoring the original setting. This does not measure real-world blocking rates.
+
 ## Build and test locally
 
 Use Python 3.11 or later, Firefox, geckodriver, Chrome for Testing, ChromeDriver, Edge and msedgedriver. Put geckodriver and msedgedriver on PATH. Set TEST_CHROME and TEST_CHROMEDRIVER to the two Chrome for Testing executables. TEST_FIREFOX can point to a nonstandard Firefox installation.
@@ -16,7 +22,7 @@ Use Python 3.11 or later, Firefox, geckodriver, Chrome for Testing, ChromeDriver
 From the repository root in PowerShell run
 
 ```powershell
-./extension/tools/package.ps1 -WithUBlock -Destination ../Shifrus-1.5.0-local
+./extension/tools/package.ps1 -WithUBlock -Destination ../Shifrus-1.5.1-local
 py -3 -B -m unittest discover -s extension/engine
 ```
 
@@ -32,4 +38,8 @@ After all checks pass, read `current.json` for the verified directory. It includ
 
 The Firefox archive loads as a [temporary extension](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) and loses that installation on restart. Use a separate test profile to avoid mixing the current Shifrus version and another blocker. The Chromium folder supports loading unpacked. No existing uBlock settings are imported automatically.
 
-The integrated engines are modified copies of the browser releases by Raymond Hill and contributors. See [uBlock Origin source](https://github.com/gorhill/uBlock), [uBO Lite source](https://github.com/gorhill/uBlock/tree/master/platform/mv3), [uAssets](https://github.com/uBlockOrigin/uAssets), and LICENSE.txt and SHIFRUS-NOTICE.txt in each archive. Shifrus browser code and the combined extension are distributed under [GNU GPL version 3](../LICENSE). Data sets, fonts and independent libraries retain their own notices. The desktop program is a separate executable. The [1.5.0 source package](https://github.com/jabrailkhalil/shifrus/releases/download/v1.5.0/Shifrus-1.5.0-Mozilla-source.zip) covers **both** browser archives. Run `python -B build.py` inside the extracted sources with Node 24.24.0 available. See [release checks](../../docs/STORES.md). These are independent modified releases.
+The integrated engines are modified copies of the browser releases by Raymond Hill and contributors. See [uBlock Origin source](https://github.com/gorhill/uBlock), [uBO Lite source](https://github.com/gorhill/uBlock/tree/master/platform/mv3), [uAssets](https://github.com/uBlockOrigin/uAssets), and LICENSE.txt and SHIFRUS-NOTICE.txt in each archive. Shifrus browser code and the combined extension are distributed under [GNU GPL version 3](../LICENSE). Data sets, fonts and independent libraries retain their own notices. The desktop program is a separate executable. The [1.5.1 source package](https://github.com/jabrailkhalil/shifrus/releases/download/extensions-v1.5.1/Shifrus-1.5.1-Mozilla-source.zip) covers **both** browser archives. Run `python -B build.py` inside the extracted sources with Node 24.24.0 available. See [release checks](../../docs/STORES.md). These are independent modified releases.
+
+### Local Windows pairing test
+
+For unpacked Chromium builds pass `--preview` to assemble.py. This adds the public key in preview-key.txt so Chrome and Edge use the same stable test ID in any directory. Build the Windows test EXE with `-tags=engines` and `-ldflags "-X main.chromiumID=edmgceaffmincpdaagnbffejblepknlo"` after embedding these archives. The default build expects the Chrome Web Store identity. Keep preview and store registrations separate. Check the ID before using a different store.

@@ -8,7 +8,23 @@
 </head>
 <body>
   <header><img src="icon.png" alt="" width="22" height="22"><span id="host"></span><button type="button" id="reset" hidden></button></header>
+    <div id="views" role="group" hidden>
+      <button id="timeView" type="button" aria-controls="timePanel" aria-pressed="true"></button>
+      <button id="privacyView" type="button" aria-controls="protection" aria-pressed="false"></button>
+      <button id="adsView" type="button" aria-controls="adsPanel" aria-pressed="false"></button>
+    </div>
   <main>
+    <section id="quickPanel" aria-label="Shifrus">
+      <button type="button" id="quickShield" aria-describedby="quickHint" aria-pressed="false" disabled>
+        <svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 2 2 5.5V12q0 6 9 10 9-4 9-10V5.5Z"/>
+          <path id="quickCheck" d="m7 12 3 3 5-6"/>
+        </svg>
+        <span id="quickLabel"></span>
+        <span id="quickSwitch" aria-hidden="true"></span>
+      </button>
+      <p id="quickHint" role="status"></p>
+    </section>
     <section id="desktopShield" aria-labelledby="desktopTitle" hidden>
       <div role="status" aria-live="polite">
         <strong id="desktopTitle"></strong>
@@ -16,15 +32,27 @@
       </div>
       <button id="desktopRetry" type="button" hidden></button>
     </section>
-    <div id="views" role="group" hidden>
-      <button id="timeView" type="button" aria-controls="timePanel" aria-pressed="true"></button>
-      <button id="privacyView" type="button" aria-controls="protection" aria-pressed="false"></button>
-      <button id="adsView" type="button" aria-controls="adsPanel" aria-pressed="false"></button>
-    </div>
     <section id="timePanel">
     <div id="clock">--:--:--</div>
     <div id="detail"></div>
     <div id="zoneCheck" role="status" hidden></div>
+    <section id="vpnPanel" hidden>
+      <label class="filter"><input type="checkbox" id="autoVpn"><span id="autoVpnLabel"></span></label>
+      <p id="vpnHint"></p>
+      <div><span id="vpnStatus" role="status"></span><button id="vpnRefresh" type="button" hidden></button></div>
+      <button id="pickRegion" type="button" aria-controls="regionEditor" aria-expanded="false"></button>
+      <div id="regionEditor" hidden>
+        <select id="profileZone"></select>
+        <button id="saveRegion" type="button"></button>
+      </div>
+      <button id="useProfile" type="button" hidden></button>
+    </section>
+    <details id="networkTest" hidden>
+      <summary id="testTitle"></summary>
+      <p id="testNotice"></p>
+      <button type="button" id="testNow"></button>
+      <div id="testReport" role="status" hidden></div>
+    </details>
     <form id="form">
       <fieldset id="tools" disabled>
         <div class="modes">
@@ -64,6 +92,19 @@
         </div>
         <button type="button" id="clearFilters" hidden></button>
       </div>
+      <details id="fingerprint">
+        <summary><span id="fpTitle"></span><small id="fpScope"></small></summary>
+        <div class="choice">
+          <label class="filter"><input type="checkbox" id="fpScripts" disabled aria-describedby="fpScriptHint"><span id="fpScriptLabel"></span></label>
+          <p id="fpScriptHint"></p>
+          <p id="fpScriptStatus" role="status" hidden></p>
+        </div>
+        <div class="choice" id="fpNativeRow" hidden>
+          <label class="filter"><input type="checkbox" id="fpNative" disabled aria-describedby="fpNativeHint"><span id="fpNativeLabel"></span></label>
+          <p id="fpNativeHint"></p>
+          <p id="fpNativeStatus" role="status" hidden></p>
+        </div>
+      </details>
       <div id="sharing">
         <button id="copyLink" type="button"></button>
         <p id="copyHint" aria-live="polite"></p>

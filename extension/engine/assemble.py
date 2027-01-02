@@ -16,10 +16,10 @@ LOCK = json.loads((HERE / 'engines.json').read_bytes())
 REPOS = {'Firefox': ('gorhill/uBlock', 'uBlock0_', 'firefox.signed.xpi'),
          'Chrome': ('uBlockOrigin/uBOL-home', 'uBOLite_', 'chromium.zip')}
 # Deliberately exclude the legacy advertising engine, lists and their permissions.
-SHARED = ('aliases.dat claude-filter.js clean-link.js clock.js domains.js '
-          'firefox-bridge.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
+SHARED = ('aliases.dat browser-shield.js clickfix.js connection-check.js claude-filter.js clean-link.js clock.js domains.js '
+          'fingerprint.js firefox-bridge.js filter-packs.js icon.png LICENSE-AdGuard.txt LICENSE-Link-Wash.txt '
           'LICENSE-Time-Travel.txt link-rules.js NOTICE-AdAway.txt popup.css '
-          'popup.html popup.js privacy.js region.js site-index.js worker.js').split()
+          'popup.html popup.js privacy.js region.js site-index.js vpn-clock.js worker.js').split()
 
 
 def check(ok, message):
@@ -105,7 +105,7 @@ def patch(files, path, old, new, n=1):
     files[path]=replace(files[path].decode(),old,new,n).encode()
 
 
-def compose(browser, spec, files):
+def compose(browser, spec, files, preview=False):
     ff = browser=='Firefox'
     mf=json.loads(files['manifest.json'])
     check(mf['version']==spec['version'] and mf['manifest_version']==(2 if ff else 3),
@@ -131,16 +131,23 @@ def compose(browser, spec, files):
         # Asset migrations must see the engine version, independent of Shifrus.
         patch(files,'js/vapi-background.js','let version = manifest.version_name || manifest.version;',
               'let version = '+json.dumps(spec['version'])+';')
+        # uBO also chooses its bundled filter catalog from the engine's
+        # release channel. A four-part Shifrus preview is not a uBO dev build.
+        patch(files,'js/vapi-common.js','const version = manifest.version_name || manifest.version;',
+              'const version = '+json.dumps(spec['version'])+';')
         # A settings reset in the upstream dashboard must not erase the
         # information needed to restore Firefox's desktop privacy controls.
         patch(files,'js/vapi-background.js','webext.storage.local.clear(...args)',
               "webext.storage.local.get(null).then(data=>webext.storage.local.remove("
-              "Object.keys(data).filter(k=>k!=='desktopShieldLayers')))")
+              "Object.keys(data).filter(k=>!['desktopShieldLayers','shifrusBrowserShield','shifrusVpnClock','shifrusClickFix'].includes(k))))")
     else:
         check(panel=='popup.html' and mf['background']['service_worker']=='/js/background.js',
               'Unexpected Chromium entry points')
         panel='blocker.html'
         files[panel]=files.pop('popup.html')
+        mf['optional_permissions']=['nativeMessaging']
+        if preview:
+            mf['key']=(HERE/'preview-key.txt').read_text(encoding='ascii').strip()
         mf['background']['service_worker']='combined.js'
         files['combined.js']=b"import './js/background.js';\nimport './worker.js';\n"
         patch(files,'js/background.js',"if ( request.what.includes(':') )",
@@ -159,6 +166,8 @@ def compose(browser, spec, files):
               icons=source['icons'])
     mf[action].update(default_popup='popup.html', default_title='Shifrus', default_icon={'128':'icon.png'})
     mf['permissions']=sorted(set(mf['permissions']+source['permissions']))
+    mf.setdefault('content_scripts',[]).append(dict(matches=['http://*/*','https://*/*'],
+        js=['clickfix.js'],run_at='document_idle',all_frames=False))
     files['manifest.json']=(json.dumps(mf,indent=2)+'\n').encode()
     for name in SHARED:
         check(name not in files, 'Upstream file collision: '+name)
@@ -171,11 +180,6 @@ def compose(browser, spec, files):
         files['icon-loading.png']=files['img/icon_64-loading.png']
     patch(files,'privacy.js','let next = 1;', 'let next = 3000000;')
     adapt_shifrus(files,panel,ff)
-    anchor='<div id="main">' if ff else '<main>'
-    patch(files,panel,anchor,anchor+'\n<button type="button" class="shifrus-return">'
-          '<img src="icon.png" width="18" height="18" alt="">Shifrus<span>'+engine+'</span></button>')
-    patch(files,panel,'</body>','<script src="shifrus-return.js"></script>\n</body>')
-    files['shifrus-return.js']=b"document.querySelector('.shifrus-return').addEventListener('click',()=>location.replace('popup.html'));\n"
     patch(files,panel,'</head>','<link rel="stylesheet" href="integration.css">\n</head>')
     files['integration.css']=(HERE/'integration.css').read_bytes()
     repo=REPOS[browser][0]
@@ -185,7 +189,7 @@ def compose(browser, spec, files):
         'Adapted by clickn.dev, December 2026. This is an independent modified release.\n'
         'Shifrus browser components copyright clickn.dev. Licensed under GNU GPL v3.\n'
         'Data and libraries retain their respective terms. Corresponding sources and build instructions:\n'
-        f'https://github.com/jabrailkhalil/shifrus/releases/download/v{VERSION}/Shifrus-{VERSION}-Mozilla-source.zip\n'
+        f'https://github.com/jabrailkhalil/shifrus/releases/download/extensions-v{VERSION}/Shifrus-{VERSION}-Mozilla-source.zip\n'
         'Changes: browser identity, toolbar navigation, background entry point,\n'
         'message dispatch, data separation, Chromium Complete mode default and version handling.\n'
         'See extension/engine/assemble.py for the complete integration.\n').encode()
@@ -209,19 +213,20 @@ def adapt_shifrus(files,panel,ff):
                    '  enqueue(message.id, () => command(message)).finally(() => {\n')
     files['worker.js']=worker.encode()
     ui=files['popup.html'].decode()
-    ui=between(ui,'    <section id="adsPanel"','    <button id="stopNetwork"')
-    ui=replace(ui,' aria-controls="adsPanel" aria-pressed="false"','')
+    ui=between(ui,'    <section id="adsPanel"','    <button id="stopNetwork"',
+               '    <iframe id="adsPanel" hidden></iframe>\n')
     files['popup.html']=ui.encode()
     js=files['popup.js'].decode()
-    js=replace(js,"import {counts} from './ad-counts.js';",'')
+    js=replace(js,"import {counts} from './ad-counts.js';","import {mountPacks} from './filter-packs.js';")
     js=between(js,"const adsView=byId('adsView')",'function selectView(',
-        "const adsView=byId('adsView');\nadsView.textContent='uBlock';\n")
-    js=between(js,"  byId('adsPanel').hidden=", "  byId('timePanel').hidden")
-    js=replace(js,"adsView.addEventListener('click',()=>selectView(false,true));",
-               "adsView.addEventListener('click',()=>location.replace("+json.dumps(panel)+"));")
+        """const adsView=byId('adsView'), enginePanel=byId('adsPanel');
+adsView.textContent=enginePanel.title=t('Filters','Фильтры');
+mountPacks(api,t,enginePanel);
+function updateAds() {
+  if (!enginePanel.hasAttribute('src')) enginePanel.src="""+json.dumps(panel)+""";
+}
+""")
     js=replace(js,"  if (api.declarativeNetRequest?.getEnabledRulesets) updateAds();",'')
-    js=replace(js,"  selectView(false,true);",
-               "  selectView(false,true);\n  adsView.textContent=t('Open uBlock','Открыть uBlock');")
     js=replace(js,'Removes time service permissions. Manual clocks and filters stay on.',
                'Stops automatic time checks. Manual time and filtering stay on.')
     js=replace(js,'Отзовёт разрешения для определения пояса. Ручное время и фильтры сохранятся.',
@@ -241,14 +246,14 @@ def archive(files,path):
             out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED)
 
 
-def build(destination,cache,locked=False):
+def build(destination,cache,locked=False,preview=False):
     destination.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as staging:
         work=Path(staging)
         report={}
         for browser in REPOS:
             spec=resolve(browser,locked)
-            files=compose(browser,spec,retrieve(browser,spec,cache))
+            files=compose(browser,spec,retrieve(browser,spec,cache),preview=preview)
             name=f'Shifrus-{VERSION}-{browser}.zip'
             archive(files,work/name)
             report[browser]=dict(spec,package=name,package_sha256=hashlib.sha256((work/name).read_bytes()).hexdigest())
@@ -263,5 +268,6 @@ if __name__=='__main__':
     parser.add_argument('destination',type=Path)
     parser.add_argument('--cache',type=Path,required=True)
     parser.add_argument('--locked',action='store_true')
+    parser.add_argument('--preview',action='store_true',help='Use the unpacked Chromium test identity')
     args=parser.parse_args()
-    build(args.destination,args.cache,args.locked)
+    build(args.destination,args.cache,args.locked,args.preview)

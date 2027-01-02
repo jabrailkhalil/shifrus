@@ -1,6 +1,7 @@
-// Firefox only. Shield messages never describe browsing. A separate clock
+// Native Messaging. Shield messages never describe browsing. A separate clock
 // check is limited to the bare domain of a tab explicitly selected for it.
 import {claudeFilter} from './claude-filter.js';
+import {createBrowserShield} from './browser-shield.js';
 
 const host = 'dev.clickn.shifrus';
 const retry = 'shifrus-native-retry';
@@ -18,11 +19,15 @@ const mine = 'controlled_by_this_extension';
 export function firefoxSettings(api) {
   const websites = api.privacy?.websites;
   const keys = ['cookieConfig', 'trackingProtectionMode'];
+  const legacy = 'resistFingerprinting';
   async function release() {
     const marked = (await api.storage.local.get(layersKey))[layersKey] || {};
     const remaining = {};
-    for (const key of keys) {
+    for (const key of [...keys,legacy]) {
       const setting = websites?.[key];
+      // The standalone fingerprint control also belongs to this add-on.
+      // Only clear resistance if this shield actually changed it.
+      if (key===legacy && !marked[key]) continue;
       if (!setting && !marked[key]) continue;
       try {
         const {levelOfControl} = await setting.get({});
@@ -40,6 +45,16 @@ export function firefoxSettings(api) {
   }
   async function enable(verifyOnly) {
     const marked = (await api.storage.local.get(layersKey))[layersKey] || {};
+    // Retire only the automatic resistance layer recorded by older shields.
+    // The separate, user-selected strict mode has no such marker.
+    if (marked[legacy]) {
+      const setting = websites?.[legacy];
+      if (!setting) return false;
+      await setting.clear({});
+      if ((await setting.get({})).levelOfControl === mine) return false;
+      delete marked[legacy];
+      await api.storage.local.set({[layersKey]:marked});
+    }
     for (const key of keys) {
       const setting = websites?.[key];
       const cookies = key === 'cookieConfig';
@@ -65,14 +80,16 @@ export function firefoxSettings(api) {
     }
     return true;
   }
-  return {enable, release};
+  const released=async()=>!Object.keys((await api.storage.local.get(layersKey))[layersKey]||{}).length;
+  return {enable, release, released};
 }
 
-export function startFirefoxBridge(api, onQuit = async () => {}) {
-  const settings = firefoxSettings(api);
+export function startFirefoxBridge(api, onQuit = async () => {}, shield=createBrowserShield(api,firefoxSettings(api)),onConnect=()=>{}) {
   const setClaude = claudeFilter(api);
+  const optional=api.runtime.getManifest?.().optional_permissions?.includes('nativeMessaging');
   let port, timeout, state = 'connecting', claude = 'off', requested, quitting = false;
-  let paired = false, queue = Promise.resolve();
+  let paired = false, queue = Promise.resolve(), mac=false;
+  const macPairKey='shifrusMacPaired';
   const checks = new Map();
   function cancelChecks() {
     for (const finish of checks.values()) finish(null);
@@ -102,19 +119,16 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     claude = nextClaude;
     await api.storage.session.set({[statusKey]: next, desktopClaude: claude}).catch(()=>{});
   }
-  async function release() {
-    try { return await settings.release(); } catch { return false; }
-  }
   async function offline() {
-    const [reset, rule] = await Promise.all([release(), setClaude(false)]);
-    await publish(reset ? 'offline' : 'restore', rule);
+    const [reset, rule] = await Promise.all([shield.desktop(false).catch(()=>'restore'), setClaude(false)]);
+    await publish(reset==='off' ? 'offline' : 'restore', rule);
   }
   async function recover() {
     await offline();
     // A standalone add-on does not need a five-minute polling loop.
     const restoring = state === 'restore' || claude === 'restore';
-    if ((quitting || !paired) && !restoring) return api.alarms.clear(retry);
-    await api.alarms.create(retry, {delayInMinutes: restoring ? 1 : 5});
+    if (((quitting && !mac) || !paired) && !restoring) return api.alarms.clear(retry);
+    await api.alarms.create(retry, {delayInMinutes: restoring || mac ? 1 : 5});
   }
   function lost(peer) {
     if (port !== peer) return;
@@ -144,16 +158,20 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
     const hasClaude = data && Object.hasOwn(data,'claude');
     const quit = data && Object.hasOwn(data,'quit') && data.quit === true &&
       data.enabled === false && data.claude === false && hasClaude;
+    const removed=mac && data?.removed===true && Object.hasOwn(data,'removed') &&
+      data.enabled===false && data.claude===false && hasClaude && !quit;
     if (typeof data?.enabled !== 'boolean' || !Object.hasOwn(data,'enabled') ||
-        (hasClaude && typeof data.claude !== 'boolean') || Object.keys(data).length !== (quit ? 3 : hasClaude ? 2 : 1)) {
+        (hasClaude && typeof data.claude !== 'boolean') || Object.keys(data).length !== (quit || removed ? 3 : hasClaude ? 2 : 1)) {
       lost(peer);
       return;
     }
-    paired = true;
+    const remember=mac && (!paired || removed);
+    paired = !removed;
     quitting = quit;
     if (quit) cancelChecks();
     watch(peer,55000);
     serial(async () => {
+      if(remember)await api.storage.local.set({[macPairKey]:!removed}).catch(()=>{});
       if (quit) {
         // A deliberate exit also ends the add-on's tab sessions. A dropped
         // connection or an ordinary shield-off must not clear those choices.
@@ -161,22 +179,16 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
         await onQuit().catch(()=>{});
       }
       if (port !== peer) return;
+      if(!quit && !removed && requested===undefined)onConnect();
       const verifyOnly = requested === true;
       requested = data.enabled;
       const rule = setClaude(hasClaude && data.claude);
-      let next;
-      if (data.enabled) {
-        let ok = false;
-        try { ok = await settings.enable(verifyOnly); } catch {}
-        next = ok ? 'on' : (await release() ? 'blocked' : 'restore');
-      } else {
-        next = await release() ? 'off' : 'restore';
-      }
+      const next=await shield.desktop(data.enabled,verifyOnly).catch(()=>data.enabled?'blocked':'restore');
       const nextClaude = await rule;
       if (peer !== port) return;
       // The final ACK still says "off". Show Connect even if the native
       // process takes time to close its port after that ACK.
-      const visible = quit && next === 'off' ? 'offline' : next;
+      const visible = (quit || removed) && next === 'off' ? 'offline' : next;
       if (state !== visible || claude !== nextClaude) await publish(visible,nextClaude);
       const ack = {state:next === 'restore' ? 'blocked' : next};
       if (hasClaude) ack.claude = nextClaude === 'restore' ? 'blocked' : nextClaude;
@@ -186,7 +198,25 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
   }
   async function connect(trigger = 'startup') {
     if (port) return;
-    if (trigger !== 'manual' && (quitting || (await api.storage.session.get(quitKey))[quitKey])) {
+    if (optional && !await api.permissions.contains({permissions:['nativeMessaging']})) {
+      paired=false;
+      return recover();
+    }
+    // Chromium grants this capability only when the user clicks Connect.
+    // A previously paired Mac profile can start before the desktop app.
+    // Never keep waking a standalone Firefox host or one the user removed.
+    mac=(await api.runtime.getPlatformInfo?.().catch(()=>null))?.os==='mac';
+    if(mac){
+      const saved=(await api.storage.local.get(macPairKey))[macPairKey];
+      if(saved===false && trigger!=='manual'){
+        paired=false;
+        return recover();
+      }
+      paired=saved===true;
+    }else if(optional)paired=true;
+    // On macOS a closed window ends the process. A paired profile may retry
+    // only the local channel. VPN lookups resume on a fresh mode frame.
+    if (!(mac && paired) && trigger !== 'manual' && (quitting || (await api.storage.session.get(quitKey))[quitKey])) {
       // A failed rollback still needs its alarm after Quit. Retry the local
       // settings only, including after a background worker restart.
       quitting = true;
@@ -214,10 +244,19 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
   });
   api.runtime.onStartup.addListener(()=>serial(()=>connect()));
   api.runtime.onInstalled.addListener(()=>serial(()=>connect()));
-  api.runtime.onMessage.addListener((request,sender) => {
+  // The permission prompt may close the popup before its promise resolves.
+  if(optional) api.permissions.onAdded?.addListener(change=>{
+    if(change.permissions?.includes('nativeMessaging'))serial(()=>connect('manual'));
+  });
+  if(optional) api.permissions.onRemoved.addListener(change=>{
+    if(!change.permissions?.includes('nativeMessaging'))return;
+    paired=false;
+    lost(port);
+  });
+  api.runtime.onMessage.addListener((request,sender,respond) => {
     if (sender.id !== api.runtime.id || sender.url !== api.runtime.getURL('popup.html') ||
         !['desktopStatus','desktopReconnect'].includes(request?.action)) return;
-    return serial(async () => {
+    const result=serial(async () => {
       // Reading the popup must not wake a stopped host or skip retry delays.
       if (request.action !== 'desktopReconnect') return;
       if (port) {
@@ -232,6 +271,9 @@ export function startFirefoxBridge(api, onQuit = async () => {}) {
       }
       await connect('manual');
     }).then(()=>({desktop:state, claude}));
+    if(!optional)return result;
+    result.then(respond,()=>respond({desktop:'offline'}));
+    return true;
   });
   serial(()=>connect());
   return checkRoute;

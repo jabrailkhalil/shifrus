@@ -58,11 +58,13 @@ New reviewed entries ship with the desktop build. A complete default selection f
 | Follow the desktop switch for Firefox tracking and cookie controls | — | — | ✓ |
 | Compare supported split-routing rules for the current Firefox tab | — | — | ✓ |
 
-## Browser extension 1.5.0
+## Browser extension 1.5.1
 
-Open **uBlock** to pause a site, manage filter lists or inspect settings. Firefox uses the full uBlock Origin engine. Chrome and Edge use uBlock Origin Lite in Complete mode on new profiles. Filtering starts immediately. The browser may ask you to approve access to all sites. Review the [privacy policy](docs/EXTENSION-PRIVACY.md) and [engine details](extension/engine/README.md). The browser code is distributed under [GPLv3](extension/LICENSE). These independent builds are modified by clickn.dev.
+Under **Time**, choose a region for regular tabs or enable optional IP checks. With split tunneling, the time service can take a different route from the site. Manual selection works offline and keeps your system clock unchanged.
 
-[Manual downloads and source](https://github.com/jabrailkhalil/shifrus/releases/tag/v1.5.0) · [Chrome Web Store](https://chromewebstore.google.com/detail/shifrus/bllofjgnkodcglcldieibopcniglngma) · Store versions may lag behind GitHub during review.
+Open **Filters** to pause a site, manage filter lists or inspect settings. Firefox uses the full uBlock Origin engine. Chrome and Edge use uBlock Origin Lite in Complete mode on new profiles. Filtering starts immediately. The browser may ask you to approve access to all sites. Review the [privacy policy](docs/EXTENSION-PRIVACY.md) and [engine details](extension/engine/README.md). The browser code is distributed under [GPLv3](extension/LICENSE). These independent builds are modified by clickn.dev.
+
+[Manual downloads and source](https://github.com/jabrailkhalil/shifrus/releases/tag/extensions-v1.5.1) · [Chrome Web Store](https://chromewebstore.google.com/detail/shifrus/bllofjgnkodcglcldieibopcniglngma) · Store versions may lag behind GitHub during review.
 
 ## Connect Firefox
 
@@ -145,8 +147,8 @@ go vet ./...
 node --test extension/tools/extension.test.mjs extension/tools/privacy.test.mjs
 pwsh -File extension/tools/package.ps1 -Destination ./dist
 New-Item -ItemType Directory -Force desktop/bundles
-Copy-Item dist/Shifrus-1.5.0-Firefox.zip desktop/bundles/Firefox.zip
-Copy-Item dist/Shifrus-1.5.0-Chrome.zip desktop/bundles/Chrome.zip
+Copy-Item dist/Shifrus-1.5.1-Firefox.zip desktop/bundles/Firefox.zip
+Copy-Item dist/Shifrus-1.5.1-Chrome.zip desktop/bundles/Chrome.zip
 go test -tags=engines ./desktop
 go build -tags=engines -trimpath -ldflags "-s -w -X main.appVersion=1.5.0 -H=windowsgui" -o Shifrus.exe ./desktop
 ```

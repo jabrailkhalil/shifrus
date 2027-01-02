@@ -2,13 +2,13 @@
 
 The desktop and extension releases have separate approval processes. The ZIP packages in GitHub Releases are source packages for manual loading. They are not signed Firefox installers.
 
-## 1.5.0 listing and reviewer notes
+## 1.5.1 listing and reviewer notes
 
-Block ads and trackers in your browser. Open **uBlock** to pause a site, manage filter lists or review settings. The popup also lets you filter a tab, remove link tracking parameters and choose a page time zone. No account required. This independent project incorporates modified versions of uBlock Origin for Firefox and uBlock Origin Lite for Chrome. It is not maintained by the upstream developers.
+Block ads and trackers in your browser. Open **Filters** to pause a site, manage filter lists or review settings. The popup also lets you filter a tab, remove link tracking parameters and choose a page time zone. No account required. This independent project incorporates modified versions of uBlock Origin for Firefox and uBlock Origin Lite for Chrome. It is not maintained by the upstream developers.
 
-**What's new** · Integrated filtering, including network rules and cosmetic hiding. This version requests access to all sites. Firefox uses Manifest V2, Chrome uses Manifest V3. The desktop app remains optional. The Shifrus time tool uses an external lookup only if you choose IP time. See [privacy](EXTENSION-PRIVACY.md) and [source and credits](../extension/engine/README.md).
+**What's new** · Open Filters within the popup. Choose a time zone for regular tabs, override a single tab or reset to browser time. Recurring IP checks require opt-in. This version requests access to all sites. Firefox uses Manifest V2, Chrome uses Manifest V3. The desktop app remains optional. The Shifrus time tool uses an external lookup only if you choose IP time. See [privacy](EXTENSION-PRIVACY.md) and [source and credits](../extension/engine/README.md).
 
-1. Visit a regular web page. Open uBlock, pause and resume for the site and reload. The dashboard manages lists and exceptions. Firefox uses blocking web requests, tab navigation, menus, public suffix and DNS APIs. Chromium uses DNR, offscreen processing and user scripts. Both use host permissions to filter embedded content across sites and local storage for lists and preferences.
+1. Visit a regular web page. Open Filters, pause and resume for the site and reload. The dashboard manages lists and exceptions. Firefox uses blocking web requests, tab navigation, menus, public suffix and DNS APIs. Chromium uses DNR, offscreen processing and user scripts. Both use host permissions to filter embedded content across sites and local storage for lists and preferences.
 2. Copy a link containing campaign parameters. Test a manual zone and reset it. Browser alarms support scheduled checks. Firefox can optionally request location data for IP time and browsing activity for comparing routes locally.
 3. To test native messaging, use the Windows release and choose **Connect Firefox**. The optional bridge applies reversible privacy settings. All filtering and manual time features can be tested with no account or desktop helper.
 4. The attached source archive includes the exact upstream release inputs, corresponding upstream source trees, license notices, adaptation scripts, offline build instructions and per-file hashes.
@@ -22,7 +22,7 @@ node --test (Get-ChildItem extension/tools/*.test.mjs).FullName
 python -B -m unittest discover -s extension/release
 pwsh -File extension/tools/package.ps1 -Destination ./dist -EngineCache ./cache
 python -B extension/release/engine_source.py ./dist ./cache
-python -B extension/release/submit.py verify ./dist v1.5.0
+python -B extension/release/submit.py verify ./dist extensions-v1.5.1
 ```
 
 [Browser checks and store review](../.github/workflows/extensions.yml) runs Firefox, Edge and Chrome in disposable profiles. It builds clean ZIPs and reproduces all Firefox files from pinned sources. The reviewer ZIP includes an offline build and SHA-256 checks for each file. Only the Firefox submission includes this source attachment. See [source attributions](THIRD_PARTY.md).

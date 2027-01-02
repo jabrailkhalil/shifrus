@@ -97,7 +97,8 @@ def request(url, auth, data=None, kind='application/json'):
             return json.load(response)
     except urllib.error.HTTPError as error:
         # Never echo validation details, user input, access tokens or signed URLs.
-        raise Stop(f'{req.get_method()} {req.host} returned HTTP {error.code}. Check the developer dashboard before retrying.') from None
+        stage = 'upload' if url.endswith(':upload') else 'publish' if url.endswith(':publish') else req.get_method()
+        raise Stop(f'{stage} {req.host} returned HTTP {error.code}. Check the developer dashboard before retrying.') from None
     except (OSError, ValueError):
         raise Stop(f'{req.host} did not return a valid response. Check the dashboard before retrying.') from None
 

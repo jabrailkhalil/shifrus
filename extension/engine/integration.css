@@ -1,29 +1,3 @@
-.shifrus-return {
-    width: 100%;
-    background: transparent;
-    cursor: pointer;
-    box-sizing: border-box;
-    border: 0;
-    border-radius: 0;
-    display: flex;
-    align-items: center;
-    gap: .55em;
-    padding: .62em .9em;
-    font: 600 13px/1.4 system-ui, sans-serif;
-    color: inherit;
-    text-decoration: none;
-    border-block-end: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-}
-.shifrus-return::before {
-    content: "";
-    display:block;
-    inline-size: .45em;
-    block-size: .45em;
-    border-block-start: 1.6px solid;
-    border-inline-start: 1.6px solid;
-    transform: rotate(-45deg);
-}
-.shifrus-return:dir(rtl)::before { transform: rotate(45deg); }
-.shifrus-return span { margin-inline-start: auto; opacity: .78; font-size: 12px; font-weight: 400; }
-.shifrus-return:hover { background-color: color-mix(in srgb,currentColor 6%,transparent); text-decoration: none; }
-.shifrus-return:focus-visible { outline: 2px solid currentColor; outline-offset:-3px; }
+/* Preserve upstream controls, sizing and colour scheme inside the local panel. */
+:root { scrollbar-width: thin; }
+body { margin-inline: auto; }
