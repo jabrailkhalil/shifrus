@@ -44,3 +44,7 @@ Restrict tag creation, updates and deletion to repository admins for `extensions
 For Google, use [GitHub OIDC federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account). Limit the provider to this repository's numeric ID and owner ID, the shifrus-chrome environment, the release workflow and the protected tag refs. Grant only that principal the Workload Identity User role on the service account. No project-wide roles or JSON key files are needed. The Chrome job requests only the chromewebstore OAuth scope.
 
 [Mozilla versions](https://addons.mozilla.org/en-US/developers/addon/shifrus/versions) · [Chrome dashboard](https://chrome.google.com/webstore/devconsole) · [Extension privacy policy](EXTENSION-PRIVACY.md)
+
+### Chrome review queue
+
+If Google reports an earlier submission pending, the queue workflow checks twice daily for up to 28 days (at most 56 attempts). It can only retry the Chrome job of the newest owner-pushed release tag whose commit still matches. It uses Actions permissions to rerun that job. The existing tagged job obtains the short-lived store token and checks the current store status before uploading. The queue workflow has no publisher secrets. It leaves other submissions in place and stops on success, a new tag, artifact expiry or a different error. Inspect other errors in the publisher dashboard.

@@ -1,0 +1,30 @@
+name: Retry a queued Chrome submission
+on:
+  schedule:
+    - cron: '27 5,17 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: shifrus-chrome-queue
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: github.repository == 'jabrailkhalil/shifrus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+      - name: Retry only the latest owner-tagged Chrome job blocked by an older review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/queued_chrome.py
